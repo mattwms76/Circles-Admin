@@ -1,0 +1,593 @@
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+} from "recharts";
+import {
+  ArrowUpRight,
+  ArrowRight,
+  Users,
+  Circle,
+  FileText,
+  Radio,
+  ShieldCheck,
+  Flag,
+  Download,
+  ChevronDown,
+  MoreHorizontal,
+  Check,
+  Clock3,
+  Eye,
+} from "lucide-react";
+import type { AdminSnapshot, AnalyticsPoint } from "@shared/admin";
+import { downloadCsv } from "@/admin/demo";
+const num = (n: number) =>
+  new Intl.NumberFormat("en", {
+    notation: n >= 100000 ? "compact" : "standard",
+    maximumFractionDigits: 1,
+  }).format(n);
+export function Metric({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  tone = "coral",
+}: {
+  label: string;
+  value: number;
+  detail: string;
+  icon: typeof Users;
+  tone?: string;
+}) {
+  return (
+    <div className="metric-card">
+      <div className="metric-top">
+        <span>{label}</span>
+        <div className={`metric-icon ${tone}`}>
+          <Icon size={18} />
+        </div>
+      </div>
+      <strong>{num(value)}</strong>
+      <div className="metric-bottom">
+        <span className="metric-detail">
+          <ArrowUpRight size={13} />
+          {detail}
+        </span>
+      </div>
+    </div>
+  );
+}
+export function RangeSelect({
+  days,
+  setDays,
+}: {
+  days: number;
+  setDays: (days: number) => void;
+}) {
+  return (
+    <label className="range-picker">
+      <Clock3 size={15} />
+      <select
+        aria-label="Analytics date range"
+        value={days}
+        onChange={e => setDays(Number(e.target.value))}
+      >
+        <option value={7}>Last 7 days</option>
+        <option value={30}>Last 30 days</option>
+        <option value={90}>Last 90 days</option>
+      </select>
+      <ChevronDown size={14} />
+    </label>
+  );
+}
+export function TrendChart({
+  points,
+  metric = "users",
+}: {
+  points: AnalyticsPoint[];
+  metric?: "users" | "posts" | "engagement";
+}) {
+  return (
+    <div
+      className="trend-chart"
+      role="img"
+      aria-label={`${metric === "users" ? "New members" : metric === "posts" ? "New posts" : "Likes"} per day. ${points.length} days displayed.`}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart
+          data={points}
+          margin={{ top: 15, right: 12, left: -20, bottom: 0 }}
+        >
+          <defs>
+            <linearGradient id={`coral-${metric}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ED604A" stopOpacity={0.18} />
+              <stop offset="95%" stopColor="#ED604A" stopOpacity={0.015} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid
+            vertical={false}
+            stroke="#EDEEE8"
+            strokeDasharray="4 4"
+          />
+          <XAxis
+            dataKey="date"
+            axisLine={false}
+            tickLine={false}
+            minTickGap={50}
+            tick={{ fontSize: 11, fill: "#94968E" }}
+            tickFormatter={d =>
+              new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
+                month: "short",
+                day: "numeric",
+              })
+            }
+            dy={12}
+          />
+          <YAxis
+            axisLine={false}
+            tickLine={false}
+            tick={{ fontSize: 11, fill: "#94968E" }}
+          />
+          <Tooltip
+            contentStyle={{
+              borderRadius: 12,
+              border: "1px solid #E8E9E2",
+              fontSize: 12,
+            }}
+            labelFormatter={d =>
+              new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "long",
+              })
+            }
+          />
+          <Area
+            name={
+              metric === "users"
+                ? "New members"
+                : metric === "posts"
+                  ? "Posts"
+                  : "Likes"
+            }
+            type="monotone"
+            dataKey={metric}
+            stroke="#ED604A"
+            strokeWidth={2.5}
+            fill={`url(#coral-${metric})`}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+export default function Dashboard({
+  data,
+  analyticsOnly = false,
+}: {
+  data: AdminSnapshot;
+  analyticsOnly?: boolean;
+}) {
+  const [days, setDays] = useState(30);
+  const [metric, setMetric] = useState<"users" | "posts" | "engagement">(
+    "users"
+  );
+  const points = data.analytics.slice(-days);
+  const sums = useMemo(
+    () =>
+      points.reduce(
+        (s, p) => ({
+          users: s.users + p.users,
+          posts: s.posts + p.posts,
+          circles: s.circles + p.circles,
+          reports: s.reports + p.reports,
+        }),
+        { users: 0, posts: 0, circles: 0, reports: 0 }
+      ),
+    [points]
+  );
+  const openReports = data.reports.filter(r =>
+    ["open", "reviewing"].includes(r.status)
+  );
+  const live = data.streams.filter(s => s.status === "live");
+  const dateLabel = new Date().toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">
+            {analyticsOnly
+              ? "THE BIGGER PICTURE"
+              : "YOUR COMMUNITY, AT A GLANCE"}
+          </div>
+          <h1>{analyticsOnly ? "Community analytics" : "Overview"}</h1>
+          <p>
+            {analyticsOnly
+              ? "Understand how your people connect, create and grow."
+              : "A clearer view of your people, your circles and what needs your attention."}
+          </p>
+        </div>
+        <div className="heading-actions">
+          <span className="heading-date">{dateLabel}</span>
+          <button
+            className="btn btn-secondary"
+            onClick={() =>
+              downloadCsv(
+                `circles-${days}-day-analytics.csv`,
+                points.map(p => ({ ...p }))
+              )
+            }
+          >
+            <Download size={15} />
+            Export report
+          </button>
+        </div>
+      </div>
+      <div className="metric-grid">
+        <Metric
+          label={analyticsOnly ? "New members" : "Total users"}
+          value={analyticsOnly ? sums.users : data.totals.users}
+          detail={`${num(sums.users)} joined in ${days} days`}
+          icon={Users}
+        />
+        <Metric
+          label={analyticsOnly ? "New circles" : "Active circles"}
+          value={analyticsOnly ? sums.circles : data.totals.circles}
+          detail={`${num(sums.circles)} created in ${days} days`}
+          icon={Circle}
+          tone="sage"
+        />
+        <Metric
+          label={analyticsOnly ? "New posts" : "Posts shared"}
+          value={analyticsOnly ? sums.posts : data.totals.posts}
+          detail={`${num(sums.posts)} shared in ${days} days`}
+          icon={FileText}
+          tone="lavender"
+        />
+        <Metric
+          label="Active users"
+          value={data.totals.activeUsers}
+          detail={
+            data.connection.mode === "demo"
+              ? "Sample 30-day active members"
+              : "Signed in during the last 30 days"
+          }
+          icon={Eye}
+          tone="sand"
+        />
+      </div>
+      <div className="dashboard-split">
+        <section className="panel activity-panel">
+          <div className="panel-head">
+            <div>
+              <h2>
+                {analyticsOnly ? "Growth & engagement" : "Community activity"}
+              </h2>
+              <p>Small connections. Meaningful growth.</p>
+            </div>
+            <RangeSelect days={days} setDays={setDays} />
+          </div>
+          <div className="chart-toolbar">
+            <div className="chart-tabs">
+              <button
+                className={metric === "users" ? "active" : ""}
+                onClick={() => setMetric("users")}
+              >
+                New members
+              </button>
+              <button
+                className={metric === "posts" ? "active" : ""}
+                onClick={() => setMetric("posts")}
+              >
+                Posts
+              </button>
+              <button
+                className={metric === "engagement" ? "active" : ""}
+                onClick={() => setMetric("engagement")}
+              >
+                Likes
+              </button>
+            </div>
+            <span className="chart-legend">
+              <i />{" "}
+              {data.connection.mode === "demo" ? "Sample data" : "Circles"}
+            </span>
+          </div>
+          {points.length ? (
+            <TrendChart points={points} metric={metric} />
+          ) : (
+            <div className="empty-state">No activity in this date range.</div>
+          )}
+        </section>
+        <section className="panel health-panel">
+          <div className="panel-head">
+            <div>
+              <h2>Community health</h2>
+              <p>A little care goes a long way.</p>
+            </div>
+            <ShieldCheck size={20} className="sage-text" />
+          </div>
+          <div className="health-summary">
+            <div className="health-ring">
+              <ShieldCheck size={30} />
+            </div>
+            <strong>
+              {openReports.length
+                ? "Let’s keep it a safe space."
+                : "Your queue is clear."}
+            </strong>
+            <p>
+              {openReports.length
+                ? `${openReports.length} reports are ready for your team to review.`
+                : "No unresolved reports in this workspace."}
+            </p>
+          </div>
+          <div className="health-stat">
+            <span>
+              <Flag size={15} />
+              Pending reports
+            </span>
+            <strong className="coral-text">{openReports.length}</strong>
+          </div>
+          <div className="health-stat">
+            <span>
+              <Check size={15} />
+              Reviewed reports
+            </span>
+            <strong>{data.reports.length - openReports.length}</strong>
+          </div>
+          <div className="health-stat">
+            <span>
+              <Radio size={15} />
+              Live right now
+            </span>
+            <strong>{live.length}</strong>
+          </div>
+          <Link href="/reports" className="btn btn-secondary health-button">
+            Open moderation queue
+            <ArrowRight size={15} />
+          </Link>
+        </section>
+      </div>
+      {analyticsOnly ? (
+        <>
+          <div className="analytics-bottom">
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Content & moderation</h2>
+                  <p>Reports received across the selected period.</p>
+                </div>
+              </div>
+              <div className="bar-chart">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={points}
+                    margin={{ left: -25, right: 15, top: 10, bottom: 5 }}
+                  >
+                    <CartesianGrid vertical={false} stroke="#EDEEE8" />
+                    <XAxis
+                      dataKey="date"
+                      minTickGap={45}
+                      tickFormatter={d => d.slice(5)}
+                      tick={{ fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11 }}
+                    />
+                    <Tooltip />
+                    <Bar
+                      name="Reports"
+                      dataKey="reports"
+                      fill="#B89952"
+                      radius={[3, 3, 0, 0]}
+                      isAnimationActive={false}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>In this period</h2>
+                  <p>{days} days of community activity.</p>
+                </div>
+              </div>
+              {[
+                ["New members", sums.users],
+                ["Posts shared", sums.posts],
+                ["Circles created", sums.circles],
+                ["Reports received", sums.reports],
+              ].map(([label, value]) => (
+                <div className="period-row" key={label}>
+                  <span>{label}</span>
+                  <strong>{num(Number(value))}</strong>
+                </div>
+              ))}
+              <p className="page-note">
+                Engagement counts likes recorded each day. Active users count
+                members signed in during the last 30 days, independently of this
+                date filter.
+              </p>
+            </section>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="dashboard-lower">
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>
+                    Needs a closer look{" "}
+                    <span className="count-pill">{openReports.length}</span>
+                  </h2>
+                  <p>Help keep the conversation kind.</p>
+                </div>
+                <Link className="text-link" href="/reports">
+                  View all <ArrowUpRight size={14} />
+                </Link>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table compact">
+                  <thead>
+                    <tr>
+                      <th>Reported content</th>
+                      <th>Priority</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {openReports.slice(0, 3).map(r => (
+                      <tr key={r.id}>
+                        <td>
+                          <div className="person">
+                            <div className={`report-icon ${r.priority}`}>
+                              <Flag size={16} />
+                            </div>
+                            <div>
+                              <strong>{r.reason}</strong>
+                              <span>
+                                {r.subject} · Report #{r.id}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge badge-${r.priority === "high" ? "coral" : r.priority === "medium" ? "amber" : "neutral"}`}
+                          >
+                            {r.priority}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="status-inline">
+                            <i />
+                            {r.status === "reviewing" ? "In review" : "Pending"}
+                          </span>
+                        </td>
+                        <td>
+                          <Link
+                            href="/reports"
+                            className="row-arrow"
+                            aria-label={`Review report ${r.id}`}
+                          >
+                            <ArrowUpRight size={17} />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!openReports.length && (
+                  <div className="empty-state">Nothing waiting for review.</div>
+                )}
+              </div>
+            </section>
+            <section className="panel top-circles">
+              <div className="panel-head">
+                <div>
+                  <h2>Growing together</h2>
+                  <p>Where your community connects.</p>
+                </div>
+                <Link href="/circles" className="text-link">
+                  All circles
+                  <ArrowUpRight size={14} />
+                </Link>
+              </div>
+              {[...data.circles]
+                .sort((a, b) => b.members - a.members)
+                .slice(0, 3)
+                .map((c, i) => (
+                  <Link href="/circles" className="circle-rank" key={c.id}>
+                    <span className="rank-number">0{i + 1}</span>
+                    <img src={c.image} alt="" />
+                    <div>
+                      <strong>{c.name}</strong>
+                      <span>
+                        {c.category} · {num(c.members)} members
+                      </span>
+                    </div>
+                    <ArrowUpRight size={16} />
+                  </Link>
+                ))}
+            </section>
+          </div>
+          <section className="panel recent-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Recent admin activity</h2>
+                <p>A transparent record of the care behind your community.</p>
+              </div>
+              <Link href="/audit" className="text-link">
+                View audit log
+                <ArrowUpRight size={14} />
+              </Link>
+            </div>
+            <div className="recent-activity">
+              {data.audit.slice(0, 3).map((entry, i) => (
+                <div className="recent-item" key={entry.id}>
+                  <div
+                    className={`activity-symbol ${i === 0 ? "coral" : i === 1 ? "sage" : "sand"}`}
+                  >
+                    {i === 0 ? (
+                      <FileText size={17} />
+                    ) : i === 1 ? (
+                      <ShieldCheck size={17} />
+                    ) : (
+                      <Users size={17} />
+                    )}
+                  </div>
+                  <div>
+                    <strong>{entry.target}</strong>
+                    <p>
+                      {entry.action
+                        .replaceAll(".", " ")
+                        .replaceAll("status", "updated")}{" "}
+                      · {entry.actor}
+                    </p>
+                    <time>
+                      {new Date(entry.createdAt).toLocaleTimeString("en-GB", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </time>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+      <div className="dashboard-foot">
+        <span>
+          <Circle size={11} /> Thoughtful communities start with thoughtful
+          care.
+        </span>
+        <span>
+          {data.connection.mode === "demo"
+            ? "All figures and people shown are illustrative."
+            : "Data sourced from the connected Circles database."}
+        </span>
+      </div>
+    </>
+  );
+}

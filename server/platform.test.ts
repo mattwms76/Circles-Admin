@@ -43,11 +43,12 @@ describe("current platform integration", () => {
     expect(COOKIE_NAME).not.toBe("app_session_id");
     expect(getSessionCookieOptions({ protocol: "http", headers: {} } as never)).toMatchObject({ secure: true, httpOnly: true, sameSite: "none" });
   });
-  it("binds signed app sessions to this project and accepts an empty display name", async () => {
+  it("does not accept a signed app JWT without a durable provisioned admin session", async () => {
     vi.stubEnv("MANUS_PROJECT_ID", "project-test");
     vi.stubEnv("MANUS_JWT_SECRET", "unit-test-signing-key-never-deployed");
+    vi.stubEnv("CIRCLES_ADMIN_DATABASE_URL", "");
     const token = await sdk.signSession({ openId: "user-test", appId: "project-test", name: "" });
-    expect(await sdk.verifySession(token)).toMatchObject({ openId: "user-test" });
+    expect(await sdk.verifySession(token)).toBeNull();
     vi.stubEnv("MANUS_PROJECT_ID", "different-project");
     expect(await sdk.verifySession(token)).toBeNull();
   });

@@ -1,0 +1,218 @@
+export type AdminRole = "owner" | "admin" | "moderator" | "analyst";
+export type PageKey =
+  | "overview"
+  | "users"
+  | "circles"
+  | "content"
+  | "reports"
+  | "live"
+  | "analytics"
+  | "team"
+  | "audit"
+  | "settings";
+export type EntityKind =
+  | "user"
+  | "circle"
+  | "post"
+  | "report"
+  | "stream"
+  | "operator";
+export interface AdminActor {
+  id: string;
+  name: string;
+  role: AdminRole;
+  openId?: string;
+}
+export interface AdminUser {
+  id: string;
+  name: string;
+  handle: string;
+  email: string;
+  avatar: string;
+  status: "active" | "suspended";
+  verified: boolean;
+  joinedAt: string;
+  lastActiveAt: string;
+  posts: number;
+  circles: number;
+  role: "user" | "admin";
+  bio: string;
+}
+export interface AdminMember {
+  id: string;
+  name: string;
+  avatar: string;
+  role: "owner" | "moderator" | "member" | "pending";
+}
+export interface AdminCircle {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  privacy: "public" | "private";
+  status: "active" | "paused";
+  owner: string;
+  image: string;
+  color: string;
+  members: number;
+  posts: number;
+  createdAt: string;
+  membership: AdminMember[];
+}
+export interface AdminPost {
+  id: string;
+  authorId: string;
+  author: string;
+  avatar: string;
+  text: string;
+  image: string;
+  kind: "text" | "photo" | "video";
+  circle: string;
+  circleId: string | null;
+  status: "published" | "removed";
+  likes: number;
+  comments: number;
+  createdAt: string;
+}
+export interface AdminReport {
+  id: string;
+  postId: string;
+  subjectUserId: string;
+  subject: string;
+  reason: string;
+  details: string;
+  priority: "high" | "medium" | "low";
+  status: "open" | "reviewing" | "resolved" | "dismissed";
+  count: number;
+  createdAt: string;
+  reviewer: string;
+  note: string;
+}
+export interface AdminStream {
+  id: string;
+  title: string;
+  host: string;
+  circle: string;
+  image: string;
+  status: "live" | "ended";
+  viewers: number;
+  startedAt: string;
+}
+export interface AdminOperator {
+  id: string;
+  name: string;
+  email: string;
+  openId: string;
+  role: AdminRole;
+  status: "active" | "revoked";
+  lastActiveAt: string;
+}
+export interface AuditEntry {
+  id: string;
+  actor: string;
+  actorRole: AdminRole;
+  action: string;
+  target: string;
+  targetId: string;
+  note: string;
+  createdAt: string;
+}
+export interface AnalyticsPoint {
+  date: string;
+  users: number;
+  posts: number;
+  circles: number;
+  engagement: number;
+  reports: number;
+}
+export interface PlatformSettings {
+  appName: string;
+  supportEmail: string;
+  description: string;
+  registrationsOpen: boolean;
+  circleCreationEnabled: boolean;
+  liveStreamingEnabled: boolean;
+  maintenanceMode: boolean;
+  maxUploadMb: number;
+  reportThreshold: number;
+}
+export interface AdminSnapshot {
+  actor: AdminActor;
+  users: AdminUser[];
+  circles: AdminCircle[];
+  posts: AdminPost[];
+  reports: AdminReport[];
+  streams: AdminStream[];
+  team: AdminOperator[];
+  audit: AuditEntry[];
+  settings: PlatformSettings;
+  analytics: AnalyticsPoint[];
+  totals: {
+    users: number;
+    circles: number;
+    posts: number;
+    activeUsers: number;
+  };
+  connection: {
+    mode: "demo" | "live";
+    ready: boolean;
+    writesReady: boolean;
+    message: string;
+  };
+}
+export type AdminAction =
+  | {
+      type: "user.status";
+      id: string;
+      value: "active" | "suspended";
+      note: string;
+    }
+  | { type: "user.verify"; id: string; value: boolean; note: string }
+  | {
+      type: "circle.status";
+      id: string;
+      value: "active" | "paused";
+      note: string;
+    }
+  | {
+      type: "post.status";
+      id: string;
+      value: "published" | "removed";
+      note: string;
+    }
+  | {
+      type: "report.resolve";
+      id: string;
+      value: "reviewing" | "resolved" | "dismissed";
+      note: string;
+    }
+  | { type: "stream.end"; id: string; note: string }
+  | { type: "settings.update"; value: PlatformSettings; note: string }
+  | {
+      type: "operator.save";
+      id?: string;
+      value: { name: string; email: string; openId: string; role: AdminRole };
+      note: string;
+    }
+  | { type: "operator.revoke"; id: string; note: string };
+export const PAGE_TITLES: Record<PageKey, string> = {
+  overview: "Overview",
+  users: "Users",
+  circles: "Circles",
+  content: "Content",
+  reports: "Reports",
+  live: "Live streams",
+  analytics: "Analytics",
+  team: "Admin team",
+  audit: "Audit log",
+  settings: "Settings",
+};
+export function canAct(role: AdminRole, type: AdminAction["type"]): boolean {
+  if (role === "owner") return true;
+  if (role === "analyst") return false;
+  if (type.startsWith("operator.") || type === "settings.update")
+    return role === "admin" && type === "settings.update";
+  if (type.startsWith("user.") || type === "circle.status")
+    return role === "admin";
+  return true;
+}
