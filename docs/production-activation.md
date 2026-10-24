@@ -1,72 +1,68 @@
 # Circles standalone admin: production activation
 
-## Scope and reviewed source
+## Selected source model
 
-This is a standalone web-admin control plane. It was designed against Circles source commit **`3992f685ecf3863de1e2c589a12cd32de5cad282`** on `main`, specifically its PostgreSQL `circles_app` tables and `server/certificates/supabase-root-2021.crt`. It does **not** modify the mobile repository, mobile app identity, its MySQL starter schema, production records, or source Circles application schema in this delivery.
+This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Source code originally reviewed: `3992f685ecf3863de1e2c589a12cd32de5cad282`.
 
-The implementation passed TypeScript checks, 69 credential-free unit/rendering/HTTP tests and 12 checks against a disposable PostgreSQL 16 cluster using the reviewed baseline and synthetic fixtures. Preview was started and HTTP readiness verified. No production database URL, credential, network connection, migration, service restart, or live database write was attempted.
-
-## Preconditions
-
-1. Perform an isolated PostgreSQL rehearsal using a disposable copy of the current Circles schema. Verify the source table names, existing RLS policies, and the SQL below with synthetic rows.
-2. Have a PostgreSQL owner apply the additive admin migration, then the grant script. Do not use the Circles mobile runtime role and do not reuse a mobile database URL.
-3. Provision exactly one `circles_admin.operators` owner with a real Manus `open_id`. The application never provisions an owner or administrator at first login.
-4. Confirm the operator also has a linked `circles_app.users` row with the same `openId`. The admin session endpoint rejects an unlinked operator rather than inventing a mobile user ID.
-5. Configure the exact frontend origin; reflected request hosts are not trusted.
+The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. The connector was used for schema metadata only, not production application records. The panel’s runtime database credential is still absent. No production migration, data write or mobile deployment has been performed.
 
 ## Ordered activation
 
-Run the following as the authorized PostgreSQL schema owner, after review and backup/change approval:
+First run `bash scripts/rehearse-admin.sh` against its disposable local cluster. Never supply a production DSN to this script. Review the source parity report and additive SQL with a database owner before activation.
+
+As an authorized PostgreSQL owner, after backup/change approval:
 
 ```sh
 psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f drizzle/migrations/0001_circles_admin_schema.sql
 psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-grants.sql
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-parity-grants.sql
 ```
 
-The grants script creates the login role name `circles_admin_runtime` if absent. Set its password and rotation policy through approved secret management; do not put credentials in SQL history. Then insert a single named owner using the commented template at the end of `integration/circles-admin-grants.sql`. Add non-owner operators only through the console after owner sign-in, or through an independently reviewed bootstrap statement.
+The first script adds only the separate `circles_admin` control plane. The second creates the dedicated `circles_admin_runtime` role and initial read-only access. The third adds the reviewed parity projections and named source operations, not blanket `circles_app` CRUD. It creates routines directly under the sealed non-login executor using temporary SET/schema-CREATE authority, then restores the non-superuser owner and revokes those temporary capabilities inside one transaction. It must preserve native mobile policies and append-only moderation/audit history. It is not automatically executed by the application.
 
-Set the dedicated connection and frontend origin through the deployment secret store. Managed Manus hosting already supplies the app ID, signing secret and OAuth service values; never replace them with the mobile app identity or signing secret:
+Set the dedicated role’s password/rotation policy through approved secret management. Provision exactly one owner using the reviewed template in the initial grant script; use a real Manus `open_id` linked to the corresponding `circles_app.users.openId`. There is no “first login becomes admin” behavior. Do not reuse the mobile runtime credential, database owner login or Supabase service-role key.
+
+Configure only the dedicated database credential and the exact approved frontend origin in deployment secrets:
 
 ```text
 CIRCLES_ADMIN_DATABASE_URL=postgresql://circles_admin_runtime:...@verified-host:5432/database
 CIRCLES_ADMIN_FRONTEND_ORIGIN=https://admin.example.com
-MANUS_PROJECT_ID=the-admin-app-id
-MANUS_JWT_SECRET=the-admin-app-signing-secret
 ```
 
-`CIRCLES_ADMIN_DATABASE_URL` is the only database setting the admin backend consumes. `DATABASE_URL`, MySQL, and starter demo data are ignored. TLS is always certificate-verified. By default the bundled, fingerprint-checked Supabase Root 2021 CA from the reviewed source is used. A different CA requires both an absolute `CIRCLES_ADMIN_CA_PATH` and its lowercase SHA-256 certificate fingerprint in `CIRCLES_ADMIN_CA_SHA256`.
+Manus hosting supplies the standalone app’s identity, JWT signing and OAuth settings. Preserve those values: do not substitute the mobile app ID or signing secret. `DATABASE_URL`, MySQL starter/demo databases and Supabase client API keys are not the panel’s runtime connection path. TLS is certificate-verified using the bundled, fingerprint-checked Supabase CA; custom CAs require the existing explicit path/fingerprint settings.
 
-Do not set `CIRCLES_ADMIN_ENFORCEMENT_READY=true` during initial activation. First verify read-only readiness as a real provisioned operator:
+## Native operations versus prototype desired states
+
+`CIRCLES_ADMIN_ENFORCEMENT_READY` controls unsupported mobile desired states only; ordinary team/settings/review persistence in the administrator control plane does not require that consumer flag. Keep it unset/false unless a separately reviewed mobile adapter actually consumes those states. The current mobile tables have no suspension, verification, circle pause, post visibility or soft-delete/restore columns. Prototype buttons are disabled in live mode, and native stream/source statuses must not be overridden by admin requests.
+
+Native source operations use `POST /api/admin/native-action` and independently verified named-operation privileges. They derive the mobile user from the current session, check active operator/session authority and exact resource scope inside the transaction, and record immutable audit/idempotency evidence. Native circle administration still requires real source owner/moderator authority; a console role cannot impersonate a circle role.
+
+Post removal through native moderation is irreversible and cascades related rows. It resolves the actual `moderationCases`/`moderationActions` lifecycle atomically and has no restore action. The old platform report review queue remains separate from native cases. Stream force-end is disruptive and must perform source lifecycle/lease/signaling cleanup rather than write an overlay.
+
+## Verification endpoints
+
+Public, credential-free operational status is available at `/api/health` and `/api/admin/status`. All source data/metadata and mutation endpoints require a durable authorized operator session:
 
 ```text
-GET /api/admin/status
-GET /api/admin/readiness
 GET /api/admin/session
+GET /api/admin/readiness
 GET /api/admin/snapshot
+GET /api/admin/schema
+GET /api/admin/data?table=users&offset=0&limit=25&q=
+POST /api/admin/native-action
+POST /api/admin/logout
 ```
 
-`/api/admin/status` is public but exposes only `configured`, a safe message, and `enforcementReady`; readiness and all data endpoints require a durable operator session.
+The full-schema workspace distinguishes captured metadata from live introspection. Source readiness compares the selected contract rather than treating “server started” or “connection opened” as data readiness. Live Users/Circles/Content/Reports/Live and Data & schema provide server-backed historical search and pagination; Overview remains a bounded recent summary. Private/aggregate-only resources do not become raw-data browsers.
 
-## Authentication and request controls
+Mutation requests require the configured exact Origin, JSON Content-Type, `x-circles-admin: 1` and a UUID `x-request-id`. Logout revokes durable sessions. Session cookies use public-HTTPS cross-site Preview-compatible attributes; unprovisioned or revoked identities fail closed. Authentication remains separate from circle membership authority.
 
-The cookie is named `webdev_app_session`. Each accepted admin JWT has the expected app ID and expiration, a random `jti`, a SHA-256 fingerprint stored in `circles_admin.sessions`, and a maximum lifetime of 12 hours. A Preview bearer is exchanged for a new 12-hour cookie only after database operator authorization. Revoked fingerprints remain rejected until their JWTs expire. Logout revokes every valid bearer/cookie presented and clears the browser cookie.
+## Privacy and rollback
 
-`POST /api/admin/action` requires all of: a configured exact `Origin`, `Content-Type: application/json`, `x-circles-admin: 1`, and a UUID `x-request-id` header or matching `requestId` body value. The body is the raw shared `AdminAction`, as used by the UI. The request ID is transactionally idempotent per actor. `POST /api/admin/logout` also requires the configured Origin and `x-circles-admin: 1`.
+Messages/conversations, authentication fingerprints, signaling payloads, private onboarding/preferences, raw social graphs and upload locators are not exposed in a general browser. Moderation/detail scopes and analyst redaction are enforced server-side. Schema metadata is not a permission to read protected row values.
 
-## Enforcement limitation: not automatically effective
+Do not drop `circles_admin` for routine rollback: it contains immutable audit and session-revocation history. Disable the deployment/revoke the dedicated login and unset its secret first. Destructive schema changes require their own retention/incident review.
 
-Admin actions write desired state only to `circles_admin.entity_state`; they never issue ad-hoc writes to `circles_app` tables. This is intentional because the reviewed Circles schema has no native account suspension, verification, circle pause, or post removal columns. Before `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, the console is read-only and the API rejects new live mutations. With the flag true, entity states are marked **awaiting mobile adapter**; they are still not effective by themselves. Set the flag only after the actual mobile adapter integration has been installed and verified.
+Before claiming full live parity, verify the real approved origin/account, unprovisioned-account denial, current metadata readiness, exact native circle role checks, safe isolated mutation/retry behavior and durable logout revocation. Those production activation and real-account checks remain open until actually performed.
 
-To make an action real, a separately authorized mobile API change must use `integration/circles-admin-adapter.ts` and the current mobile authorization/transaction layers. It must preserve owner, self-action, platform-admin, content visibility, and audit rules, then mark `enforced_at` only after success. This delivery does not add that adapter to Circles and must not be represented as mobile enforcement.
-
-Private-circle text is returned only when the operator is both an admin-plane owner/admin **and** their linked `circles_app.users.role` is `admin`. Private media is always rendered as an empty image value; no ciphertext/media decryption is implemented. Direct-message and conversation-message tables are neither queried nor granted to the admin role. Analysts receive no emails, private circles/posts, report records, or audit notes.
-
-## Rollback and verification
-
-Do not drop the schema as a routine rollback: it contains append-only audit and durable session revocations. Disable deployment access/revoke the dedicated login role and unset the secret first. Any destructive schema change needs a separate retention and incident review.
-
-Before declaring activation complete, perform real-account browser checks against the intended origin, confirm that an unprovisioned Manus identity fails, exercise a harmless settings update and its idempotent replay in a non-production rehearsal, verify logout revocation, inspect grants, and complete a mobile-adapter integration test. Those checks remain open for this delivery.
-
-## Rehearsal command
-
-With PostgreSQL 16 tools installed, run `bash scripts/rehearse-admin.sh`. The script uses a new local Unix-socket cluster, applies the reviewed Circles baseline and admin migration/grants, inserts synthetic rows, checks real SQL/permissions and session revocation, then stops/removes the cluster. It never accepts a production DSN. This does not replace a rehearsal against a current disposable copy of the deployed schema.
+The latest local validation is 90 unit/rendering/HTTP tests, TypeScript/build, and 12 control-plane plus 13 native UTF-8 PostgreSQL checks under a non-superuser owner. Supabase still has zero admin tables and the application credential is absent. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.

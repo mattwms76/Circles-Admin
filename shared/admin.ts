@@ -9,7 +9,8 @@ export type PageKey =
   | "analytics"
   | "team"
   | "audit"
-  | "settings";
+  | "settings"
+  | "data";
 export type EntityKind =
   | "user"
   | "circle"
@@ -206,6 +207,7 @@ export const PAGE_TITLES: Record<PageKey, string> = {
   team: "Admin team",
   audit: "Audit log",
   settings: "Settings",
+  data: "Data & schema",
 };
 export function canAct(role: AdminRole, type: AdminAction["type"]): boolean {
   if (role === "owner") return true;

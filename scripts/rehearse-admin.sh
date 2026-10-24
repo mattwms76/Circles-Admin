@@ -2,6 +2,13 @@
 set -euo pipefail
 # NEVER connect to deployment databases: create a new local cluster with no TCP listener.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# This runs in its own subprocess and does not change the live server environment.
+while IFS= read -r KEY; do
+  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|OPENAI|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
+    unset "$KEY"
+  fi
+done < <(compgen -e)
+export VITE_APP_ID="circles-admin-rehearsal"
 BIN="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 CLUSTER="$(mktemp -d /tmp/circles-admin-rehearsal.XXXXXX)"
 cleanup() {
@@ -9,12 +16,17 @@ cleanup() {
   rm -rf "$CLUSTER"
 }
 trap cleanup EXIT
-"$BIN/initdb" -D "$CLUSTER/data" -U postgres --auth=trust --no-locale >/dev/null
+"$BIN/initdb" -D "$CLUSTER/data" -U fixture_superuser --auth=trust --no-locale --encoding=UTF8 >/dev/null
 "$BIN/pg_ctl" -D "$CLUSTER/data" -l "$CLUSTER/server.log" -o "-k $CLUSTER -p 55439 -h ''" start >/dev/null
+"$BIN/psql" -X -h "$CLUSTER" -p 55439 -U fixture_superuser -d postgres -v ON_ERROR_STOP=1 -q \
+  -c 'CREATE ROLE postgres LOGIN NOSUPERUSER CREATEROLE BYPASSRLS INHERIT; ALTER DATABASE postgres OWNER TO postgres;'
 PSQL=("$BIN/psql" -X -h "$CLUSTER" -p 55439 -U postgres -d postgres -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -q -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
-"${PSQL[@]}" -q -f "$ROOT/fixtures/circles-baseline.sql" >/dev/null
+"${PSQL[@]}" -q -f "$ROOT/fixtures/circles-current-schema.sql" >/dev/null
+# Owner matches verified Supabase postgres: not SUPERUSER, but CREATEROLE/BYPASSRLS.
 "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0001_circles_admin_schema.sql" >/dev/null
 "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-grants.sql" >/dev/null
 cd "$ROOT"
+"${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-parity-grants.sql" >/dev/null
 REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-admin.ts
+REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-parity.ts

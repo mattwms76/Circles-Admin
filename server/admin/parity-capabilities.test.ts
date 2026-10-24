@@ -1,0 +1,308 @@
+import { describe, expect, it } from "vitest";
+import { MOBILE_SCHEMA } from "../../shared/parity";
+import { nativeCapabilityIssues } from "./parity-capabilities";
+import type { AdminQueryClient, QueryResult } from "./types";
+
+type Row = Record<string, unknown>;
+
+type Metadata = {
+  functions: Row[];
+  role: Row;
+  relations: Row[];
+  policies: Row[];
+};
+
+const functionContracts = [
+  [
+    "native_profile_correct",
+    "uuid, text, text, uuid, text, text, integer, text, text, text",
+  ],
+  [
+    "native_circle_home",
+    "uuid, text, text, uuid, text, text, integer, text, jsonb",
+  ],
+  ["native_circle_pin", "uuid, text, text, uuid, text, text, integer, integer"],
+  [
+    "native_membership_approve",
+    "uuid, text, text, uuid, text, text, integer, integer",
+  ],
+  [
+    "native_membership_role",
+    "uuid, text, text, uuid, text, text, integer, integer, text",
+  ],
+  [
+    "native_membership_remove",
+    "uuid, text, text, uuid, text, text, integer, integer",
+  ],
+  [
+    "native_moderation_resolve",
+    "uuid, text, text, uuid, text, text, integer, integer, text",
+  ],
+  ["native_stream_force_end", "uuid, text, text, uuid, text, text, integer"],
+  ["native_circle_home_read", "uuid, text, text, integer"],
+  ["native_assert_replay", "uuid, text, text, text, integer, integer"],
+  ["native_report_review_allowed", "uuid, text, text, integer"],
+] as const;
+
+const tableSelect = new Set([
+  "circles_admin.operators",
+  "circles_admin.sessions",
+  "circles_app.users",
+  "circles_app.profiles",
+  "circles_app.circles",
+  "circles_app.memberships",
+  "circles_app.posts",
+  "circles_app.activityPreferences",
+  "circles_app.activityCirclePreferences",
+  "circles_app.moderationCases",
+  "circles_app.moderationActions",
+  "circles_app.streams",
+  "circles_app.activeHostLeases",
+]);
+const tableInsert = new Set([
+  "circles_admin.audit",
+  "circles_app.activityItems",
+  "circles_app.moderationActions",
+]);
+const tableDelete = new Set([
+  "circles_app.memberships",
+  "circles_app.posts",
+  "circles_app.liveSignals",
+]);
+const columnSelect = new Map<string, Set<string>>([
+  ["circles_admin.audit", new Set(["actor_operator_id", "request_id"])],
+  ["circles_app.activityItems", new Set(["recipientId", "kind", "sourceId"])],
+  ["circles_app.liveSignals", new Set(["streamId"])],
+  ["circles_app.reports", new Set(["id", "postId", "reporterId"])],
+]);
+const columnUpdate = new Map<string, Set<string>>([
+  ["circles_admin.operators", new Set(["last_active_at"])],
+  ["circles_admin.sessions", new Set(["created_at"])],
+  ["circles_app.users", new Set(["updatedAt"])],
+  ["circles_app.profiles", new Set(["name", "handle", "bio", "updatedAt"])],
+  [
+    "circles_app.circles",
+    new Set(["welcomeMessage", "rules", "pinnedPostId", "updatedAt"]),
+  ],
+  ["circles_app.memberships", new Set(["role", "updatedAt"])],
+  ["circles_app.moderationCases", new Set(["status", "resolvedAt"])],
+  ["circles_app.streams", new Set(["status", "endedAt"])],
+  ["circles_app.activeHostLeases", new Set(["streamId", "lastHeartbeatAt"])],
+]);
+
+class MockCatalogClient implements AdminQueryClient {
+  readonly calls: Array<{
+    sql: string;
+    values: readonly unknown[] | undefined;
+  }> = [];
+
+  constructor(private readonly metadata: Metadata) {}
+
+  async query<R extends Record<string, unknown> = Row>(
+    sql: string,
+    values?: readonly unknown[]
+  ): Promise<QueryResult<R>> {
+    this.calls.push({ sql, values });
+    if (sql.includes("oidvectortypes(p.proargtypes)")) {
+      return { rows: this.metadata.functions as R[] };
+    }
+    if (sql.includes("executor.rolcanlogin")) {
+      return { rows: [this.metadata.role] as R[] };
+    }
+    if (sql.includes("a.attname AS column_name")) {
+      return { rows: this.metadata.relations as R[] };
+    }
+    if (sql.includes("FROM pg_catalog.pg_policy")) {
+      return { rows: this.metadata.policies as R[] };
+    }
+    throw new Error("unexpected catalog inspection");
+  }
+}
+
+function relationRows(): Row[] {
+  const columns: Record<string, string[]> = {
+    ...Object.fromEntries(
+      MOBILE_SCHEMA.tables.map(table => [
+        `circles_app.${table.table_name}`,
+        table.columns.map(column => String(column.name)),
+      ])
+    ),
+    "circles_admin.audit": ["actor_operator_id", "request_id", "note"],
+    "circles_admin.operators": ["id", "last_active_at"],
+    "circles_admin.sessions": [
+      "id",
+      "operator_id",
+      "fingerprint",
+      "expires_at",
+      "created_at",
+    ],
+  };
+  return Object.entries(columns).flatMap(([relation, names]) => {
+    const [schema_name, table_name] = relation.split(".");
+    return names.map(column_name => ({
+      schema_name,
+      table_name,
+      column_name,
+      rls_enabled:
+        relation === "circles_app.users" ||
+        relation === "circles_admin.operators" ||
+        relation === "circles_admin.sessions",
+      rls_forced:
+        (relation === "circles_app.users" &&
+          MOBILE_SCHEMA.tables.find(table => table.table_name === "users")!
+            .rls_forced) ||
+        relation === "circles_admin.operators" ||
+        relation === "circles_admin.sessions",
+      runtime_table_select: false,
+      runtime_table_insert: false,
+      runtime_table_update: false,
+      runtime_table_delete: false,
+      runtime_table_truncate: false,
+      runtime_column_select: false,
+      runtime_column_insert: false,
+      runtime_column_update: false,
+      executor_table_select: tableSelect.has(relation),
+      executor_table_insert: tableInsert.has(relation),
+      executor_table_update: false,
+      executor_table_delete: tableDelete.has(relation),
+      executor_table_truncate: false,
+      executor_column_select:
+        tableSelect.has(relation) ||
+        columnSelect.get(relation)?.has(column_name),
+      executor_column_insert: tableInsert.has(relation),
+      executor_column_update: columnUpdate.get(relation)?.has(column_name),
+    }));
+  });
+}
+
+function acceptedMetadata(): Metadata {
+  return {
+    functions: functionContracts.map(([proname, argtypes]) => ({
+      proname,
+      argtypes,
+      prokind: "f",
+      prosecdef: true,
+      owner_name: "circles_admin_native_executor",
+      function_config: ["search_path=pg_catalog, circles_admin, circles_app"],
+      runtime_execute: true,
+      public_execute: false,
+    })),
+    role: {
+      executor_can_login: false,
+      executor_is_superuser: false,
+      executor_bypasses_rls: false,
+      executor_inherits: false,
+      runtime_exists: true,
+      runtime_can_set_executor: false,
+      runtime_is_executor_member: false,
+    },
+    relations: relationRows(),
+    policies: [
+      {
+        schema_name: "circles_app",
+        table_name: "users",
+        policy_name: "circles_admin_native_users_lock_only",
+        polpermissive: false,
+        polcmd: "w",
+        qual: "true",
+        with_check: "false",
+        policy_roles: ["circles_admin_native_executor"],
+      },
+      {
+        schema_name: "circles_admin",
+        table_name: "operators",
+        policy_name: "circles_admin_native_operators_lock",
+        polpermissive: false,
+        polcmd: "w",
+        qual: "(true)",
+        with_check: "(false)",
+        policy_roles: ["circles_admin_native_executor"],
+      },
+      {
+        schema_name: "circles_admin",
+        table_name: "sessions",
+        policy_name: "circles_admin_native_sessions_lock",
+        polpermissive: false,
+        polcmd: "w",
+        qual: "true",
+        with_check: "false",
+        policy_roles: ["circles_admin_native_executor"],
+      },
+    ],
+  };
+}
+
+describe("native capability catalogue readiness", () => {
+  it("accepts the complete sealed-role, function, privilege, and lock policy metadata", async () => {
+    const client = new MockCatalogClient(acceptedMetadata());
+
+    await expect(nativeCapabilityIssues(client)).resolves.toEqual([]);
+    expect(client.calls).toHaveLength(4);
+    for (const call of client.calls) {
+      expect(call.sql).toContain("pg_catalog");
+      expect(call.sql).toMatch(/LIMIT\s+\d+/);
+      expect(call.sql).not.toMatch(
+        /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER)\b/i
+      );
+      expect(call.sql).not.toMatch(
+        /\b(?:FROM|JOIN)\s+circles_(?:app|admin)\./i
+      );
+    }
+  });
+
+  it("rejects a same-name native operation without the exact oidvectortypes signature", async () => {
+    const metadata = acceptedMetadata();
+    metadata.functions[0] = {
+      ...metadata.functions[0],
+      argtypes: "uuid, text, text, integer",
+    };
+
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toContain(
+      "native_profile_correct: required signature is missing or overloaded"
+    );
+  });
+
+  it("rejects an executor role with unsafe attributes", async () => {
+    const metadata = acceptedMetadata();
+    metadata.role.executor_can_login = true;
+    metadata.role.executor_bypasses_rls = true;
+
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        "Native executor must be NOLOGIN",
+        "Native executor must be NOBYPASSRLS",
+      ])
+    );
+  });
+
+  it("rejects a runtime identity that can SET or join the executor role", async () => {
+    const metadata = acceptedMetadata();
+    metadata.role.runtime_can_set_executor = true;
+    metadata.role.runtime_is_executor_member = true;
+
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        "Admin runtime may not SET the native executor role",
+        "Admin runtime may not be a native executor member",
+      ])
+    );
+  });
+
+  it("redacts database failures behind a fixed safe issue", async () => {
+    const client: AdminQueryClient = {
+      async query() {
+        throw new Error("password=do-not-leak host=private.example.test");
+      },
+    };
+
+    await expect(nativeCapabilityIssues(client)).resolves.toEqual([
+      "Native capability metadata inspection is unavailable",
+    ]);
+  });
+});

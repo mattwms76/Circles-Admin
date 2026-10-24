@@ -2577,14 +2577,17 @@ export default function Operations({
     setError("");
   }, [identity]);
   const can = React.useCallback<CanPerform>(
-    type => data.connection.writesReady && canAct(data.actor.role, type),
-    [data.actor.role, data.connection.writesReady]
+    type =>
+      data.connection.writesReady &&
+      canAct(data.actor.role, type) &&
+      (data.connection.mode === "demo" ||
+        !["user.status", "user.verify", "circle.status", "post.status", "stream.end"].includes(type)),
+    [data.actor.role, data.connection.writesReady, data.connection.mode]
   );
   const runAction = React.useCallback<ActionRunner>(
     async action => {
       if (
-        !data.connection.writesReady ||
-        !canAct(data.actor.role, action.type)
+        !can(action.type)
       ) {
         const message =
           "This action is no longer available for the current connection or administrator role.";
@@ -2606,7 +2609,7 @@ export default function Operations({
         setBusy(false);
       }
     },
-    [data.actor.role, data.connection.writesReady, onAction]
+    [can, onAction]
   );
   const common = { data, search, can, runAction, busy, error };
   switch (page) {
