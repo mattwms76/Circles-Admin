@@ -1,42 +1,677 @@
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Link, Route, Switch, useLocation } from "wouter";
+import {
+  LayoutDashboard,
+  Users,
+  Circle,
+  FileText,
+  Flag,
+  Radio,
+  ChartNoAxesCombined,
+  ShieldCheck,
+  ScrollText,
+  Settings,
+  Search,
+  Bell,
+  ChevronDown,
+  ArrowUpRight,
+  PanelLeftClose,
+  Menu,
+  X,
+  HelpCircle,
+  ExternalLink,
+  Database,
+  RefreshCw,
+  LogOut,
+  FlaskConical,
+  Check,
+  ArrowRight,
+  Loader2,
+  LockKeyhole,
+} from "lucide-react";
+import { Toaster, toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
-
-function Router() {
-  // make sure to consider if you need authentication for certain routes
+import NotFound from "@/pages/NotFound";
+const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
+const Operations = lazy(() => import("@/pages/admin/Operations"));
+import { useAdmin } from "@/admin/useAdmin";
+import { startLogin } from "./const";
+import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
+const navigation: [PageKey, typeof Users][] = [
+  ["overview", LayoutDashboard],
+  ["users", Users],
+  ["circles", Circle],
+  ["content", FileText],
+  ["reports", Flag],
+  ["live", Radio],
+  ["analytics", ChartNoAxesCombined],
+  ["team", ShieldCheck],
+  ["audit", ScrollText],
+  ["settings", Settings],
+];
+function Brand() {
   return (
-    <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/404"} component={NotFound} />
-      {/* Final fallback route */}
-      <Route component={NotFound} />
-    </Switch>
+    <div className="brand">
+      <div className="brand-mark" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+      <span>
+        circles<span className="brand-period">.</span>
+      </span>
+    </div>
   );
 }
-
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
-
-function App() {
+function Console() {
+  const admin = useAdmin();
+  const { data } = admin;
+  const [location, navigate] = useLocation();
+  const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
+  const page = navigation.some(([p]) => p === key) ? key : "overview";
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [connection, setConnection] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [notifications, setNotifications] = useState(false);
+  const [connectionError, setConnectionError] = useState("");
+  const [resetConfirm, setResetConfirm] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const pending = data.reports.filter(r =>
+    ["open", "reviewing"].includes(r.status)
+  );
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        input.current?.focus();
+      }
+      if (e.key === "Escape") {
+        setFocused(false);
+        setMobile(false);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+  useEffect(() => {
+    setMobile(false);
+    document.title = `${PAGE_TITLES[page]} · Circles Admin`;
+  }, [page]);
+  const results = query.trim()
+    ? [
+        ...data.users
+          .filter(u =>
+            `${u.name} ${u.handle}`.toLowerCase().includes(query.toLowerCase())
+          )
+          .slice(0, 3)
+          .map(u => ({
+            label: u.name,
+            sub: `@${u.handle}`,
+            route: "/users",
+            term: u.name,
+          })),
+        ...data.circles
+          .filter(c => c.name.toLowerCase().includes(query.toLowerCase()))
+          .slice(0, 2)
+          .map(c => ({
+            label: c.name,
+            sub: "Circle",
+            route: "/circles",
+            term: c.name,
+          })),
+        ...data.reports
+          .filter(r =>
+            `${r.reason} ${r.id}`.toLowerCase().includes(query.toLowerCase())
+          )
+          .slice(0, 2)
+          .map(r => ({
+            label: r.reason,
+            sub: `Report #${r.id}`,
+            route: "/reports",
+            term: r.id,
+          })),
+      ]
+    : [];
+  const go = (target: string) => {
+    setQuery("");
+    setFocused(false);
+    navigate(target);
+  };
+  return (
+    <div className="admin-app">
+      {mobile && (
+        <button
+          className="mobile-scrim"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
+        <Link
+          href="/"
+          className="brand-link"
+          aria-label="Circles Admin overview"
+        >
+          <Brand />
+        </Link>
+        <span className="workspace-label">ADMIN WORKSPACE</span>
+        <div className="nav-section-label">Workspace</div>
+        <nav aria-label="Main navigation">
+          {navigation.slice(0, 7).map(([p, Icon]) => (
+            <Link
+              onClick={() => setQuery("")}
+              key={p}
+              href={p === "overview" ? "/" : `/${p}`}
+              className={`nav-item ${page === p ? "active" : ""}`}
+              aria-current={page === p ? "page" : undefined}
+            >
+              <Icon size={18} />
+              <span>{PAGE_TITLES[p]}</span>
+              {p === "reports" && pending.length > 0 && <b>{pending.length}</b>}
+              {p === "live" && data.streams.some(s => s.status === "live") && (
+                <i className="nav-live-dot" />
+              )}
+            </Link>
+          ))}
+        </nav>
+        <div className="nav-section-label management-label">Management</div>
+        <nav aria-label="Management navigation">
+          {navigation.slice(7).map(([p, Icon]) => (
+            <Link
+              key={p}
+              onClick={() => setQuery("")}
+              href={`/${p}`}
+              className={`nav-item ${page === p ? "active" : ""}`}
+              aria-current={page === p ? "page" : undefined}
+            >
+              <Icon size={18} />
+              <span>{PAGE_TITLES[p]}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="care-card">
+            <div className="care-ring">
+              <Circle size={18} />
+              <ShieldCheck size={20} />
+            </div>
+            <h3>A safe space for everyone.</h3>
+            <p>Your care makes the difference.</p>
+            <button onClick={() => setHelp(true)}>
+              Admin guide
+              <ArrowUpRight size={14} />
+            </button>
+          </div>
+          <button className="sidebar-help" onClick={() => setHelp(true)}>
+            <HelpCircle size={17} />
+            Help & resources
+            <ArrowUpRight size={14} />
+          </button>
+          <button
+            className="operator-profile"
+            onClick={() => setConnection(true)}
+          >
+            <span className="operator-avatar">
+              {data.actor.name
+                .split(" ")
+                .map(n => n[0])
+                .slice(0, 2)
+                .join("")}
+            </span>
+            <span>
+              <strong>
+                {data.connection.mode === "demo"
+                  ? "Demo workspace"
+                  : data.actor.name}
+              </strong>
+              <small>
+                {data.actor.role === "owner"
+                  ? "Platform owner"
+                  : data.actor.role}{" "}
+                {data.connection.mode === "demo" ? "· sample access" : ""}
+              </small>
+            </span>
+            <ChevronDown size={15} />
+          </button>
+        </div>
+      </aside>
+      <div className="main-shell">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="icon-button mobile-menu"
+              aria-label="Open navigation"
+              onClick={() => setMobile(true)}
+            >
+              <Menu size={20} />
+            </button>
+            <span className="breadcrumb">
+              Workspace<span>/</span>
+              <strong>{PAGE_TITLES[page]}</strong>
+            </span>
+          </div>
+          <div className="topbar-right">
+            <div className="global-search">
+              <Search size={16} />
+              <input
+                ref={input}
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setTimeout(() => setFocused(false), 150)}
+                placeholder="Search your workspace…"
+                aria-label="Search your workspace"
+              />
+              <kbd>⌘ K</kbd>
+              {focused && query && (
+                <div className="search-results">
+                  <div className="eyebrow">WORKSPACE RESULTS</div>
+                  {results.length ? (
+                    results.map((r, i) => (
+                      <button
+                        key={`${r.route}-${i}`}
+                        onClick={() => {
+                          navigate(r.route);
+                          setQuery(r.term);
+                          setFocused(false);
+                        }}
+                      >
+                        <Search size={15} />
+                        <span>
+                          <strong>{r.label}</strong>
+                          <small>{r.sub}</small>
+                        </span>
+                        <ArrowUpRight size={14} />
+                      </button>
+                    ))
+                  ) : (
+                    <p>No matches. Try a name, circle or report number.</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <span className="topbar-divider" />
+            <button
+              className="environment-badge"
+              onClick={() => setConnection(true)}
+            >
+              <i className={data.connection.mode === "demo" ? "" : "live"} />
+              {data.connection.mode === "demo"
+                ? "Demo workspace"
+                : "Live workspace"}
+              <ChevronDown size={12} />
+            </button>
+            <button
+              className="icon-button notification-button"
+              aria-label={`Notifications: ${pending.length} pending reports`}
+              onClick={() => setNotifications(true)}
+            >
+              <Bell size={19} />
+              {pending.length > 0 && <i />}
+            </button>
+            <button
+              className="topbar-avatar"
+              onClick={() => setConnection(true)}
+              aria-label="Account and workspace settings"
+            >
+              {data.actor.name
+                .split(" ")
+                .map(n => n[0])
+                .slice(0, 2)
+                .join("")}
+            </button>
+          </div>
+        </header>
+        <div
+          className={`environment-strip ${data.connection.mode === "live" ? "live" : ""}`}
+        >
+          <span>
+            {data.connection.mode === "demo" ? (
+              <FlaskConical size={14} />
+            ) : (
+              <Database size={14} />
+            )}
+            <strong>
+              {data.connection.mode === "demo"
+                ? "A space to explore."
+                : "Connected to Circles."}
+            </strong>
+            {data.connection.mode === "demo"
+              ? "Sample data. Your changes stay here, not in the mobile app."
+              : data.connection.message}
+          </span>
+          <button
+            onClick={() => {
+              setConnectionError("");
+              setConnection(true);
+            }}
+          >
+            {data.connection.mode === "demo"
+              ? "Connect Circles"
+              : "Connection details"}
+            <ArrowUpRight size={13} />
+          </button>
+        </div>
+        <main className="workspace-content" id="main-content">
+          <Suspense
+            fallback={
+              <div className="empty-state" role="status">
+                <Loader2 size={24} className="spin" />
+                Loading your workspace…
+              </div>
+            }
+          >
+            <Switch>
+              <Route path="/">
+                <Dashboard data={data} />
+              </Route>
+              <Route path="/analytics">
+                <Dashboard data={data} analyticsOnly />
+              </Route>
+              {navigation
+                .filter(([p]) => !["overview", "analytics"].includes(p))
+                .map(([p]) => (
+                  <Route key={p} path={`/${p}`}>
+                    <Operations
+                      key={`${data.actor.id}-${data.connection.mode}-${p}`}
+                      page={p}
+                      data={data}
+                      onAction={admin.onAction}
+                      search={query}
+                    />
+                  </Route>
+                ))}
+              <Route component={NotFound} />
+            </Switch>
+          </Suspense>
+        </main>
+      </div>
+      <Dialog open={connection} onOpenChange={setConnection}>
+        <DialogContent className="connection-dialog">
+          <DialogHeader>
+            <div className="dialog-symbol">
+              <Database size={24} />
+            </div>
+            <DialogTitle>Your Circles workspace</DialogTitle>
+            <DialogDescription>
+              Explore safely in demo, or connect an authorized administrator
+              account to the live platform.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="connection-option">
+            <div>
+              <FlaskConical size={20} />
+              <strong>Demo workspace</strong>
+              <span className="badge badge-amber">Sample data</span>
+            </div>
+            <p>
+              Fully interactive. Saved in this browser only. No production
+              users, content or settings are changed.
+            </p>
+            {data.connection.mode === "demo" ? (
+              <label className="field">
+                <span className="field-label">Explore role permissions</span>
+                <select
+                  className="input"
+                  value={data.actor.role}
+                  onChange={e => admin.setDemoRole(e.target.value as AdminRole)}
+                >
+                  <option value="owner">Owner — full administration</option>
+                  <option value="admin">Admin — community & settings</option>
+                  <option value="moderator">
+                    Moderator — content & reports
+                  </option>
+                  <option value="analyst">Analyst — read only</option>
+                </select>
+              </label>
+            ) : (
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  admin.switchDemo();
+                  setConnection(false);
+                }}
+              >
+                Return to demo
+              </button>
+            )}
+          </div>
+          <div className="connection-option">
+            <div>
+              <LockKeyhole size={20} />
+              <strong>Live Circles</strong>
+              <span
+                className={`badge badge-${admin.status.configured ? "green" : "neutral"}`}
+              >
+                {admin.status.configured ? "Configured" : "Not connected"}
+              </span>
+            </div>
+            <p>{admin.status.message}</p>
+            <p className="page-note">
+              Live activation needs a dedicated database credential, the
+              additive admin migration and an explicitly provisioned operator.
+              Mobile enforcement must be integrated before status controls are
+              enabled.
+            </p>
+            {connectionError && (
+              <div role="alert" className="form-error">
+                {connectionError}
+              </div>
+            )}
+            <div className="button-row">
+              <button
+                disabled={admin.busy || !admin.status.configured}
+                className="btn btn-primary"
+                onClick={() =>
+                  void admin
+                    .connectLive()
+                    .then(() => setConnection(false))
+                    .catch(e => setConnectionError(e.message))
+                }
+              >
+                {admin.busy ? (
+                  <Loader2 className="spin" size={15} />
+                ) : (
+                  <Database size={15} />
+                )}
+                Open live workspace
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={!admin.status.configured}
+                onClick={() => {
+                  try {
+                    startLogin();
+                  } catch (e) {
+                    setConnectionError((e as Error).message);
+                  }
+                }}
+              >
+                Sign in with Manus
+                <ExternalLink size={14} />
+              </button>
+            </div>
+          </div>
+          <div className="dialog-footer-row">
+            {data.connection.mode === "demo" ? (
+              <button
+                className="text-link"
+                onClick={() => setResetConfirm(true)}
+              >
+                Reset sample data
+              </button>
+            ) : (
+              <button
+                className="text-link"
+                onClick={() =>
+                  void admin.logout().then(() => setConnection(false))
+                }
+              >
+                <LogOut size={14} />
+                Sign out
+              </button>
+            )}
+            <button
+              className="text-link"
+              onClick={() =>
+                void admin.refresh().catch(e => toast.error(e.message))
+              }
+            >
+              <RefreshCw size={14} />
+              Refresh workspace
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={help} onOpenChange={setHelp}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Thoughtful care, clear controls.</DialogTitle>
+            <DialogDescription>
+              A quick guide to the Circles admin workspace.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="guide-item">
+            <ShieldCheck />
+            <div>
+              <h3>Start with the reports queue</h3>
+              <p>
+                Review context, add a reason, and record a decision. Restore
+                removed content from the Content page.
+              </p>
+            </div>
+          </div>
+          <div className="guide-item">
+            <Users />
+            <div>
+              <h3>The right access for your team</h3>
+              <p>
+                Owners manage operators. Admins manage users, circles and
+                settings. Moderators review content and reports. Analysts have
+                read-only access.
+              </p>
+            </div>
+          </div>
+          <div className="guide-item">
+            <ScrollText />
+            <div>
+              <h3>Every action has a history</h3>
+              <p>
+                Administrative changes include an actor, target, reason and
+                timestamp. Private direct-message bodies are never exposed here.
+              </p>
+            </div>
+          </div>
+          <div className="guide-item">
+            <Database />
+            <div>
+              <h3>Demo is not production</h3>
+              <p>
+                Sample changes stay in your browser. Configure the live
+                integration separately; no live account is created automatically
+                by signing in.
+              </p>
+            </div>
+          </div>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              setHelp(false);
+              go("/reports");
+            }}
+          >
+            Open reports
+            <ArrowRight size={15} />
+          </button>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={notifications} onOpenChange={setNotifications}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Needs your attention</DialogTitle>
+            <DialogDescription>
+              {pending.length} reports await review in this workspace. These are
+              queue items, not push notifications.
+            </DialogDescription>
+          </DialogHeader>
+          {pending.slice(0, 5).map(r => (
+            <button
+              key={r.id}
+              className="notification-row"
+              onClick={() => {
+                setNotifications(false);
+                setQuery(r.id);
+                navigate("/reports");
+              }}
+            >
+              <span className={`report-icon ${r.priority}`}>
+                <Flag size={17} />
+              </span>
+              <span>
+                <strong>{r.reason}</strong>
+                <small>
+                  {r.subject} · Report #{r.id}
+                </small>
+              </span>
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+          {!pending.length && (
+            <div className="empty-state">
+              <Check />
+              All caught up.
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={resetConfirm} onOpenChange={setResetConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset this demo workspace?</DialogTitle>
+            <DialogDescription>
+              This removes only this browser’s sample edits and restores the
+              original sample records. The mobile app is unaffected.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="button-row">
+            <button
+              className="btn btn-secondary"
+              onClick={() => setResetConfirm(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-danger"
+              onClick={() => {
+                admin.resetDemo();
+                setResetConfirm(false);
+              }}
+            >
+              Reset sample data
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+export default function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="light"
-        // switchable
-      >
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
-      </ThemeProvider>
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
+      <Toaster position="bottom-right" richColors />
+      <Console />
     </ErrorBoundary>
   );
 }
-
-export default App;

@@ -1,0 +1,188 @@
+import { COOKIE_NAME } from "@shared/const";
+import type { Express, Request, Response } from "express";
+import {
+  adminDatabaseStatus,
+  getAdminPool,
+  AdminDatabaseUnavailableError,
+} from "../db";
+import { isAdminEnforcementReady, isAllowedAdminOrigin } from "./config";
+import { AdminAuthenticationError, sdk } from "../_core/sdk";
+import { getSessionCookieOptions } from "../_core/cookies";
+import {
+  adminReadiness,
+  AdminServiceError,
+  executeAdminAction,
+  loadAdminSnapshot,
+} from "./service";
+import { parseActionRequest, AdminValidationError } from "./validation";
+
+function noStore(res: Response): Response {
+  return res.set("Cache-Control", "no-store");
+}
+
+function applyAllowedOrigin(req: Request, res: Response): boolean {
+  const origin = req.get("origin");
+  if (!isAllowedAdminOrigin(origin)) return false;
+  res.set("Access-Control-Allow-Origin", origin!);
+  res.set("Vary", "Origin");
+  res.set("Access-Control-Allow-Credentials", "true");
+  return true;
+}
+
+function actionRequestIsSafe(req: Request, res: Response): boolean {
+  if (!applyAllowedOrigin(req, res)) return false;
+  if (req.get("x-circles-admin") !== "1") return false;
+  if (!req.is("application/json")) return false;
+  return true;
+}
+
+function errorResponse(res: Response, error: unknown): void {
+  noStore(res);
+  if (error instanceof AdminValidationError) {
+    res.status(400).json({ error: error.message });
+  } else if (error instanceof AdminServiceError) {
+    res.status(error.status).json({ error: error.message });
+  } else if (error instanceof AdminAuthenticationError) {
+    res
+      .status(401)
+      .json({ error: "Administrative authentication is required" });
+  } else if (error instanceof AdminDatabaseUnavailableError) {
+    res
+      .status(503)
+      .json({ error: "Administrative service is temporarily unavailable" });
+  } else {
+    res
+      .status(503)
+      .json({ error: "Administrative service is temporarily unavailable" });
+  }
+}
+
+async function actorFor(req: Request) {
+  return sdk.authenticateAdminRequest(req);
+}
+
+/** Registers only the standalone REST surface. Parent server startup owns mounting this function. */
+export function registerAdminRoutes(app: Express): void {
+  app.get("/api/admin/status", (_req, res) => {
+    const status = adminDatabaseStatus();
+    noStore(res).json({
+      configured: status.configured,
+      message: status.message,
+      enforcementReady: isAdminEnforcementReady(),
+    });
+  });
+
+  app.options("/api/admin/action", (req, res) => {
+    if (!applyAllowedOrigin(req, res)) {
+      res.sendStatus(403);
+      return;
+    }
+    res.set(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-Circles-Admin, X-Request-Id"
+    );
+    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.status(204).end();
+  });
+
+  app.get("/api/admin/session", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      noStore(res).json({
+        actor: {
+          id: actor.id,
+          name: actor.name,
+          role: actor.role,
+          openId: actor.openId,
+        },
+        expiresAt: actor.expiresAt.toISOString(),
+      });
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/snapshot", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const snapshot = await loadAdminSnapshot(pool, {
+        id: actor.id,
+        name: actor.name,
+        role: actor.role,
+        openId: actor.openId,
+        isPlatformAdmin: actor.isPlatformAdmin,
+      });
+      noStore(res).json(snapshot);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.post("/api/admin/action", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const parsed = parseActionRequest(
+        req.body,
+        req.get("x-request-id") ?? undefined
+      );
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const result = await executeAdminAction(
+        pool,
+        actor,
+        parsed.action,
+        parsed.requestId
+      );
+      noStore(res)
+        .status(result.idempotent ? 200 : 201)
+        .json({ requestId: parsed.requestId, result });
+    } catch (error) {
+      errorResponse(noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/logout", async (req, res) => {
+    if (!applyAllowedOrigin(req, res) || req.get("x-circles-admin") !== "1") {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      await sdk.revokeRequestSessions(req);
+      res.clearCookie(COOKIE_NAME, {
+        ...getSessionCookieOptions(req),
+        maxAge: -1,
+      });
+      noStore(res).json({ success: true });
+    } catch (error) {
+      res.clearCookie(COOKIE_NAME, {
+        ...getSessionCookieOptions(req),
+        maxAge: -1,
+      });
+      errorResponse(noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/readiness", async (req, res) => {
+    try {
+      await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const readiness = await adminReadiness(pool);
+      noStore(res)
+        .status(readiness.ready ? 200 : 503)
+        .json(readiness);
+    } catch (error) {
+      errorResponse(noStore(res), error);
+    }
+  });
+}

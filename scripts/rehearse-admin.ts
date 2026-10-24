@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import {
+  adminReadiness,
+  executeAdminAction,
+  loadAdminSnapshot,
+} from "../server/admin/service";
+import {
+  createDurableAdminSession,
+  findDurableAdminSession,
+  fingerprintSessionId,
+  markOperatorActive,
+  revokeDurableAdminSessions,
+} from "../server/admin/store";
+import type { AdminIdentity } from "../server/admin/types";
+
+const socket = process.env.REHEARSAL_SOCKET;
+if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
+  throw new Error("Only an isolated rehearsal Unix socket is accepted.");
+const owner = new Pool({
+  host: socket,
+  port: 55439,
+  database: "postgres",
+  user: "postgres",
+  max: 1,
+});
+const runtime = new Pool({
+  host: socket,
+  port: 55439,
+  database: "postgres",
+  user: "circles_admin_runtime",
+  max: 2,
+});
+const ownerId = randomUUID();
+const analystId = randomUUID();
+let passed = 0;
+const check = async (label: string, fn: () => Promise<void>) => {
+  await fn();
+  passed++;
+  console.log(`PASS ${label}`);
+};
+try {
+  await owner.query(`INSERT INTO circles_app.users (id,"openId",name,email,role) VALUES (1,'rehearsal-owner','Rehearsal Owner','owner@example.com','admin'),(2,'rehearsal-member','Rehearsal Member','member@example.com','user'),(3,'rehearsal-analyst','Rehearsal Analyst','analyst@example.com','user');
+ INSERT INTO circles_app.profiles ("userId",name,handle,bio,avatar) VALUES (1,'Owner','owner','Owner fixture',''),(2,'Member','member','Member fixture',''),(3,'Analyst','analyst','Analyst fixture','');
+ INSERT INTO circles_app.circles (id,"ownerId",name,description,category,privacy) VALUES (1,2,'Public fixture','Fixture only','Outdoors','public'),(2,2,'Private fixture','Fixture only','Books','private');
+ INSERT INTO circles_app.memberships ("circleId","userId",role) VALUES (1,2,'owner'),(2,2,'owner');
+ INSERT INTO circles_app.posts (id,"authorId","circleId",text,"mediaType") VALUES (1,2,1,'Public fixture post','text'),(2,2,2,'Private fixture post','text');
+ INSERT INTO circles_app.reports (id,"postId","reporterId",reason) VALUES (1,1,3,'Synthetic moderation report');
+ INSERT INTO circles_app.streams (id,"hostId",title,"circleId",status,"readyAt") VALUES (1,2,'Fixture broadcast',1,'live',now());`);
+  await owner.query(
+    `INSERT INTO circles_admin.operators (id,name,email,open_id,role) VALUES ($1,'Rehearsal Owner','owner@example.com','rehearsal-owner','owner'),($2,'Rehearsal Analyst','analyst@example.com','rehearsal-analyst','analyst')`,
+    [ownerId, analystId]
+  );
+  const actor: AdminIdentity = {
+    id: "1",
+    operatorId: ownerId,
+    name: "Rehearsal Owner",
+    email: "owner@example.com",
+    openId: "rehearsal-owner",
+    role: "owner",
+    isPlatformAdmin: true,
+    sessionFingerprint: "",
+    expiresAt: new Date(Date.now() + 3600000),
+  };
+  await check("actual schema readiness", async () => {
+    assert.equal((await adminReadiness(runtime)).ready, true);
+  });
+  await check("real snapshot queries and privacy policy", async () => {
+    const full = await loadAdminSnapshot(runtime, actor);
+    assert.equal(full.users.length, 3);
+    assert.equal(full.posts.length, 2);
+    assert.equal(full.analytics.length, 90);
+    const limited = await loadAdminSnapshot(runtime, {
+      ...actor,
+      id: "3",
+      openId: "rehearsal-analyst",
+      role: "analyst",
+      isPlatformAdmin: false,
+    });
+    assert.equal(limited.posts.length, 1);
+    assert.equal(limited.reports.length, 0);
+    assert(limited.users.every(u => u.email === ""));
+  });
+  await check("owner login metadata update allowed", async () => {
+    await markOperatorActive(runtime, ownerId);
+  });
+  await check("owner sensitive fields protected", async () => {
+    await assert.rejects(
+      runtime.query(
+        `UPDATE circles_admin.operators SET name='Tampered' WHERE id=$1`,
+        [ownerId]
+      )
+    );
+  });
+  await check(
+    "source data is read only and messages inaccessible",
+    async () => {
+      await assert.rejects(
+        runtime.query(`UPDATE circles_app.users SET name='Tampered' WHERE id=2`)
+      );
+      await assert.rejects(runtime.query("SELECT * FROM circles_app.messages"));
+    }
+  );
+  const settings = (await loadAdminSnapshot(runtime, actor)).settings;
+  await check("settings transaction and idempotent replay", async () => {
+    const id = randomUUID();
+    const action = {
+      type: "settings.update" as const,
+      value: { ...settings, appName: "Rehearsal Circles" },
+      note: "Isolated configuration verification",
+    };
+    const first = await executeAdminAction(runtime, actor, action, id, true);
+    const replay = await executeAdminAction(runtime, actor, action, id, true);
+    assert.equal(first.idempotent, false);
+    assert.equal(replay.idempotent, true);
+    assert.equal(
+      (await runtime.query("SELECT count(*) FROM circles_admin.audit")).rows[0]
+        .count,
+      "1"
+    );
+  });
+  await check("audit immutable grants and trigger", async () => {
+    await assert.rejects(
+      runtime.query(`UPDATE circles_admin.audit SET note='Tampered'`)
+    );
+    await assert.rejects(owner.query(`DELETE FROM circles_admin.audit`));
+  });
+  await check("post removal and restoration preserve source rows", async () => {
+    await executeAdminAction(
+      runtime,
+      actor,
+      {
+        type: "post.status",
+        id: "1",
+        value: "removed",
+        note: "Isolated removal verification",
+      },
+      randomUUID(),
+      true
+    );
+    assert.equal(
+      (await loadAdminSnapshot(runtime, actor)).posts.find(p => p.id === "1")
+        ?.status,
+      "removed"
+    );
+    await executeAdminAction(
+      runtime,
+      actor,
+      {
+        type: "post.status",
+        id: "1",
+        value: "published",
+        note: "Isolated restoration verification",
+      },
+      randomUUID(),
+      true
+    );
+    assert.equal(
+      (await owner.query("SELECT count(*) FROM circles_app.posts")).rows[0]
+        .count,
+      "2"
+    );
+  });
+  await check("durable session revocation", async () => {
+    const fingerprint = fingerprintSessionId(randomUUID());
+    await createDurableAdminSession(runtime, {
+      fingerprint,
+      operatorId: ownerId,
+      appId: "rehearsal-app",
+      expiresAt: new Date(Date.now() + 3600000),
+    });
+    const input = {
+      fingerprint,
+      openId: "rehearsal-owner",
+      appId: "rehearsal-app",
+      now: new Date(),
+    };
+    assert(await findDurableAdminSession(runtime, input));
+    await revokeDurableAdminSessions(runtime, [fingerprint]);
+    assert.equal(await findDurableAdminSession(runtime, input), null);
+  });
+  await check("live mutations fail closed before activation", async () => {
+    await assert.rejects(
+      executeAdminAction(
+        runtime,
+        actor,
+        {
+          type: "user.status",
+          id: "2",
+          value: "suspended",
+          note: "Unactivated request rejected",
+        },
+        randomUUID(),
+        false
+      ),
+      /Live writes are disabled/
+    );
+  });
+  await check(
+    "report decisions use append-only history and final decisions are locked",
+    async () => {
+      await executeAdminAction(
+        runtime,
+        actor,
+        {
+          type: "report.resolve",
+          id: "1",
+          value: "reviewing",
+          note: "Isolated report review started",
+        },
+        randomUUID(),
+        true
+      );
+      await executeAdminAction(
+        runtime,
+        actor,
+        {
+          type: "report.resolve",
+          id: "1",
+          value: "resolved",
+          note: "Isolated report review finalized",
+        },
+        randomUUID(),
+        true
+      );
+      await assert.rejects(
+        executeAdminAction(
+          runtime,
+          actor,
+          {
+            type: "report.resolve",
+            id: "1",
+            value: "dismissed",
+            note: "Final report may not be rewritten",
+          },
+          randomUUID(),
+          true
+        ),
+        /final review/
+      );
+      assert.equal(
+        (
+          await runtime.query(
+            "SELECT count(*) FROM circles_admin.report_reviews"
+          )
+        ).rows[0].count,
+        "2"
+      );
+    }
+  );
+  await check(
+    "stream ending records desired state without changing source broadcast",
+    async () => {
+      await executeAdminAction(
+        runtime,
+        actor,
+        { type: "stream.end", id: "1", note: "Isolated broadcast review" },
+        randomUUID(),
+        true
+      );
+      assert.equal(
+        (await loadAdminSnapshot(runtime, actor)).streams[0].status,
+        "ended"
+      );
+      assert.equal(
+        (await owner.query("SELECT status FROM circles_app.streams WHERE id=1"))
+          .rows[0].status,
+        "live"
+      );
+    }
+  );
+  console.log(
+    `Completed ${passed} real-PostgreSQL rehearsal checks; no production connection or data used.`
+  );
+} finally {
+  await runtime.end();
+  await owner.end();
+}

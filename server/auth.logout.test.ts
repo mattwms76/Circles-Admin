@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
 import { COOKIE_NAME } from "../shared/const";
 import type { TrpcContext } from "./_core/context";
@@ -10,7 +10,10 @@ type CookieCall = {
 
 type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
 
-function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] } {
+function createAuthContext(): {
+  ctx: TrpcContext;
+  clearedCookies: CookieCall[];
+} {
   const clearedCookies: CookieCall[] = [];
 
   const user: AuthenticatedUser = {
@@ -29,8 +32,8 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
     user,
     req: {
       protocol: "https",
-      headers: {},
-    } as TrpcContext["req"],
+      headers: { origin: "https://admin.example.com", "x-circles-admin": "1" },
+    } as unknown as TrpcContext["req"],
     res: {
       clearCookie: (name: string, options: Record<string, unknown>) => {
         clearedCookies.push({ name, options });
@@ -42,7 +45,18 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
 }
 
 describe("auth.logout", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("rejects cross-origin logout without clearing a session", async () => {
+    vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", "https://admin.example.com");
+    const { ctx, clearedCookies } = createAuthContext();
+    ctx.req.headers.origin = "https://attacker.example.com";
+    await expect(appRouter.createCaller(ctx).auth.logout()).rejects.toThrow(
+      "Logout request was not accepted"
+    );
+    expect(clearedCookies).toHaveLength(0);
+  });
   it("clears the session cookie and reports success", async () => {
+    vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", "https://admin.example.com");
     const { ctx, clearedCookies } = createAuthContext();
     const caller = appRouter.createCaller(ctx);
 

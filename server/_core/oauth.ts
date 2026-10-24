@@ -1,65 +1,171 @@
-import { COOKIE_NAME, ONE_YEAR_MS, OAUTH_STATE_COOKIE, decodeOAuthState } from "@shared/const";
+import {
+  COOKIE_NAME,
+  OAUTH_STATE_COOKIE,
+  decodeOAuthState,
+} from "@shared/const";
 import { parse as parseCookieHeader } from "cookie";
 import type { Express, Request, Response } from "express";
-import * as db from "../db";
+import { ADMIN_SESSION_TTL_MS, isAllowedAdminOrigin } from "../admin/config";
+import { AdminAuthenticationError, sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
-import { sdk } from "./sdk";
 
-function getQueryParam(req: Request, key: string): string | undefined {
-  const value = req.query[key];
-  return typeof value === "string" ? value : undefined;
+function queryString(req: Request, key: string): string | undefined {
+  return typeof req.query[key] === "string" ? req.query[key] : undefined;
 }
 
+function bearer(req: Request): string | undefined {
+  const value = req.headers.authorization ?? req.headers.Authorization;
+  return typeof value === "string"
+    ? /^Bearer\s+(\S+)$/.exec(value)?.[1]
+    : undefined;
+}
+
+function clearSession(req: Request, res: Response): void {
+  res.clearCookie(COOKIE_NAME, { ...getSessionCookieOptions(req), maxAge: -1 });
+}
+
+function setSession(req: Request, res: Response, token: string): void {
+  res.cookie(COOKIE_NAME, token, {
+    ...getSessionCookieOptions(req),
+    maxAge: ADMIN_SESSION_TTL_MS,
+  });
+}
+
+function hasAllowedOrigin(req: Request): boolean {
+  return isAllowedAdminOrigin(req.get("origin"));
+}
+
+/**
+ * OAuth is an authorization *candidate* only. createSessionToken checks the
+ * provisioned circles_admin operator inside a DB transaction before it issues
+ * the cookie; there is no create-user-on-first-login behavior.
+ */
 export function registerOAuthRoutes(app: Express) {
-  app.get("/api/oauth/callback", async (req: Request, res: Response) => {
-    const code = getQueryParam(req, "code");
-    const state = getQueryParam(req, "state");
-
-    if (!code || !state) {
-      res.status(400).json({ error: "code and state are required" });
+  app.get("/api/oauth/callback", async (req, res) => {
+    const code = queryString(req, "code");
+    const state = queryString(req, "state");
+    const expectedNonce = parseCookieHeader(req.headers.cookie ?? "")[
+      OAUTH_STATE_COOKIE
+    ];
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: "/",
+      secure: true,
+      sameSite: "none",
+    });
+    if (!code || !state || !expectedNonce) {
+      res.status(400).json({ error: "Invalid OAuth state" });
       return;
     }
-
-    // CSRF guard: the nonce in `state` must match the one-time cookie that
-    // startLogin set in the browser that began this login. An attacker can
-    // forge `state`, but cannot plant this cookie in the victim's browser.
-    const { nonce } = decodeOAuthState(state);
-    const expectedNonce = parseCookieHeader(req.headers.cookie ?? "")[OAUTH_STATE_COOKIE];
-    if (!nonce || nonce !== expectedNonce) {
-      res.status(403).json({ error: "invalid oauth state" });
-      return;
-    }
-    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/", secure: true, sameSite: "none" });
-
+    const decoded = decodeOAuthState(state);
+    let validCallback = false;
     try {
-      const tokenResponse = await sdk.exchangeCodeForToken(code, state);
-      const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
-
-      if (!userInfo.openId) {
-        res.status(400).json({ error: "openId missing from user info" });
+      const callback = new URL(decoded.redirectUri);
+      validCallback =
+        isAllowedAdminOrigin(callback.origin) &&
+        callback.pathname === "/api/oauth/callback" &&
+        !callback.search &&
+        !callback.hash &&
+        !callback.username &&
+        !callback.password;
+    } catch {
+      /* Malformed callback URLs fail closed. */
+    }
+    if (
+      typeof decoded.nonce !== "string" ||
+      decoded.nonce !== expectedNonce ||
+      !validCallback
+    ) {
+      res.status(403).json({ error: "Invalid OAuth state" });
+      return;
+    }
+    try {
+      const exchange = await sdk.exchangeCodeForToken(code, state);
+      const user = await sdk.getUserInfo(exchange.accessToken);
+      if (!user.openId) {
+        res.status(401).json({ error: "OAuth identity is unavailable" });
         return;
       }
-
-      await db.upsertUser({
-        openId: userInfo.openId,
-        name: userInfo.name || null,
-        email: userInfo.email ?? null,
-        loginMethod: userInfo.loginMethod ?? userInfo.platform ?? null,
-        lastSignedIn: new Date(),
+      const token = await sdk.createSessionToken(user.openId, {
+        name: user.name ?? "",
       });
-
-      const sessionToken = await sdk.createSessionToken(userInfo.openId, {
-        name: userInfo.name || "",
-        expiresInMs: ONE_YEAR_MS,
-      });
-
-      const cookieOptions = getSessionCookieOptions(req);
-      res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
-
+      setSession(req, res, token);
       res.redirect(302, "/");
     } catch (error) {
-      console.error("[OAuth] Callback failed", error instanceof Error ? error.message : "unknown error");
-      res.status(500).json({ error: "OAuth callback failed" });
+      if (
+        error instanceof AdminAuthenticationError &&
+        error.message.includes("not provisioned")
+      ) {
+        res
+          .status(403)
+          .json({ error: "Administrative access is not provisioned" });
+      } else {
+        res
+          .status(503)
+          .json({ error: "Administrative sign-in is temporarily unavailable" });
+      }
+    }
+  });
+
+  app.get("/api/auth/me", async (req, res) => {
+    try {
+      const actor = await sdk.authenticateAdminRequest(req);
+      res.set("Cache-Control", "no-store").json({
+        user: {
+          id: actor.id,
+          name: actor.name,
+          role: actor.role,
+          openId: actor.openId,
+        },
+      });
+    } catch {
+      res.status(401).json({ error: "Not authenticated", user: null });
+    }
+  });
+
+  // Preview sends a valid Manus bearer here; it receives a fresh durable,
+  // same-app admin cookie only after its openId matches a provisioned operator.
+  app.post("/api/auth/session", async (req, res) => {
+    if (!hasAllowedOrigin(req)) {
+      res.status(403).json({ error: "Request origin is not allowed" });
+      return;
+    }
+    const token = bearer(req);
+    if (!token) {
+      res.status(400).json({ error: "Bearer token required" });
+      return;
+    }
+    try {
+      const bootstrapped = await sdk.bootstrapAdminSession(token);
+      setSession(req, res, bootstrapped.token);
+      res.set("Cache-Control", "no-store").json({
+        success: true,
+        user: {
+          id: bootstrapped.actor.id,
+          name: bootstrapped.actor.name,
+          role: bootstrapped.actor.role,
+          openId: bootstrapped.actor.openId,
+        },
+      });
+    } catch {
+      clearSession(req, res);
+      res
+        .status(401)
+        .json({ error: "Administrative session was not accepted" });
+    }
+  });
+
+  app.post("/api/auth/logout", async (req, res) => {
+    if (!hasAllowedOrigin(req) || req.get("x-circles-admin") !== "1") {
+      res.status(403).json({ error: "Logout request was not accepted" });
+      return;
+    }
+    try {
+      await sdk.revokeRequestSessions(req);
+      clearSession(req, res);
+      res.json({ success: true });
+    } catch {
+      clearSession(req, res);
+      res.status(503).json({ error: "Logout is temporarily unavailable" });
     }
   });
 }
