@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import type { AdminPost, AdminUser } from "../shared/admin";
 import {
   adminReadiness,
   executeAdminAction,
@@ -44,7 +45,7 @@ try {
   await owner.query(`INSERT INTO circles_app.users (id,"openId",name,email,role) VALUES (1,'rehearsal-owner','Rehearsal Owner','owner@example.com','admin'),(2,'rehearsal-member','Rehearsal Member','member@example.com','user'),(3,'rehearsal-analyst','Rehearsal Analyst','analyst@example.com','user');
  INSERT INTO circles_app.profiles ("userId",name,handle,bio,avatar) VALUES (1,'Owner','owner','Owner fixture',''),(2,'Member','member','Member fixture',''),(3,'Analyst','analyst','Analyst fixture','');
  INSERT INTO circles_app.circles (id,"ownerId",name,description,category,privacy) VALUES (1,2,'Public fixture','Fixture only','Outdoors','public'),(2,2,'Private fixture','Fixture only','Books','private');
- INSERT INTO circles_app.memberships ("circleId","userId",role) VALUES (1,2,'owner'),(2,2,'owner');
+ INSERT INTO circles_app.memberships ("circleId","userId",role) VALUES (1,2,'owner'),(2,2,'owner'),(1,1,'moderator');
  INSERT INTO circles_app.posts (id,"authorId","circleId",text,"mediaType") VALUES (1,2,1,'Public fixture post','text'),(2,2,2,'Private fixture post','text');
  INSERT INTO circles_app.reports (id,"postId","reporterId",reason) VALUES (1,1,3,'Synthetic moderation report');
  INSERT INTO circles_app.streams (id,"hostId",title,"circleId",status,"readyAt") VALUES (1,2,'Fixture broadcast',1,'live',now());`);
@@ -60,9 +61,15 @@ try {
     openId: "rehearsal-owner",
     role: "owner",
     isPlatformAdmin: true,
-    sessionFingerprint: "",
+    sessionFingerprint: fingerprintSessionId(randomUUID()),
     expiresAt: new Date(Date.now() + 3600000),
   };
+  await createDurableAdminSession(runtime, {
+    fingerprint: actor.sessionFingerprint,
+    operatorId: ownerId,
+    appId: "circles-admin-rehearsal",
+    expiresAt: actor.expiresAt,
+  });
   await check("actual schema readiness", async () => {
     assert.equal((await adminReadiness(runtime)).ready, true);
   });
@@ -80,7 +87,7 @@ try {
     });
     assert.equal(limited.posts.length, 1);
     assert.equal(limited.reports.length, 0);
-    assert(limited.users.every(u => u.email === ""));
+    assert(limited.users.every((u: AdminUser) => u.email === ""));
   });
   await check("owner login metadata update allowed", async () => {
     await markOperatorActive(runtime, ownerId);
@@ -110,8 +117,8 @@ try {
       value: { ...settings, appName: "Rehearsal Circles" },
       note: "Isolated configuration verification",
     };
-    const first = await executeAdminAction(runtime, actor, action, id, true);
-    const replay = await executeAdminAction(runtime, actor, action, id, true);
+    const first = await executeAdminAction(runtime, actor, action, id, false);
+    const replay = await executeAdminAction(runtime, actor, action, id, false);
     assert.equal(first.idempotent, false);
     assert.equal(replay.idempotent, true);
     assert.equal(
@@ -126,42 +133,46 @@ try {
     );
     await assert.rejects(owner.query(`DELETE FROM circles_admin.audit`));
   });
-  await check("post removal and restoration preserve source rows", async () => {
-    await executeAdminAction(
-      runtime,
-      actor,
-      {
-        type: "post.status",
-        id: "1",
-        value: "removed",
-        note: "Isolated removal verification",
-      },
-      randomUUID(),
-      true
-    );
-    assert.equal(
-      (await loadAdminSnapshot(runtime, actor)).posts.find(p => p.id === "1")
-        ?.status,
-      "removed"
-    );
-    await executeAdminAction(
-      runtime,
-      actor,
-      {
-        type: "post.status",
-        id: "1",
-        value: "published",
-        note: "Isolated restoration verification",
-      },
-      randomUUID(),
-      true
-    );
-    assert.equal(
-      (await owner.query("SELECT count(*) FROM circles_app.posts")).rows[0]
-        .count,
-      "2"
-    );
-  });
+  await check(
+    "legacy post requests preserve authoritative source rows",
+    async () => {
+      await executeAdminAction(
+        runtime,
+        actor,
+        {
+          type: "post.status",
+          id: "1",
+          value: "removed",
+          note: "Isolated removal verification",
+        },
+        randomUUID(),
+        true
+      );
+      assert.equal(
+        (await loadAdminSnapshot(runtime, actor)).posts.find(
+          (p: AdminPost) => p.id === "1"
+        )?.status,
+        "published"
+      );
+      await executeAdminAction(
+        runtime,
+        actor,
+        {
+          type: "post.status",
+          id: "1",
+          value: "published",
+          note: "Isolated restoration verification",
+        },
+        randomUUID(),
+        true
+      );
+      assert.equal(
+        (await owner.query("SELECT count(*) FROM circles_app.posts")).rows[0]
+          .count,
+        "2"
+      );
+    }
+  );
   await check("durable session revocation", async () => {
     const fingerprint = fingerprintSessionId(randomUUID());
     await createDurableAdminSession(runtime, {
@@ -261,7 +272,7 @@ try {
       );
       assert.equal(
         (await loadAdminSnapshot(runtime, actor)).streams[0].status,
-        "ended"
+        "live"
       );
       assert.equal(
         (await owner.query("SELECT status FROM circles_app.streams WHERE id=1"))

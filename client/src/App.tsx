@@ -41,6 +41,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import NotFound from "@/pages/NotFound";
 const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
 const Operations = lazy(() => import("@/pages/admin/Operations"));
+const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
 import { useAdmin } from "@/admin/useAdmin";
 import { startLogin } from "./const";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
@@ -55,6 +56,7 @@ const navigation: [PageKey, typeof Users][] = [
   ["team", ShieldCheck],
   ["audit", ScrollText],
   ["settings", Settings],
+  ["data", Database],
 ];
 function Brand() {
   return (
@@ -377,17 +379,53 @@ function Console() {
               <Route path="/analytics">
                 <Dashboard data={data} analyticsOnly />
               </Route>
+              <Route path="/data">
+                <DataWorkspace
+                  key={`${data.actor.id}-${data.actor.role}-${data.connection.mode}`}
+                  data={data}
+                  search={query}
+                />
+              </Route>
               {navigation
-                .filter(([p]) => !["overview", "analytics"].includes(p))
+                .filter(([p]) => !["overview", "analytics", "data"].includes(p))
                 .map(([p]) => (
                   <Route key={p} path={`/${p}`}>
-                    <Operations
-                      key={`${data.actor.id}-${data.connection.mode}-${p}`}
-                      page={p}
-                      data={data}
-                      onAction={admin.onAction}
-                      search={query}
-                    />
+                    {data.connection.mode === "live" &&
+                    ["users", "circles", "content", "reports", "live"].includes(
+                      p
+                    ) ? (
+                      <DataWorkspace
+                        key={`${data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
+                        data={data}
+                        search={query}
+                        initialTable={
+                          (
+                            {
+                              users: "users",
+                              circles: "circles",
+                              content: "posts",
+                              reports: "moderationCases",
+                              live: "streams",
+                            } as const
+                          )[
+                            p as
+                              | "users"
+                              | "circles"
+                              | "content"
+                              | "reports"
+                              | "live"
+                          ]
+                        }
+                      />
+                    ) : (
+                      <Operations
+                        key={`${data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
+                        page={p}
+                        data={data}
+                        onAction={admin.onAction}
+                        search={query}
+                      />
+                    )}
                   </Route>
                 ))}
               <Route component={NotFound} />
@@ -459,8 +497,9 @@ function Console() {
             <p className="page-note">
               Live activation needs a dedicated database credential, the
               additive admin migration and an explicitly provisioned operator.
-              Mobile enforcement must be integrated before status controls are
-              enabled.
+              Data & schema validates the selected 27-table mobile model. Native
+              source controls have separate role and circle checks; prototype
+              status controls still require mobile enforcement.
             </p>
             {connectionError && (
               <div role="alert" className="form-error">

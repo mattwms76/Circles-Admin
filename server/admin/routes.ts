@@ -15,6 +15,11 @@ import {
   loadAdminSnapshot,
 } from "./service";
 import { parseActionRequest, AdminValidationError } from "./validation";
+import {
+  sourceParityStatus,
+  loadDataPage,
+  executeNativeAction,
+} from "./parity-service";
 
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
@@ -72,7 +77,7 @@ export function registerAdminRoutes(app: Express): void {
     });
   });
 
-  app.options("/api/admin/action", (req, res) => {
+  app.options(["/api/admin/action", "/api/admin/native-action"], (req, res) => {
     if (!applyAllowedOrigin(req, res)) {
       res.sendStatus(403);
       return;
@@ -115,6 +120,53 @@ export function registerAdminRoutes(app: Express): void {
         isPlatformAdmin: actor.isPlatformAdmin,
       });
       noStore(res).json(snapshot);
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/schema", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await sourceParityStatus(pool, actor));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/data", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadDataPage(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.post("/api/admin/native-action", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const result = await executeNativeAction(
+        pool,
+        actor,
+        req.body,
+        req.get("x-request-id") ?? undefined
+      );
+      noStore(res)
+        .status(result.idempotent ? 200 : 201)
+        .json(result);
     } catch (error) {
       errorResponse(res, error);
     }

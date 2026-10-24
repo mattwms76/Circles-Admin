@@ -1,0 +1,1714 @@
+import { nativeCapabilityIssues } from "./parity-capabilities";
+import { createHash } from "node:crypto";
+import {
+  MOBILE_SCHEMA,
+  type DataPage,
+  type MobileTable,
+  type NativeAction,
+  type NativeResult,
+  type SourceParityStatus,
+} from "@shared/parity";
+import { TABLE_POLICIES } from "@shared/parity-policy";
+import { AdminServiceError } from "./service";
+import type {
+  AdminIdentity,
+  AdminQueryClient,
+  AdminTransactionalPool,
+  AdminTransactionClient,
+} from "./types";
+
+type Row = Record<string, unknown>;
+type SourceRole = "user" | "admin" | null;
+type LiveReader = {
+  operatorRole: AdminIdentity["role"];
+  sourceUserId: number | null;
+  sourceUserRole: SourceRole;
+};
+type ParsedPageQuery = {
+  table: MobileTable;
+  q: string;
+  offset: number;
+  limit: number;
+  scope: number | null;
+};
+
+type ParsedNativeAction = NativeAction & { note: string };
+
+const MAX_OFFSET = 10_000_000;
+const MAX_INT_ID = 2_147_483_647;
+const VIEWER_LEASE_SECONDS = 30;
+const HOST_LEASE_SECONDS = 45;
+const NATIVE_FUNCTIONS = [
+  "native_profile_correct",
+  "native_circle_home",
+  "native_circle_pin",
+  "native_membership_approve",
+  "native_membership_role",
+  "native_membership_remove",
+  "native_moderation_resolve",
+  "native_stream_force_end",
+] as const;
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const POSITIVE_ID = /^[1-9][0-9]{0,9}$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asString(value: unknown, field: string): string {
+  if (typeof value !== "string")
+    throw new AdminServiceError(400, `${field} must be plain text`);
+  return value;
+}
+
+function codePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
+function requireExactKeys(
+  value: Record<string, unknown>,
+  keys: readonly string[]
+) {
+  if (Object.keys(value).some(key => !keys.includes(key))) {
+    throw new AdminServiceError(400, "Unexpected request field");
+  }
+}
+
+function positiveId(value: unknown, field: string): number {
+  const stringValue = typeof value === "number" ? String(value) : value;
+  if (
+    typeof stringValue !== "string" ||
+    !POSITIVE_ID.test(stringValue) ||
+    !Number.isSafeInteger(Number(stringValue)) ||
+    Number(stringValue) > MAX_INT_ID
+  ) {
+    throw new AdminServiceError(400, `Invalid ${field}`);
+  }
+  return Number(stringValue);
+}
+
+function decimalQueryInteger(
+  value: unknown,
+  field: string,
+  minimum: number,
+  maximum: number
+): number {
+  const stringValue = typeof value === "number" ? String(value) : value;
+  if (
+    typeof stringValue !== "string" ||
+    !/^[0-9]+$/.test(stringValue) ||
+    !Number.isSafeInteger(Number(stringValue)) ||
+    Number(stringValue) < minimum ||
+    Number(stringValue) > maximum
+  ) {
+    throw new AdminServiceError(400, `${field} is out of range`);
+  }
+  return Number(stringValue);
+}
+
+function optionalScope(value: unknown): number | null {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && value.trim() === "")
+  )
+    return null;
+  return decimalQueryInteger(value, "scope", 1, MAX_INT_ID);
+}
+
+function assertUuid(value: string | undefined): string {
+  if (!value || !UUID.test(value))
+    throw new AdminServiceError(400, "A UUID request ID is required");
+  return value.toLowerCase();
+}
+
+function escapeLike(value: string): string {
+  return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+function numeric(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeForCompare(value: unknown): string {
+  return (
+    String(value ?? "")
+      .replace(/\s+/g, " ")
+      // pg_get_constraintdef(..., true) may render an equivalent varchar[] to
+      // text[] coercion as per-element `varchar::text` casts instead of a final
+      // `::text[]` cast. Normalize that formatter-only distinction, while every
+      // identifier, operator, value, constraint state, and other type remains
+      // an exact comparison.
+      .replace(/::character varying::text/g, "::character varying")
+      .replace(/\]::text\[\]/g, "]")
+      .replace(/;$/, "")
+      .trim()
+  );
+}
+
+function nativeError(error: unknown): AdminServiceError {
+  if (error instanceof AdminServiceError) return error;
+  const candidate = error as { code?: unknown; message?: unknown };
+  const message =
+    typeof candidate?.message === "string" ? candidate.message : "";
+  if (candidate?.code === "P0001") {
+    if (message.startsWith("NATIVE_BAD_REQUEST"))
+      return new AdminServiceError(400, "Native operation input is invalid");
+    if (message.startsWith("NATIVE_FORBIDDEN"))
+      return new AdminServiceError(403, "Native operation is not authorized");
+    if (message.startsWith("NATIVE_NOT_FOUND"))
+      return new AdminServiceError(
+        404,
+        "Native operation target was not found"
+      );
+    if (message.startsWith("NATIVE_CONFLICT"))
+      return new AdminServiceError(
+        409,
+        "Native operation conflicts with current source state"
+      );
+  }
+  if (candidate?.code === "23505" || candidate?.code === "40001")
+    return new AdminServiceError(
+      409,
+      "Native operation conflicts with current source state"
+    );
+  return new AdminServiceError(
+    409,
+    "Native source operation could not be completed"
+  );
+}
+
+async function safeRows(
+  client: AdminQueryClient,
+  sql: string,
+  values: readonly unknown[] = []
+): Promise<Row[]> {
+  try {
+    return (await client.query(sql, values)).rows;
+  } catch (error) {
+    throw nativeError(error);
+  }
+}
+
+async function requireLiveReader(
+  client: AdminQueryClient,
+  actor: AdminIdentity
+): Promise<LiveReader> {
+  const rows = await safeRows(
+    client,
+    `SELECT o.role AS operator_role, source_user.id AS source_user_id,
+       source_user.role::text AS source_user_role
+     FROM circles_admin.sessions s
+     JOIN circles_admin.operators o ON o.id = s.operator_id
+     LEFT JOIN circles_app.users source_user ON source_user."openId" = o.open_id
+     WHERE o.id = $1::uuid
+       AND o.open_id = $2
+       AND s.fingerprint = $3
+       AND s.revoked_at IS NULL
+       AND s.expires_at > now()
+       AND o.status = 'active'
+     LIMIT 1`,
+    [actor.operatorId, actor.openId, actor.sessionFingerprint]
+  );
+  const row = rows[0];
+  if (!row)
+    throw new AdminServiceError(
+      403,
+      "Administrative session is no longer authorized"
+    );
+  const operatorRole = String(row.operator_role);
+  if (!["owner", "admin", "moderator", "analyst"].includes(operatorRole)) {
+    throw new AdminServiceError(
+      403,
+      "Administrative session is no longer authorized"
+    );
+  }
+  const sourceUserId = Number(row.source_user_id);
+  return {
+    operatorRole: operatorRole as AdminIdentity["role"],
+    sourceUserId:
+      Number.isSafeInteger(sourceUserId) && sourceUserId > 0
+        ? sourceUserId
+        : null,
+    sourceUserRole:
+      row.source_user_role === "admin"
+        ? "admin"
+        : row.source_user_role === "user"
+          ? "user"
+          : null,
+  };
+}
+
+function canReadPrivateBroadly(reader: LiveReader): boolean {
+  return (
+    (reader.operatorRole === "owner" || reader.operatorRole === "admin") &&
+    reader.sourceUserRole === "admin"
+  );
+}
+
+async function circlePrivacy(
+  client: AdminQueryClient,
+  circleId: number
+): Promise<"public" | "private"> {
+  const rows = await safeRows(
+    client,
+    `SELECT privacy::text AS privacy FROM circles_app.circles WHERE id = $1::int LIMIT 1`,
+    [circleId]
+  );
+  if (!rows[0]) throw new AdminServiceError(404, "Circle not found");
+  return rows[0].privacy === "private" ? "private" : "public";
+}
+
+async function circleMembershipRole(
+  client: AdminQueryClient,
+  reader: LiveReader,
+  circleId: number
+): Promise<string | null> {
+  if (!reader.sourceUserId) return null;
+  const rows = await safeRows(
+    client,
+    `SELECT role::text AS role
+     FROM circles_app.memberships
+     WHERE "circleId" = $1::int AND "userId" = $2::int
+     LIMIT 1`,
+    [circleId, reader.sourceUserId]
+  );
+  return typeof rows[0]?.role === "string" ? rows[0].role : null;
+}
+
+async function assertCircleContentAccess(
+  client: AdminQueryClient,
+  reader: LiveReader,
+  circleId: number
+): Promise<void> {
+  const privacy = await circlePrivacy(client, circleId);
+  if (privacy === "public" || canReadPrivateBroadly(reader)) return;
+  const role = await circleMembershipRole(client, reader, circleId);
+  if (role !== "owner" && role !== "moderator") {
+    throw new AdminServiceError(
+      403,
+      "Current source-circle authority is required"
+    );
+  }
+}
+
+async function assertCircleModerator(
+  client: AdminQueryClient,
+  reader: LiveReader,
+  circleId: number
+): Promise<void> {
+  await circlePrivacy(client, circleId);
+  const role = await circleMembershipRole(client, reader, circleId);
+  if (role !== "owner" && role !== "moderator") {
+    throw new AdminServiceError(
+      403,
+      "Current source-circle moderator authority is required"
+    );
+  }
+}
+
+async function postCircleId(
+  client: AdminQueryClient,
+  postId: number
+): Promise<number | null> {
+  const rows = await safeRows(
+    client,
+    `SELECT "circleId" AS circle_id FROM circles_app.posts WHERE id = $1::int LIMIT 1`,
+    [postId]
+  );
+  if (!rows[0]) throw new AdminServiceError(404, "Post not found");
+  const circleId = Number(rows[0].circle_id);
+  return Number.isSafeInteger(circleId) && circleId > 0 ? circleId : null;
+}
+
+async function assertPostContentAccess(
+  client: AdminQueryClient,
+  reader: LiveReader,
+  postId: number
+): Promise<void> {
+  const circleId = await postCircleId(client, postId);
+  if (circleId !== null)
+    await assertCircleContentAccess(client, reader, circleId);
+}
+
+async function streamCircleId(
+  client: AdminQueryClient,
+  streamId: number
+): Promise<number | null> {
+  const rows = await safeRows(
+    client,
+    `SELECT "circleId" AS circle_id FROM circles_app.streams WHERE id = $1::int LIMIT 1`,
+    [streamId]
+  );
+  if (!rows[0]) throw new AdminServiceError(404, "Stream not found");
+  const circleId = Number(rows[0].circle_id);
+  return Number.isSafeInteger(circleId) && circleId > 0 ? circleId : null;
+}
+
+async function assertStreamContentAccess(
+  client: AdminQueryClient,
+  reader: LiveReader,
+  streamId: number
+): Promise<void> {
+  const circleId = await streamCircleId(client, streamId);
+  if (circleId !== null)
+    await assertCircleContentAccess(client, reader, circleId);
+}
+
+async function assertStreamModerator(
+  client: AdminQueryClient,
+  reader: LiveReader,
+  streamId: number
+): Promise<void> {
+  const circleId = await streamCircleId(client, streamId);
+  if (circleId === null) {
+    if (!canReadPrivateBroadly(reader)) {
+      throw new AdminServiceError(
+        403,
+        "Current source moderation authority is required"
+      );
+    }
+    return;
+  }
+  if (canReadPrivateBroadly(reader)) return;
+  await assertCircleModerator(client, reader, circleId);
+}
+
+function parsePageQuery(query: Record<string, unknown>): ParsedPageQuery {
+  const table = query.table;
+  if (
+    typeof table !== "string" ||
+    !Object.prototype.hasOwnProperty.call(TABLE_POLICIES, table)
+  ) {
+    throw new AdminServiceError(400, "Unknown mobile source table");
+  }
+  const q = query.q === undefined ? "" : asString(query.q, "q");
+  if (codePointLength(q) > 128)
+    throw new AdminServiceError(400, "q must contain at most 128 code points");
+  const offset =
+    query.offset === undefined
+      ? 0
+      : decimalQueryInteger(query.offset, "offset", 0, MAX_OFFSET);
+  const limit =
+    query.limit === undefined
+      ? 20
+      : decimalQueryInteger(query.limit, "limit", 1, 50);
+  return {
+    table: table as MobileTable,
+    q,
+    offset,
+    limit,
+    scope: optionalScope(query.scope),
+  };
+}
+
+async function paged(
+  client: AdminQueryClient,
+  page: ParsedPageQuery,
+  rowsSql: string,
+  countSql: string,
+  values: readonly unknown[]
+): Promise<{ rows: Row[]; total: number }> {
+  const [rows, countRows] = await Promise.all([
+    safeRows(client, rowsSql, [...values, page.limit, page.offset]),
+    safeRows(client, countSql, values),
+  ]);
+  return { rows, total: numeric(countRows[0]?.total) };
+}
+
+function pageResult(
+  page: ParsedPageQuery,
+  rows: Row[],
+  total: number | null,
+  notice: string,
+  aggregate?: Record<string, number>
+): DataPage {
+  return {
+    table: page.table,
+    fields: TABLE_POLICIES[page.table].fields,
+    rows,
+    total,
+    offset: page.offset,
+    limit: page.limit,
+    scope: page.scope === null ? "global" : String(page.scope),
+    ...(aggregate ? { aggregate } : {}),
+    notice,
+  };
+}
+
+function requireScope(page: ParsedPageQuery, label: string): number {
+  if (page.scope === null)
+    throw new AdminServiceError(400, `${label} requires a selected scope`);
+  return page.scope;
+}
+
+function requireNoAggregateSearch(page: ParsedPageQuery): void {
+  if (page.q)
+    throw new AdminServiceError(400, "This aggregate does not support q");
+}
+
+/**
+ * Bounded, projection-only data browser. Every source relation is accounted for
+ * in the switch: protected relations fail closed instead of falling through to
+ * a raw SQL table browser.
+ */
+export async function loadDataPage(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  query: Record<string, unknown>
+): Promise<DataPage> {
+  const page = parsePageQuery(query);
+  const policy = TABLE_POLICIES[page.table];
+  if (policy.classification === "protected") {
+    throw new AdminServiceError(
+      403,
+      "This source relation is protected metadata only"
+    );
+  }
+  const reader = await requireLiveReader(pool, actor);
+  if (!policy.readRoles.includes(reader.operatorRole)) {
+    throw new AdminServiceError(
+      403,
+      "Your role cannot browse this source relation"
+    );
+  }
+  const like = escapeLike(page.q);
+
+  switch (page.table) {
+    case "users": {
+      const result = await paged(
+        pool,
+        page,
+        `SELECT u.id, COALESCE(u.name, '') AS name, u.role::text AS role,
+           u."createdAt" AS "createdAt", u."lastSignedIn" AS "lastSignedIn",
+           COALESCE(p.name, '') AS "profileName", COALESCE(p.handle, '') AS handle,
+           COALESCE(p.avatar, '') AS avatar,
+           (SELECT count(*)::int FROM circles_app.posts po WHERE po."authorId" = u.id) AS "postCount",
+           (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount"
+         FROM circles_app.users u
+         LEFT JOIN circles_app.profiles p ON p."userId" = u.id
+         WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')
+         ORDER BY u.id ASC LIMIT $3 OFFSET $4`,
+        `SELECT count(*)::int AS total
+         FROM circles_app.users u LEFT JOIN circles_app.profiles p ON p."userId" = u.id
+         WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`,
+        [page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Owner/admin projection; openId and private behavior are omitted."
+      );
+    }
+    case "profiles": {
+      const result = await paged(
+        pool,
+        page,
+        `SELECT p."userId" AS "userId", p.name, p.handle, p.bio, p.avatar, p.cover,
+           p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt"
+         FROM circles_app.profiles p
+         WHERE ($1::text = '' OR p.name ILIKE $2 ESCAPE '\\' OR p.handle ILIKE $2 ESCAPE '\\')
+         ORDER BY p."userId" ASC LIMIT $3 OFFSET $4`,
+        `SELECT count(*)::int AS total FROM circles_app.profiles p
+         WHERE ($1::text = '' OR p.name ILIKE $2 ESCAPE '\\' OR p.handle ILIKE $2 ESCAPE '\\')`,
+        [page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Public-profile projection; interests and onboarding state are not selected."
+      );
+    }
+    case "circles": {
+      if (page.scope !== null && !canReadPrivateBroadly(reader)) {
+        await assertCircleContentAccess(pool, reader, page.scope);
+      }
+      const allowPrivateCircle =
+        canReadPrivateBroadly(reader) || page.scope !== null;
+      const result = await paged(
+        pool,
+        page,
+        `SELECT c.id, c.name, c.description, c.category, c.privacy::text AS privacy, c.image, c.color,
+           c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt",
+           (SELECT count(*)::int FROM circles_app.memberships m WHERE m."circleId" = c.id AND m.role <> 'pending') AS "memberCount",
+           (SELECT count(*)::int FROM circles_app.posts p WHERE p."circleId" = c.id) AS "postCount"
+         FROM circles_app.circles c
+         WHERE ($1::int IS NULL OR c.id = $1)
+           AND ($2::boolean OR c.privacy = 'public')
+           AND ($3::text = '' OR c.name ILIKE $4 ESCAPE '\\' OR c.description ILIKE $4 ESCAPE '\\')
+         ORDER BY c."createdAt" DESC, c.id DESC LIMIT $5 OFFSET $6`,
+        `SELECT count(*)::int AS total FROM circles_app.circles c
+         WHERE ($1::int IS NULL OR c.id = $1)
+           AND ($2::boolean OR c.privacy = 'public')
+           AND ($3::text = '' OR c.name ILIKE $4 ESCAPE '\\' OR c.description ILIKE $4 ESCAPE '\\')`,
+        [page.scope, allowPrivateCircle, page.q, like]
+      );
+      const response = pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Private circle metadata is withheld except for exact authorized scope or source-platform administrators."
+      );
+      if (
+        reader.operatorRole !== "analyst" &&
+        page.scope !== null &&
+        result.rows.length &&
+        ["owner", "moderator"].includes(
+          (await circleMembershipRole(pool, reader, page.scope)) ?? ""
+        )
+      ) {
+        const home = await safeRows(
+          pool,
+          `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::int) AS home`,
+          [actor.operatorId, actor.openId, actor.sessionFingerprint, page.scope]
+        );
+        if (isRecord(home[0]?.home)) {
+          response.fields = [
+            ...response.fields,
+            ...TABLE_POLICIES.circles.scopedFields!,
+          ];
+          response.rows = response.rows.map(row => ({
+            ...row,
+            ...(home[0].home as Row),
+          }));
+        }
+      }
+      return response;
+    }
+    case "posts": {
+      if (page.scope !== null && !canReadPrivateBroadly(reader)) {
+        await assertCircleContentAccess(pool, reader, page.scope);
+      }
+      const allowPrivatePosts =
+        canReadPrivateBroadly(reader) || page.scope !== null;
+      const result = await paged(
+        pool,
+        page,
+        `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
+           p."mediaType"::text AS "mediaType", p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt",
+           (SELECT count(*)::int FROM circles_app.reactions r WHERE r."postId" = p.id) AS "reactionCount",
+           (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount"
+         FROM circles_app.posts p
+         LEFT JOIN circles_app.circles c ON c.id = p."circleId"
+         WHERE ($1::int IS NULL OR p."circleId" = $1)
+           AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
+           AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')
+         ORDER BY p."createdAt" DESC, p.id DESC LIMIT $5 OFFSET $6`,
+        `SELECT count(*)::int AS total FROM circles_app.posts p
+         LEFT JOIN circles_app.circles c ON c.id = p."circleId"
+         WHERE ($1::int IS NULL OR p."circleId" = $1)
+           AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
+           AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')`,
+        [page.scope, allowPrivatePosts, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Private text/media require source-platform-admin or exact-circle owner/moderator authority."
+      );
+    }
+    case "streams": {
+      if (page.scope !== null && !canReadPrivateBroadly(reader)) {
+        await assertStreamContentAccess(pool, reader, page.scope);
+      }
+      const allowPrivateStreams =
+        canReadPrivateBroadly(reader) || page.scope !== null;
+      const result = await paged(
+        pool,
+        page,
+        `SELECT s.id, s.title, s."circleId" AS "circleId", s.thumbnail, s.status::text AS status,
+           s."createdAt" AS "createdAt", s."endedAt" AS "endedAt",
+           (SELECT count(*)::int FROM circles_app."liveViewers" lv
+            WHERE lv."streamId" = s.id AND lv."leftAt" IS NULL
+              AND lv."lastSeenAt" > now() - interval '30 seconds') AS "activeViewerCount"
+         FROM circles_app.streams s
+         LEFT JOIN circles_app.circles c ON c.id = s."circleId"
+         WHERE ($1::int IS NULL OR s.id = $1)
+           AND (s."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
+           AND ($3::text = '' OR s.title ILIKE $4 ESCAPE '\\')
+         ORDER BY s."createdAt" DESC, s.id DESC LIMIT $5 OFFSET $6`,
+        `SELECT count(*)::int AS total FROM circles_app.streams s
+         LEFT JOIN circles_app.circles c ON c.id = s."circleId"
+         WHERE ($1::int IS NULL OR s.id = $1)
+           AND (s."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
+           AND ($3::text = '' OR s.title ILIKE $4 ESCAPE '\\')`,
+        [page.scope, allowPrivateStreams, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        `Viewer totals use the native ${VIEWER_LEASE_SECONDS}-second freshness lease.`
+      );
+    }
+    case "memberships": {
+      const circleId = requireScope(page, "memberships");
+      await assertCircleModerator(pool, reader, circleId);
+      const result = await paged(
+        pool,
+        page,
+        `SELECT m.id, m."circleId" AS "circleId", m."userId" AS "userId", m.role::text AS role,
+           m."createdAt" AS "createdAt", m."updatedAt" AS "updatedAt", p.name, p.handle, p.avatar
+         FROM circles_app.memberships m
+         LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
+         WHERE m."circleId" = $1::int
+           AND ($2::text = '' OR COALESCE(p.name, '') ILIKE $3 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $3 ESCAPE '\\')
+         ORDER BY m."createdAt" ASC, m.id ASC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app.memberships m
+         LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
+         WHERE m."circleId" = $1::int
+           AND ($2::text = '' OR COALESCE(p.name, '') ILIKE $3 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $3 ESCAPE '\\')`,
+        [circleId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Exact-circle owner/moderator scope only; no cross-circle member browsing."
+      );
+    }
+    case "comments": {
+      const postId = requireScope(page, "comments");
+      await assertPostContentAccess(pool, reader, postId);
+      const result = await paged(
+        pool,
+        page,
+        `SELECT c.id, c."postId" AS "postId", c.text, c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt"
+         FROM circles_app.comments c
+         WHERE c."postId" = $1::int AND ($2::text = '' OR c.text ILIKE $3 ESCAPE '\\')
+         ORDER BY c."createdAt" ASC, c.id ASC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app.comments c
+         WHERE c."postId" = $1::int AND ($2::text = '' OR c.text ILIKE $3 ESCAPE '\\')`,
+        [postId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Comments require an exact parent-post scope."
+      );
+    }
+    case "reports": {
+      const postId = requireScope(page, "reports");
+      const parentCircle = await postCircleId(pool, postId);
+      if (parentCircle === null)
+        throw new AdminServiceError(
+          403,
+          "An authorized source circle is required"
+        );
+      await assertCircleModerator(pool, reader, parentCircle);
+      const result = await paged(
+        pool,
+        page,
+        `SELECT r.id, r."postId" AS "postId", r.reason, r."createdAt" AS "createdAt", r."updatedAt" AS "updatedAt"
+         FROM circles_app.reports r
+         WHERE r."postId" = $1::int AND ($2::text = '' OR r.reason ILIKE $3 ESCAPE '\\')
+         ORDER BY r."createdAt" DESC, r.id DESC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app.reports r
+         WHERE r."postId" = $1::int AND ($2::text = '' OR r.reason ILIKE $3 ESCAPE '\\')`,
+        [postId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Reporter identity is never selected."
+      );
+    }
+    case "moderationCases": {
+      const circleId = requireScope(page, "moderationCases");
+      await assertCircleModerator(pool, reader, circleId);
+      const result = await paged(
+        pool,
+        page,
+        `SELECT id, "circleId" AS "circleId", "postId" AS "postId", "sourcePostId" AS "sourcePostId",
+           status, "reportCount" AS "reportCount", reasons, "createdAt" AS "createdAt",
+           "lastReportedAt" AS "lastReportedAt", "resolvedAt" AS "resolvedAt"
+         FROM circles_app."moderationCases"
+         WHERE "circleId" = $1::int AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')
+         ORDER BY id DESC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app."moderationCases"
+         WHERE "circleId" = $1::int AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')`,
+        [circleId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Case scope is authorized against the current source-circle membership."
+      );
+    }
+    case "moderationActions": {
+      const caseId = requireScope(page, "moderationActions");
+      const parent = await safeRows(
+        pool,
+        `SELECT "circleId" AS circle_id FROM circles_app."moderationCases" WHERE id = $1::int LIMIT 1`,
+        [caseId]
+      );
+      if (!parent[0])
+        throw new AdminServiceError(404, "Moderation case not found");
+      await assertCircleModerator(
+        pool,
+        reader,
+        positiveId(parent[0].circle_id, "case circle")
+      );
+      const result = await paged(
+        pool,
+        page,
+        `SELECT a.id, a."caseId" AS "caseId", a.decision, a.note, a."createdAt" AS "createdAt",
+           COALESCE(p.name, '') AS "reviewerName"
+         FROM circles_app."moderationActions" a
+         LEFT JOIN circles_app.profiles p ON p."userId" = a."reviewerId"
+         WHERE a."caseId" = $1::int AND ($2::text = '' OR a.decision ILIKE $3 ESCAPE '\\')
+         ORDER BY a.id DESC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app."moderationActions" a
+         WHERE a."caseId" = $1::int AND ($2::text = '' OR a.decision ILIKE $3 ESCAPE '\\')`,
+        [caseId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Action history is immutable and only visible through its authorized parent case."
+      );
+    }
+    case "liveChat": {
+      const streamId = requireScope(page, "liveChat");
+      await assertStreamModerator(pool, reader, streamId);
+      const result = await paged(
+        pool,
+        page,
+        `SELECT id, "streamId" AS "streamId", "userName" AS "userName", avatar, text, "createdAt" AS "createdAt"
+         FROM circles_app."liveChat"
+         WHERE "streamId" = $1::int AND ($2::text = '' OR text ILIKE $3 ESCAPE '\\')
+         ORDER BY "createdAt" DESC, id DESC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app."liveChat"
+         WHERE "streamId" = $1::int AND ($2::text = '' OR text ILIKE $3 ESCAPE '\\')`,
+        [streamId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Live chat requires exact stream moderation authority and is unavailable to analysts."
+      );
+    }
+    case "activeHostLeases": {
+      requireNoAggregateSearch(page);
+      const rows = await safeRows(
+        pool,
+        `SELECT count(*)::int AS "activeLeaseCount" FROM circles_app."activeHostLeases"
+         WHERE "streamId" IS NOT NULL AND "lastHeartbeatAt" > now() - interval '${HOST_LEASE_SECONDS} seconds'`
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "Aggregate only; host identities and precise heartbeat times are omitted.",
+        {
+          activeLeaseCount: numeric(rows[0]?.activeLeaseCount),
+        }
+      );
+    }
+    case "activityItems": {
+      requireNoAggregateSearch(page);
+      const rows = await safeRows(
+        pool,
+        `SELECT kind, count(*)::int AS total,
+           count(*) FILTER (WHERE "readAt" IS NULL)::int AS unread
+         FROM circles_app."activityItems" GROUP BY kind ORDER BY kind ASC`
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "Recipient and actor identities are not selected."
+      );
+    }
+    case "bookmarks": {
+      requireNoAggregateSearch(page);
+      const postId = requireScope(page, "bookmarks");
+      await assertPostContentAccess(pool, reader, postId);
+      const rows = await safeRows(
+        pool,
+        `SELECT $1::int AS "postId", count(*)::int AS total
+         FROM circles_app.bookmarks WHERE "postId" = $1::int`,
+        [postId]
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "Selected visible-post aggregate only; bookmark identities are omitted."
+      );
+    }
+    case "follows": {
+      requireNoAggregateSearch(page);
+      const rows = await safeRows(
+        pool,
+        `SELECT count(*)::int AS total,
+           count(*) FILTER (WHERE "createdAt" >= current_date)::int AS "createdToday"
+         FROM circles_app.follows`
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "De-identified social-graph aggregate only."
+      );
+    }
+    case "liveViewers": {
+      requireNoAggregateSearch(page);
+      const streamId = requireScope(page, "liveViewers");
+      await assertStreamContentAccess(pool, reader, streamId);
+      const rows = await safeRows(
+        pool,
+        `SELECT $1::int AS "streamId", count(*)::int AS "activeViewerCount"
+         FROM circles_app."liveViewers"
+         WHERE "streamId" = $1::int AND "leftAt" IS NULL
+           AND "lastSeenAt" > now() - interval '${VIEWER_LEASE_SECONDS} seconds'`,
+        [streamId]
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        `Aggregate only; active means an unleft viewer fresh within ${VIEWER_LEASE_SECONDS} seconds.`
+      );
+    }
+    case "reactions": {
+      requireNoAggregateSearch(page);
+      const postId = requireScope(page, "reactions");
+      await assertPostContentAccess(pool, reader, postId);
+      const rows = await safeRows(
+        pool,
+        `SELECT $1::int AS "postId", type::text AS type, count(*)::int AS total
+         FROM circles_app.reactions WHERE "postId" = $1::int GROUP BY type ORDER BY type ASC`,
+        [postId]
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "Selected visible-post aggregate only; reactor identities are omitted."
+      );
+    }
+    case "socialUploads": {
+      requireNoAggregateSearch(page);
+      const rows = await safeRows(
+        pool,
+        `SELECT "mimeType" AS "mimeType", count(*)::int AS total, COALESCE(sum(bytes), 0)::bigint AS bytes,
+           count(*) FILTER (WHERE "claimedAt" IS NOT NULL)::int AS claimed
+         FROM circles_app."socialUploads" GROUP BY "mimeType" ORDER BY "mimeType" ASC`
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "Aggregate operational health only; URLs, keys, owners, and timestamps are omitted."
+      );
+    }
+    case "_dataMigrations":
+    case "activityCirclePreferences":
+    case "activityPreferences":
+    case "applicationSessions":
+    case "conversationParticipants":
+    case "conversations":
+    case "liveSignals":
+    case "messages":
+    case "socialSeedMarkers":
+      throw new AdminServiceError(
+        403,
+        "This source relation is protected metadata only"
+      );
+  }
+}
+
+function normalizedNote(value: unknown): string {
+  const note = asString(value, "note").trim();
+  const length = codePointLength(note);
+  if (length < 5 || length > 500) {
+    throw new AdminServiceError(400, "note must contain 5 to 500 code points");
+  }
+  return note;
+}
+
+function normalizedProfileValue(value: unknown): {
+  name: string;
+  handle: string;
+  bio: string;
+} {
+  if (!isRecord(value))
+    throw new AdminServiceError(400, "profile value is required");
+  requireExactKeys(value, ["name", "handle", "bio"]);
+  const name = asString(value.name, "name").trim();
+  const rawHandle = asString(value.handle, "handle").trim();
+  const handle = rawHandle.replace(/^@+/, "").toLowerCase();
+  const bio = asString(value.bio, "bio").trim();
+  if (!name || codePointLength(name) > 120)
+    throw new AdminServiceError(400, "name must contain 1 to 120 code points");
+  if (
+    codePointLength(rawHandle) < 2 ||
+    codePointLength(rawHandle) > 48 ||
+    !/^@?[a-zA-Z0-9_.-]+$/.test(rawHandle)
+  ) {
+    throw new AdminServiceError(400, "handle is invalid");
+  }
+  if (codePointLength(bio) > 2000)
+    throw new AdminServiceError(
+      400,
+      "bio must contain at most 2000 code points"
+    );
+  return { name, handle, bio };
+}
+
+function normalizedCircleHomeValue(value: unknown): {
+  welcomeMessage: string;
+  rules: string[];
+} {
+  if (!isRecord(value))
+    throw new AdminServiceError(400, "circle home value is required");
+  requireExactKeys(value, ["welcomeMessage", "rules"]);
+  const welcomeMessage = asString(
+    value.welcomeMessage,
+    "welcomeMessage"
+  ).trim();
+  if (codePointLength(welcomeMessage) > 2000)
+    throw new AdminServiceError(
+      400,
+      "welcomeMessage must contain at most 2000 code points"
+    );
+  if (!Array.isArray(value.rules) || value.rules.length > 10)
+    throw new AdminServiceError(400, "rules must contain at most 10 items");
+  const seen = new Set<string>();
+  const rules = value.rules.map(rule => {
+    const normalized = asString(rule, "rule").trim();
+    if (
+      !normalized ||
+      /[\r\n]/.test(rule) ||
+      codePointLength(normalized) > 300
+    ) {
+      throw new AdminServiceError(
+        400,
+        "Each rule must be nonblank, single-line, and at most 300 code points"
+      );
+    }
+    const key = normalized.replace(/[A-Z]/g, letter => letter.toLowerCase());
+    if (seen.has(key)) throw new AdminServiceError(400, "rules must be unique");
+    seen.add(key);
+    return normalized;
+  });
+  return { welcomeMessage, rules };
+}
+
+function parseNativeAction(body: unknown): ParsedNativeAction {
+  if (!isRecord(body))
+    throw new AdminServiceError(400, "Native action body must be an object");
+  const type = asString(body.type, "type");
+  const note = normalizedNote(body.note);
+  switch (type) {
+    case "profile.correct": {
+      requireExactKeys(body, ["type", "id", "value", "note"]);
+      return {
+        type,
+        id: String(positiveId(body.id, "profile user identifier")),
+        value: normalizedProfileValue(body.value),
+        note,
+      };
+    }
+    case "circle.home": {
+      requireExactKeys(body, ["type", "circleId", "value", "note"]);
+      return {
+        type,
+        circleId: String(positiveId(body.circleId, "circle identifier")),
+        value: normalizedCircleHomeValue(body.value),
+        note,
+      };
+    }
+    case "circle.pin": {
+      requireExactKeys(body, ["type", "circleId", "value", "note"]);
+      if (body.value !== null && typeof body.value !== "string")
+        throw new AdminServiceError(
+          400,
+          "pin value must be a post identifier or null"
+        );
+      return {
+        type,
+        circleId: String(positiveId(body.circleId, "circle identifier")),
+        value:
+          body.value === null
+            ? null
+            : String(positiveId(body.value, "post identifier")),
+        note,
+      };
+    }
+    case "membership.approve":
+    case "membership.role":
+    case "membership.remove": {
+      requireExactKeys(
+        body,
+        type === "membership.role"
+          ? ["type", "circleId", "userId", "value", "note"]
+          : ["type", "circleId", "userId", "note"]
+      );
+      const common = {
+        type,
+        circleId: String(positiveId(body.circleId, "circle identifier")),
+        userId: String(positiveId(body.userId, "member user identifier")),
+        note,
+      };
+      if (type === "membership.role") {
+        if (body.value !== "member" && body.value !== "moderator")
+          throw new AdminServiceError(
+            400,
+            "membership role must be member or moderator"
+          );
+        return { ...common, type, value: body.value };
+      }
+      return common as Extract<
+        NativeAction,
+        { type: "membership.approve" | "membership.remove" }
+      >;
+    }
+    case "moderation.resolve": {
+      requireExactKeys(body, ["type", "circleId", "id", "value", "note"]);
+      if (body.value !== "keep" && body.value !== "remove")
+        throw new AdminServiceError(
+          400,
+          "moderation decision must be keep or remove"
+        );
+      return {
+        type,
+        circleId: String(positiveId(body.circleId, "circle identifier")),
+        id: String(positiveId(body.id, "moderation case identifier")),
+        value: body.value,
+        note,
+      };
+    }
+    case "stream.forceEnd": {
+      requireExactKeys(body, ["type", "id", "note"]);
+      return {
+        type,
+        id: String(positiveId(body.id, "stream identifier")),
+        note,
+      };
+    }
+    default:
+      throw new AdminServiceError(400, "Unsupported native action");
+  }
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function requestDigest(action: ParsedNativeAction): string {
+  return createHash("sha256").update(stableJson(action), "utf8").digest("hex");
+}
+
+function targetId(action: ParsedNativeAction): string {
+  switch (action.type) {
+    case "circle.home":
+    case "circle.pin":
+      return action.circleId;
+    case "membership.approve":
+    case "membership.role":
+    case "membership.remove":
+      return action.userId;
+    default:
+      return action.id;
+  }
+}
+
+function nativeContextValues(
+  actor: AdminIdentity,
+  requestId: string,
+  digest: string,
+  note: string
+): readonly unknown[] {
+  return [
+    actor.operatorId,
+    actor.openId,
+    actor.sessionFingerprint,
+    requestId,
+    digest,
+    note,
+  ];
+}
+
+async function callNativeOperation(
+  client: AdminTransactionClient,
+  actor: AdminIdentity,
+  action: ParsedNativeAction,
+  requestId: string,
+  digest: string
+): Promise<void> {
+  const context = nativeContextValues(actor, requestId, digest, action.note);
+  switch (action.type) {
+    case "profile.correct":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_profile_correct($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::text, $9::text, $10::text)`,
+        [
+          ...context,
+          positiveId(action.id, "profile user identifier"),
+          action.value.name,
+          action.value.handle,
+          action.value.bio,
+        ]
+      );
+      return;
+    case "circle.home":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_circle_home($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::text, $9::jsonb)`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          action.value.welcomeMessage,
+          JSON.stringify(action.value.rules),
+        ]
+      );
+      return;
+    case "circle.pin":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_circle_pin($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int)`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          action.value === null
+            ? null
+            : positiveId(action.value, "post identifier"),
+        ]
+      );
+      return;
+    case "membership.approve":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_membership_approve($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int)`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          positiveId(action.userId, "member user identifier"),
+        ]
+      );
+      return;
+    case "membership.role":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_membership_role($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int, $9::text)`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          positiveId(action.userId, "member user identifier"),
+          action.value,
+        ]
+      );
+      return;
+    case "membership.remove":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_membership_remove($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int)`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          positiveId(action.userId, "member user identifier"),
+        ]
+      );
+      return;
+    case "moderation.resolve":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_moderation_resolve($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int, $9::text)`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          positiveId(action.id, "moderation case identifier"),
+          action.value,
+        ]
+      );
+      return;
+    case "stream.forceEnd":
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_stream_force_end($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int)`,
+        [...context, positiveId(action.id, "stream identifier")]
+      );
+      return;
+  }
+}
+
+/**
+ * Executes only reviewed SQL named operations. The connection itself never
+ * receives source-table UPDATE/DELETE/INSERT privilege; the activation SQL
+ * grants EXECUTE on the narrowly scoped operation functions instead.
+ */
+export async function executeNativeAction(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  body: unknown,
+  requestId: string | undefined
+): Promise<NativeResult> {
+  const action = parseNativeAction(body);
+  const normalizedRequestId = assertUuid(requestId);
+  const digest = requestDigest(action);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    // Durable session and active operator are locked before replay lookup and
+    // source mutation. The SECURITY DEFINER operation independently rechecks
+    // the same facts and derives its source actor from this openId.
+    const active = await safeRows(
+      client,
+      `SELECT o.id::text
+       FROM circles_admin.operators o
+       JOIN circles_admin.sessions s ON s.operator_id = o.id
+       WHERE o.id = $1::uuid AND o.open_id = $2
+         AND s.fingerprint = $3 AND s.revoked_at IS NULL AND s.expires_at > now()
+         AND o.status = 'active'
+       FOR UPDATE OF o, s`,
+      [actor.operatorId, actor.openId, actor.sessionFingerprint]
+    );
+    if (!active[0]) {
+      throw new AdminServiceError(
+        403,
+        "Administrative session is no longer authorized"
+      );
+    }
+    const prior = await safeRows(
+      client,
+      `SELECT action, target_id, request_digest
+       FROM circles_admin.audit
+       WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
+       LIMIT 1`,
+      [actor.operatorId, normalizedRequestId]
+    );
+    if (prior[0]) {
+      if (
+        prior[0].action !== action.type ||
+        prior[0].request_digest !== digest
+      ) {
+        throw new AdminServiceError(
+          409,
+          "request ID was already used for a different operation or payload"
+        );
+      }
+      await safeRows(
+        client,
+        `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::int,$6::int)`,
+        [
+          actor.operatorId,
+          actor.openId,
+          actor.sessionFingerprint,
+          action.type,
+          Number(targetId(action)),
+          "circleId" in action ? Number(action.circleId) : null,
+        ]
+      );
+      await client.query("COMMIT");
+      return {
+        action: action.type,
+        targetId: String(prior[0].target_id),
+        requestId: normalizedRequestId,
+        idempotent: true,
+        sourceApplied: true,
+      };
+    }
+    await callNativeOperation(
+      client,
+      actor,
+      action,
+      normalizedRequestId,
+      digest
+    );
+    await client.query("COMMIT");
+    return {
+      action: action.type,
+      targetId: targetId(action),
+      requestId: normalizedRequestId,
+      idempotent: false,
+      sourceApplied: true,
+    };
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // The transaction may already be closed by a serialization failure.
+    }
+    throw nativeError(error);
+  } finally {
+    client.release();
+  }
+}
+
+function expectedTableMap() {
+  return new Map(MOBILE_SCHEMA.tables.map(table => [table.table_name, table]));
+}
+
+function arrayValue(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") {
+    return value === "{}"
+      ? []
+      : value.replace(/^\{/, "").replace(/\}$/, "").split(",");
+  }
+  return [];
+}
+
+function hasBoolean(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1;
+}
+
+function compareSourceContract(rows: {
+  tables: Row[];
+  columns: Row[];
+  constraints: Row[];
+  policies: Row[];
+  enums: Row[];
+  indexes: Row[];
+}): string[] {
+  const issues: string[] = [];
+  const expectedTables = expectedTableMap();
+  const actualTables = new Map(
+    rows.tables.map(row => [String(row.table_name), row])
+  );
+  for (const [name, expected] of expectedTables) {
+    const actual = actualTables.get(name);
+    if (!actual) {
+      issues.push(`${name}: missing relation`);
+      continue;
+    }
+    if (hasBoolean(actual.rls_enabled) !== expected.rls_enabled)
+      issues.push(`${name}: RLS enabled differs from contract`);
+    if (hasBoolean(actual.rls_forced) !== expected.rls_forced)
+      issues.push(`${name}: RLS force setting differs from contract`);
+  }
+  for (const name of actualTables.keys()) {
+    if (!expectedTables.has(name as MobileTable))
+      issues.push(`${name}: unexpected relation`);
+  }
+
+  for (const [name, expected] of expectedTables) {
+    const expectedColumns = new Map(
+      expected.columns.map(column => [column.name, column])
+    );
+    const actualColumns = new Map(
+      rows.columns
+        .filter(row => row.table_name === name)
+        .map(row => [String(row.name), row])
+    );
+    for (const [columnName, expectedColumn] of expectedColumns) {
+      const actual = actualColumns.get(columnName);
+      if (!actual) {
+        issues.push(`${name}.${columnName}: missing column`);
+        continue;
+      }
+      if (String(actual.type) !== expectedColumn.type)
+        issues.push(`${name}.${columnName}: type differs`);
+      if (String(actual.nullable) !== expectedColumn.nullable)
+        issues.push(`${name}.${columnName}: nullability differs`);
+      if (
+        normalizeForCompare(actual.default) !==
+        normalizeForCompare(expectedColumn.default)
+      )
+        issues.push(`${name}.${columnName}: default differs`);
+      if (
+        normalizeForCompare(actual.identity) !==
+        normalizeForCompare(expectedColumn.identity)
+      )
+        issues.push(`${name}.${columnName}: identity differs`);
+      if (
+        String(actual.udt_schema) !== expectedColumn.udt_schema ||
+        String(actual.udt_name) !== expectedColumn.udt_name
+      )
+        issues.push(`${name}.${columnName}: underlying type differs`);
+      if (numeric(actual.max_length) !== numeric(expectedColumn.maxLength))
+        issues.push(`${name}.${columnName}: length differs`);
+    }
+    for (const columnName of actualColumns.keys()) {
+      if (!expectedColumns.has(columnName as never))
+        issues.push(`${name}.${columnName}: unexpected column`);
+    }
+
+    const expectedConstraints = new Map(
+      expected.constraints.map(constraint => [
+        constraint.constraint_name,
+        constraint,
+      ])
+    );
+    const actualConstraints = new Map(
+      rows.constraints
+        .filter(row => row.table_name === name)
+        .map(row => [String(row.constraint_name), row])
+    );
+    for (const [constraintName, expectedConstraint] of expectedConstraints) {
+      const actual = actualConstraints.get(constraintName);
+      if (!actual) {
+        issues.push(`${name}.${constraintName}: missing constraint`);
+        continue;
+      }
+      if (String(actual.constraint_type) !== expectedConstraint.constraint_type)
+        issues.push(`${name}.${constraintName}: constraint type differs`);
+      if (hasBoolean(actual.validated) !== expectedConstraint.validated)
+        issues.push(`${name}.${constraintName}: constraint validation differs`);
+      if (
+        normalizeForCompare(actual.definition) !==
+        normalizeForCompare(expectedConstraint.definition)
+      )
+        issues.push(`${name}.${constraintName}: constraint definition differs`);
+    }
+    for (const constraintName of actualConstraints.keys()) {
+      if (!expectedConstraints.has(constraintName as never))
+        issues.push(`${name}.${constraintName}: unexpected constraint`);
+    }
+
+    const expectedIndexes = new Map(
+      (
+        (expected as typeof expected & { indexes?: readonly Row[] }).indexes ??
+        []
+      ).map(index => [String(index.index_name), index])
+    );
+    const actualIndexes = new Map(
+      rows.indexes
+        .filter(row => row.table_name === name)
+        .map(row => [String(row.index_name), row])
+    );
+    for (const [indexName, expectedIndex] of expectedIndexes) {
+      const actual = actualIndexes.get(indexName);
+      if (!actual) {
+        issues.push(`${name}.${indexName}: missing index`);
+        continue;
+      }
+      if (hasBoolean(actual.is_unique) !== hasBoolean(expectedIndex.is_unique))
+        issues.push(`${name}.${indexName}: index uniqueness differs`);
+      if (
+        hasBoolean(actual.constraint_backed) !==
+        hasBoolean(expectedIndex.constraint_backed)
+      )
+        issues.push(`${name}.${indexName}: index constraint backing differs`);
+      if (
+        normalizeForCompare(actual.definition) !==
+        normalizeForCompare(expectedIndex.definition)
+      )
+        issues.push(`${name}.${indexName}: index definition differs`);
+    }
+    for (const indexName of actualIndexes.keys()) {
+      if (!expectedIndexes.has(indexName))
+        issues.push(`${name}.${indexName}: unexpected index`);
+    }
+
+    // Additive admin policies are expected. Preserve and compare each captured
+    // mobile policy, but do not label an extra dedicated admin policy as drift.
+    const expectedPolicies = new Map(
+      expected.policies.map(policy => [policy.policyname, policy])
+    );
+    const actualPolicies = new Map(
+      rows.policies
+        .filter(row => row.tablename === name)
+        .map(row => [String(row.policyname), row])
+    );
+    for (const [policyName, expectedPolicy] of expectedPolicies) {
+      const actual = actualPolicies.get(policyName);
+      if (!actual) {
+        issues.push(`${name}.${policyName}: missing mobile RLS policy`);
+        continue;
+      }
+      if (
+        String(actual.cmd) !== expectedPolicy.cmd ||
+        String(actual.roles) !== expectedPolicy.roles
+      )
+        issues.push(
+          `${name}.${policyName}: RLS policy command or role differs`
+        );
+      if (
+        normalizeForCompare(actual.qual) !==
+        normalizeForCompare(expectedPolicy.qual)
+      )
+        issues.push(`${name}.${policyName}: RLS policy predicate differs`);
+      if (
+        normalizeForCompare(actual.with_check) !==
+        normalizeForCompare(expectedPolicy.with_check)
+      )
+        issues.push(`${name}.${policyName}: RLS policy check differs`);
+    }
+  }
+
+  const expectedEnums = new Map(
+    MOBILE_SCHEMA.enums.map(item => [
+      `${item.schema_name}.${item.type_name}`,
+      item,
+    ])
+  );
+  const actualEnums = new Map(
+    rows.enums.map(row => [`${row.schema_name}.${row.type_name}`, row])
+  );
+  for (const [key, expectedEnum] of expectedEnums) {
+    const actual = actualEnums.get(key);
+    if (!actual) {
+      issues.push(`${key}: missing enum`);
+      continue;
+    }
+    const actualValues = arrayValue(actual.values);
+    if (actualValues.join("\u0000") !== expectedEnum.values.join("\u0000"))
+      issues.push(`${key}: enum values differ`);
+  }
+  for (const key of actualEnums.keys()) {
+    if (!expectedEnums.has(key)) issues.push(`${key}: unexpected enum`);
+  }
+  return issues;
+}
+
+/**
+ * Inspects pg_catalog instead of information_schema so the status remains
+ * useful without granting raw SELECT on protected relations. No database error
+ * is returned to callers; a failed inspection reports an unavailable source.
+ */
+export async function sourceParityStatus(
+  pool: AdminTransactionalPool,
+  _actor: AdminIdentity
+): Promise<SourceParityStatus> {
+  try {
+    const [
+      checkedRows,
+      tableRows,
+      columnRows,
+      constraintRows,
+      policyRows,
+      enumRows,
+      indexRows,
+      operationRows,
+    ] = await Promise.all([
+      pool.query<Row>("SELECT now() AS checked_at"),
+      pool.query<Row>(
+        `SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced
+         FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'circles_app' AND c.relkind IN ('r', 'p') ORDER BY c.relname`
+      ),
+      pool.query<Row>(
+        `SELECT c.relname AS table_name, a.attname AS name,
+           CASE WHEN typ.typtype = 'e' THEN 'USER-DEFINED' ELSE format_type(a.atttypid, NULL) END AS type,
+           pg_get_expr(ad.adbin, ad.adrelid) AS default,
+           CASE a.attidentity WHEN 'a' THEN 'ALWAYS' WHEN 'd' THEN 'BY DEFAULT' ELSE NULL END AS identity,
+           CASE WHEN a.attnotnull THEN 'NO' ELSE 'YES' END AS nullable,
+           typ.typname AS udt_name, typns.nspname AS udt_schema,
+           CASE WHEN typ.typname IN ('varchar', 'bpchar') THEN a.atttypmod - 4 ELSE NULL END AS max_length
+         FROM pg_catalog.pg_attribute a
+         JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_catalog.pg_type typ ON typ.oid = a.atttypid
+         JOIN pg_catalog.pg_namespace typns ON typns.oid = typ.typnamespace
+         LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+         WHERE n.nspname = 'circles_app' AND c.relkind IN ('r', 'p')
+           AND a.attnum > 0 AND NOT a.attisdropped
+         ORDER BY c.relname, a.attnum`
+      ),
+      pool.query<Row>(
+        `SELECT rel.relname AS table_name, con.conname AS constraint_name, con.contype AS constraint_type,
+           con.convalidated AS validated, pg_get_constraintdef(con.oid, true) AS definition
+         FROM pg_catalog.pg_constraint con
+         JOIN pg_catalog.pg_class rel ON rel.oid = con.conrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = rel.relnamespace
+         WHERE n.nspname = 'circles_app' ORDER BY rel.relname, con.conname`
+      ),
+      pool.query<Row>(
+        `SELECT schemaname, tablename, policyname, permissive, roles::text AS roles, cmd,
+           qual, with_check
+         FROM pg_catalog.pg_policies WHERE schemaname = 'circles_app'
+         ORDER BY tablename, policyname`
+      ),
+      pool.query<Row>(
+        `SELECT ns.nspname AS schema_name, typ.typname AS type_name,
+           array_agg(enum.enumlabel ORDER BY enum.enumsortorder) AS values
+         FROM pg_catalog.pg_type typ
+         JOIN pg_catalog.pg_namespace ns ON ns.oid = typ.typnamespace
+         JOIN pg_catalog.pg_enum enum ON enum.enumtypid = typ.oid
+         WHERE ns.nspname = 'circles_app'
+         GROUP BY ns.nspname, typ.typname ORDER BY typ.typname`
+      ),
+      pool.query<Row>(
+        `SELECT rel.relname AS table_name, idx.relname AS index_name, ind.indisunique AS is_unique,
+           EXISTS (SELECT 1 FROM pg_catalog.pg_constraint con WHERE con.conindid = ind.indexrelid) AS constraint_backed,
+           pg_get_indexdef(ind.indexrelid) AS definition
+         FROM pg_catalog.pg_index ind
+         JOIN pg_catalog.pg_class rel ON rel.oid = ind.indrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = rel.relnamespace
+         JOIN pg_catalog.pg_class idx ON idx.oid = ind.indexrelid
+         WHERE n.nspname = 'circles_app' ORDER BY rel.relname, idx.relname`
+      ),
+      pool.query<Row>(
+        `SELECT p.proname, has_function_privilege(current_user, p.oid, 'EXECUTE') AS executable
+         FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'circles_admin' AND p.proname = ANY($1::text[])
+         ORDER BY p.proname`,
+        [NATIVE_FUNCTIONS]
+      ),
+    ]);
+    const schemaIssues = compareSourceContract({
+      tables: tableRows.rows,
+      columns: columnRows.rows,
+      constraints: constraintRows.rows,
+      policies: policyRows.rows,
+      enums: enumRows.rows,
+      indexes: indexRows.rows,
+    });
+    const executable = new Map(
+      operationRows.rows.map(row => [
+        String(row.proname),
+        hasBoolean(row.executable),
+      ])
+    );
+    const writeIssues = [
+      ...NATIVE_FUNCTIONS.flatMap(name =>
+        executable.get(name)
+          ? []
+          : [`${name}: named operation is not executable by the admin runtime`]
+      ),
+      ...(await nativeCapabilityIssues(pool)),
+    ];
+    const checked = checkedRows.rows[0]?.checked_at;
+    const checkedAt =
+      checked instanceof Date
+        ? checked.toISOString()
+        : typeof checked === "string"
+          ? checked
+          : new Date().toISOString();
+    return {
+      schema: "circles_app",
+      projectRef: MOBILE_SCHEMA.projectRef,
+      checkedAt,
+      capturedAt: MOBILE_SCHEMA.capturedAt,
+      source: "live",
+      ready: schemaIssues.length === 0,
+      sourceWritesReady: schemaIssues.length === 0 && writeIssues.length === 0,
+      issues: [...schemaIssues, ...writeIssues],
+      policies: TABLE_POLICIES,
+      tableCount: MOBILE_SCHEMA.tables.length,
+    };
+  } catch {
+    return {
+      schema: "circles_app",
+      projectRef: MOBILE_SCHEMA.projectRef,
+      checkedAt: null,
+      capturedAt: MOBILE_SCHEMA.capturedAt,
+      source: "captured",
+      ready: false,
+      sourceWritesReady: false,
+      issues: ["Live source metadata inspection is unavailable"],
+      policies: TABLE_POLICIES,
+      tableCount: MOBILE_SCHEMA.tables.length,
+    };
+  }
+}

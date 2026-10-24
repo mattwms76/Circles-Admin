@@ -68,7 +68,7 @@ function roleCanReadSensitive(role: AdminActor["role"]): boolean {
   return role === "owner" || role === "admin";
 }
 function roleCanViewPrivateMetadata(role: AdminActor["role"]): boolean {
-  return role !== "analyst";
+  return role === "owner" || role === "admin";
 }
 
 function settingsFrom(value: unknown, redactEmail: boolean): PlatformSettings {
@@ -117,8 +117,12 @@ export async function loadAdminSnapshot(
   actor: AdminActor & { isPlatformAdmin?: boolean }
 ): Promise<AdminSnapshot> {
   const sensitive = roleCanReadSensitive(actor.role);
-  const privateMetadata = roleCanViewPrivateMetadata(actor.role);
-  const privateText = sensitive && actor.isPlatformAdmin === true;
+  // This legacy summary has no exact-circle scope. A console moderator must
+  // never receive broad private metadata merely because of a console role.
+  // Exact source-circle authority is handled by the native parity workspace.
+  const privateMetadata =
+    roleCanViewPrivateMetadata(actor.role) && actor.isPlatformAdmin === true;
+  const privateText = privateMetadata;
   const userRows = await rows(
     client,
     `
@@ -126,12 +130,11 @@ export async function loadAdminSnapshot(
       ${sensitive ? "COALESCE(u.email, '')" : "''::text"} AS email, COALESCE(p.avatar, '') AS avatar,
       u.role::text AS platform_role, u."createdAt" AS created_at, u."lastSignedIn" AS last_active_at,
       COALESCE(post_counts.posts, 0)::int AS posts, COALESCE(circle_counts.circles, 0)::int AS circles,
-      COALESCE(p.bio, '') AS bio, es.state->>'status' AS status_state, es.state->>'verified' AS verified_state
+      COALESCE(p.bio, '') AS bio
     FROM circles_app.users u
     LEFT JOIN circles_app.profiles p ON p."userId" = u.id
     LEFT JOIN LATERAL (SELECT count(*)::int AS posts FROM circles_app.posts po WHERE po."authorId" = u.id) post_counts ON true
     LEFT JOIN LATERAL (SELECT count(*)::int AS circles FROM circles_app.memberships m WHERE m."userId" = u.id) circle_counts ON true
-    LEFT JOIN circles_admin.entity_state es ON es.entity_kind = 'user' AND es.entity_id = u.id::text
     ORDER BY u.id DESC LIMIT $1`,
     [SNAPSHOT_LIMIT]
   );
@@ -141,8 +144,10 @@ export async function loadAdminSnapshot(
     handle: text(row.handle),
     email: text(row.email),
     avatar: text(row.avatar),
-    status: row.status_state === "suspended" ? "suspended" : "active",
-    verified: row.verified_state === "true",
+    // Neither status nor verification exists in the mobile source schema.
+    // Preserve the old DTO without misrepresenting an admin desired overlay.
+    status: "active",
+    verified: false,
     joinedAt: date(row.created_at),
     lastActiveAt: date(row.last_active_at),
     posts: number(row.posts),
@@ -157,13 +162,12 @@ export async function loadAdminSnapshot(
     SELECT c.id::text, c.name, c.description, c.category, c.privacy::text, c.image, c.color,
       COALESCE(owner_profile.name, owner_user.name, '') AS owner,
       c."createdAt" AS created_at, COALESCE(member_counts.members, 0)::int AS members,
-      COALESCE(post_counts.posts, 0)::int AS posts, es.state->>'status' AS status_state
+      COALESCE(post_counts.posts, 0)::int AS posts
     FROM circles_app.circles c
     JOIN circles_app.users owner_user ON owner_user.id = c."ownerId"
     LEFT JOIN circles_app.profiles owner_profile ON owner_profile."userId" = owner_user.id
     LEFT JOIN LATERAL (SELECT count(*)::int AS members FROM circles_app.memberships m WHERE m."circleId" = c.id) member_counts ON true
     LEFT JOIN LATERAL (SELECT count(*)::int AS posts FROM circles_app.posts po WHERE po."circleId" = c.id) post_counts ON true
-    LEFT JOIN circles_admin.entity_state es ON es.entity_kind = 'circle' AND es.entity_id = c.id::text
     WHERE $1::boolean OR c.privacy = 'public'
     ORDER BY c.id DESC LIMIT $2`,
     [privateMetadata, SNAPSHOT_LIMIT]
@@ -207,7 +211,8 @@ export async function loadAdminSnapshot(
     description: text(row.description),
     category: text(row.category),
     privacy: row.privacy === "private" ? "private" : "public",
-    status: row.status_state === "paused" ? "paused" : "active",
+    // Pause is a legacy desired-state concept, not a source column.
+    status: "active",
     owner: text(row.owner),
     image: row.privacy === "private" ? "" : text(row.image),
     color: text(row.color),
@@ -223,17 +228,16 @@ export async function loadAdminSnapshot(
     SELECT p.id::text, p."authorId"::text AS author_id, COALESCE(profile.name, author_user.name, '') AS author,
       COALESCE(profile.avatar, '') AS avatar,
       CASE WHEN c.privacy = 'private' AND NOT $1::boolean THEN '' ELSE p.text END AS text,
-      CASE WHEN c.privacy = 'private' THEN '' ELSE COALESCE(p.media, '') END AS image,
+      ''::text AS image,
       p."mediaType"::text AS kind, COALESCE(c.name, '') AS circle, p."circleId"::text AS circle_id,
       p."createdAt" AS created_at, COALESCE(like_counts.likes, 0)::int AS likes,
-      COALESCE(comment_counts.comments, 0)::int AS comments, es.state->>'status' AS status_state
+      COALESCE(comment_counts.comments, 0)::int AS comments
     FROM circles_app.posts p
     JOIN circles_app.users author_user ON author_user.id = p."authorId"
     LEFT JOIN circles_app.profiles profile ON profile."userId" = author_user.id
     LEFT JOIN circles_app.circles c ON c.id = p."circleId"
     LEFT JOIN LATERAL (SELECT count(*)::int AS likes FROM circles_app.reactions r WHERE r."postId" = p.id) like_counts ON true
     LEFT JOIN LATERAL (SELECT count(*)::int AS comments FROM circles_app.comments cm WHERE cm."postId" = p.id) comment_counts ON true
-    LEFT JOIN circles_admin.entity_state es ON es.entity_kind = 'post' AND es.entity_id = p.id::text
     WHERE $2::boolean OR c.privacy IS DISTINCT FROM 'private'
     ORDER BY p.id DESC LIMIT $3`,
     [privateText, privateMetadata, SNAPSHOT_LIMIT]
@@ -250,7 +254,8 @@ export async function loadAdminSnapshot(
       : "text",
     circle: text(row.circle),
     circleId: text(row.circle_id) || null,
-    status: row.status_state === "removed" ? "removed" : "published",
+    // Source removals delete the row; an existing source row is published.
+    status: "published",
     likes: number(row.likes),
     comments: number(row.comments),
     createdAt: date(row.created_at),
@@ -275,8 +280,10 @@ export async function loadAdminSnapshot(
       WHERE rr.report_id = r.id::text ORDER BY rr.created_at DESC, rr.id DESC LIMIT 1
     ) latest ON true
     LEFT JOIN circles_admin.operators reviewer ON reviewer.id = latest.reviewer_operator_id
+    WHERE EXISTS (SELECT 1 FROM circles_app.memberships m JOIN circles_app.users actor_user ON actor_user.id=m."userId"
+      WHERE m."circleId"=p."circleId" AND actor_user."openId"=$2::text AND m.role IN ('owner','moderator'))
     ORDER BY r.id DESC LIMIT $1`,
-          [SNAPSHOT_LIMIT]
+          [SNAPSHOT_LIMIT, actor.openId]
         );
   const reports: AdminReport[] = reportRows.map(row => ({
     id: text(row.id),
@@ -307,14 +314,13 @@ export async function loadAdminSnapshot(
     `
     SELECT s.id::text, s.title, COALESCE(profile.name, host.name, '') AS host, COALESCE(c.name, '') AS circle,
       CASE WHEN c.privacy = 'private' THEN '' ELSE s.thumbnail END AS image,
-      CASE WHEN es.state->>'status' = 'ended' THEN 'ended' ELSE s.status::text END AS status,
+      s.status::text AS status,
       s."createdAt" AS started_at, COALESCE(viewer_counts.viewers, 0)::int AS viewers
     FROM circles_app.streams s
     LEFT JOIN circles_app.users host ON host.id = s."hostId"
     LEFT JOIN circles_app.profiles profile ON profile."userId" = host.id
     LEFT JOIN circles_app.circles c ON c.id = s."circleId"
-    LEFT JOIN LATERAL (SELECT count(*)::int AS viewers FROM circles_app."liveViewers" lv WHERE lv."streamId" = s.id AND lv."leftAt" IS NULL) viewer_counts ON true
-    LEFT JOIN circles_admin.entity_state es ON es.entity_kind = 'stream' AND es.entity_id = s.id::text
+    LEFT JOIN LATERAL (SELECT count(*)::int AS viewers FROM circles_app."liveViewers" lv WHERE lv."streamId" = s.id AND lv."leftAt" IS NULL AND lv."lastSeenAt" > now() - interval '30 seconds') viewer_counts ON true
     WHERE $1::boolean OR c.privacy IS DISTINCT FROM 'private'
     ORDER BY s.id DESC LIMIT $2`,
     [privateMetadata, SNAPSHOT_LIMIT]
@@ -412,7 +418,7 @@ export async function loadAdminSnapshot(
     connection: {
       mode: "live",
       ready: true,
-      writesReady: isAdminEnforcementReady(),
+      writesReady: true,
       message: isAdminEnforcementReady()
         ? "Admin control plane connected. Status changes are desired states until the mobile adapter confirms enforcement."
         : "Read-only live workspace. Complete the mobile adapter integration and explicit activation before enabling writes.",
@@ -483,19 +489,15 @@ async function requireTarget(
       return;
     }
     case "report.resolve": {
-      const result = await rows(
+      const authorization = await rows(
         client,
-        `SELECT r.id, subject."openId" AS subject_open_id, reporter."openId" AS reporter_open_id FROM circles_app.reports r JOIN circles_app.posts p ON p.id = r."postId" JOIN circles_app.users subject ON subject.id = p."authorId" JOIN circles_app.users reporter ON reporter.id = r."reporterId" WHERE r.id = $1::int`,
-        [action.id]
+        `SELECT circles_admin.native_report_review_allowed($1::uuid,$2::text,$3::text,$4::int) AS allowed`,
+        [actor.operatorId, actor.openId, actor.sessionFingerprint, action.id]
       );
-      if (!result[0]) throw new AdminServiceError(404, "Report not found");
-      if (
-        result[0].subject_open_id === actor.openId ||
-        result[0].reporter_open_id === actor.openId
-      )
+      if (!authorization[0]?.allowed)
         throw new AdminServiceError(
           403,
-          "Administrators cannot review their own report or post"
+          "Current report review authority is required"
         );
       const previous = await rows(
         client,
@@ -594,7 +596,7 @@ export async function executeAdminAction(
         enforcement: "not-applicable",
       };
     }
-    if (!enforcementReady) {
+    if (requiresMobileEnforcement(action) && !enforcementReady) {
       throw new AdminServiceError(
         409,
         "Live writes are disabled until mobile enforcement integration is activated"
