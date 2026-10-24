@@ -9,12 +9,17 @@ import { isAdminEnforcementReady, isAllowedAdminOrigin } from "./config";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { getSessionCookieOptions } from "../_core/cookies";
 import {
-  adminReadiness,
+  exchangeSupabaseAccessToken,
+  getSupabaseBrowserConfiguration,
+  SupabaseAdminAuthenticationError,
+} from "./supabase-auth";
+import {
   AdminServiceError,
   executeAdminAction,
   loadAdminSnapshot,
 } from "./service";
 import { parseActionRequest, AdminValidationError } from "./validation";
+import { loadAuditControlPage, loadTeamControlPage } from "./control-pages";
 import {
   sourceParityStatus,
   loadDataPage,
@@ -47,7 +52,10 @@ function errorResponse(res: Response, error: unknown): void {
     res.status(400).json({ error: error.message });
   } else if (error instanceof AdminServiceError) {
     res.status(error.status).json({ error: error.message });
-  } else if (error instanceof AdminAuthenticationError) {
+  } else if (
+    error instanceof AdminAuthenticationError ||
+    error instanceof SupabaseAdminAuthenticationError
+  ) {
     res
       .status(401)
       .json({ error: "Administrative authentication is required" });
@@ -77,17 +85,58 @@ export function registerAdminRoutes(app: Express): void {
     });
   });
 
-  app.options(["/api/admin/action", "/api/admin/native-action"], (req, res) => {
-    if (!applyAllowedOrigin(req, res)) {
-      res.sendStatus(403);
+  app.options(
+    [
+      "/api/admin/action",
+      "/api/admin/native-action",
+      "/api/admin/supabase/session",
+    ],
+    (req, res) => {
+      if (!applyAllowedOrigin(req, res)) {
+        res.sendStatus(403);
+        return;
+      }
+      res.set(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Authorization, X-Circles-Admin, X-Request-Id"
+      );
+      res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+      res.status(204).end();
+    }
+  );
+
+  app.get("/api/admin/supabase/config", (_req, res) => {
+    noStore(res).json(getSupabaseBrowserConfiguration());
+  });
+
+  app.post("/api/admin/supabase/session", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
       return;
     }
-    res.set(
-      "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, X-Circles-Admin, X-Request-Id"
-    );
-    res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-    res.status(204).end();
+    try {
+      const exchange = await exchangeSupabaseAccessToken(req.body?.accessToken);
+      const maxAge = exchange.actor.expiresAt.getTime() - Date.now();
+      if (!Number.isFinite(maxAge) || maxAge <= 0)
+        throw new SupabaseAdminAuthenticationError();
+      res.cookie(COOKIE_NAME, exchange.token, {
+        ...getSessionCookieOptions(req),
+        maxAge,
+      });
+      noStore(res).json({
+        actor: {
+          id: exchange.actor.id,
+          name: exchange.actor.name,
+          role: exchange.actor.role,
+          openId: exchange.actor.openId,
+        },
+        expiresAt: exchange.actor.expiresAt.toISOString(),
+      });
+    } catch (error) {
+      errorResponse(res, error);
+    }
   });
 
   app.get("/api/admin/session", async (req, res) => {
@@ -142,6 +191,28 @@ export function registerAdminRoutes(app: Express): void {
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadDataPage(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/team", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadTeamControlPage(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/audit", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadAuditControlPage(pool, actor, req.query));
     } catch (error) {
       errorResponse(res, error);
     }
@@ -226,10 +297,10 @@ export function registerAdminRoutes(app: Express): void {
 
   app.get("/api/admin/readiness", async (req, res) => {
     try {
-      await actorFor(req);
+      const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      const readiness = await adminReadiness(pool);
+      const readiness = await sourceParityStatus(pool, actor);
       noStore(res)
         .status(readiness.ready ? 200 : 503)
         .json(readiness);

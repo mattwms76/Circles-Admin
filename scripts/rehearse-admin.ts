@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import type { AdminPost, AdminUser } from "../shared/admin";
-import {
-  adminReadiness,
-  executeAdminAction,
-  loadAdminSnapshot,
-} from "../server/admin/service";
+import { executeAdminAction, loadAdminSnapshot } from "../server/admin/service";
+import { sourceParityStatus } from "../server/admin/parity-service";
 import {
   createDurableAdminSession,
   findDurableAdminSession,
@@ -71,7 +68,7 @@ try {
     expiresAt: actor.expiresAt,
   });
   await check("actual schema readiness", async () => {
-    assert.equal((await adminReadiness(runtime)).ready, true);
+    assert.equal((await sourceParityStatus(runtime, actor)).ready, true);
   });
   await check("real snapshot queries and privacy policy", async () => {
     const full = await loadAdminSnapshot(runtime, actor);
@@ -261,18 +258,33 @@ try {
     }
   );
   await check(
-    "stream ending records desired state without changing source broadcast",
+    "legacy stream ending is rejected without audit or overlay state",
     async () => {
-      await executeAdminAction(
-        runtime,
-        actor,
-        { type: "stream.end", id: "1", note: "Isolated broadcast review" },
-        randomUUID(),
-        true
+      const beforeAudit = (
+        await runtime.query("SELECT count(*) FROM circles_admin.audit")
+      ).rows[0].count;
+      await assert.rejects(
+        executeAdminAction(
+          runtime,
+          actor,
+          { type: "stream.end", id: "1", note: "Isolated broadcast review" },
+          randomUUID(),
+          true
+        ),
+        /Legacy stream ending is unavailable/
       );
       assert.equal(
-        (await loadAdminSnapshot(runtime, actor)).streams[0].status,
-        "live"
+        (await runtime.query("SELECT count(*) FROM circles_admin.audit"))
+          .rows[0].count,
+        beforeAudit
+      );
+      assert.equal(
+        (
+          await runtime.query(
+            "SELECT count(*) FROM circles_admin.entity_state WHERE entity_kind='stream' AND entity_id='1'"
+          )
+        ).rows[0].count,
+        "0"
       );
       assert.equal(
         (await owner.query("SELECT status FROM circles_app.streams WHERE id=1"))

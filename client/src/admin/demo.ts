@@ -132,21 +132,19 @@ export function createDemo(): AdminSnapshot {
     status: i === 4 ? "paused" : "active",
     owner: users[i].name,
     createdAt: daysAgo(80 - i * 9),
-    membership: users
-      .slice(i, i + 5)
-      .map((u, j) => ({
-        id: u.id,
-        name: u.name,
-        avatar: u.avatar,
-        role:
-          j === 0
-            ? "owner"
-            : j === 1
-              ? "moderator"
-              : j === 4
-                ? "pending"
-                : "member",
-      })),
+    membership: users.slice(i, i + 5).map((u, j) => ({
+      id: u.id,
+      name: u.name,
+      avatar: u.avatar,
+      role:
+        j === 0
+          ? "owner"
+          : j === 1
+            ? "moderator"
+            : j === 4
+              ? "pending"
+              : "member",
+    })),
   }));
   const texts = [
     "The kind of morning that reminds you to slow down. Where is your next adventure taking you?",
@@ -251,7 +249,12 @@ export function createDemo(): AdminSnapshot {
     };
   });
   return {
-    actor: { id: "demo-operator", name: "Demo operator", role: "owner" },
+    actor: {
+      id: "demo-operator",
+      name: "Demo operator",
+      role: "owner",
+      openId: "demo-owner",
+    },
     users,
     circles,
     posts,
@@ -264,6 +267,7 @@ export function createDemo(): AdminSnapshot {
         circle: "The Outdoor Club",
         image: "/community/mountains.jpg",
         status: "live",
+        liveNow: true,
         viewers: 248,
         startedAt: daysAgo(0.018),
       },
@@ -274,6 +278,7 @@ export function createDemo(): AdminSnapshot {
         circle: "Slow Coffee Society",
         image: "/community/coffee.jpeg",
         status: "live",
+        liveNow: true,
         viewers: 86,
         startedAt: daysAgo(0.011),
       },
@@ -284,6 +289,7 @@ export function createDemo(): AdminSnapshot {
         circle: "Creative Collective",
         image: "/community/lake.jpg",
         status: "ended",
+        liveNow: false,
         viewers: 0,
         startedAt: daysAgo(1),
       },
@@ -456,34 +462,39 @@ export function applyDemoAction(
     case "stream.end": {
       const s = requireItem(next.streams, action.id);
       s.status = "ended";
+      s.liveNow = false;
       s.viewers = 0;
       target = s.title;
       targetId = s.id;
       break;
     }
     case "settings.update": {
-      const s = action.value;
+      const s = {
+        ...action.value,
+        // Report thresholds are intentionally not implemented by this console.
+        reportThreshold: next.settings.reportThreshold,
+      };
       if (
         !s.appName.trim() ||
         !/^\S+@\S+\.\S+$/.test(s.supportEmail) ||
         !Number.isInteger(s.maxUploadMb) ||
         s.maxUploadMb < 1 ||
-        s.maxUploadMb > 20 ||
-        !Number.isInteger(s.reportThreshold) ||
-        s.reportThreshold < 1 ||
-        s.reportThreshold > 100
+        s.maxUploadMb > 20
       )
-        throw new Error(
-          "Check the app name, email, upload limit and report threshold."
-        );
+        throw new Error("Check the app name, email, and upload limit.");
       next.settings = s;
       break;
     }
     case "operator.save": {
       const v = action.value;
-      if (!v.name.trim() || !/^\S+@\S+\.\S+$/.test(v.email) || !v.openId.trim())
+      if (
+        !v.name.trim() ||
+        !/^\S+@\S+\.\S+$/.test(v.email) ||
+        !v.openId.trim() ||
+        v.openId.trim().length > 64
+      )
         throw new Error(
-          "A name, valid email and exact OAuth identity are required."
+          "A name, valid email, and OpenID of at most 64 characters are required."
         );
       if (v.role === "owner")
         throw new Error(
@@ -492,7 +503,9 @@ export function applyDemoAction(
       const existing = action.id ? requireItem(next.team, action.id) : null;
       if (
         existing &&
-        (existing.role === "owner" || existing.id === snapshot.actor.id)
+        (existing.role === "owner" ||
+          (Boolean(snapshot.actor.openId) &&
+            existing.openId === snapshot.actor.openId))
       )
         throw new Error("Your own account and the owner are protected.");
       if (next.team.some(o => o.openId === v.openId && o.id !== existing?.id))
@@ -511,7 +524,10 @@ export function applyDemoAction(
     }
     case "operator.revoke": {
       const o = requireItem(next.team, action.id);
-      if (o.role === "owner" || o.id === snapshot.actor.id)
+      if (
+        o.role === "owner" ||
+        (Boolean(snapshot.actor.openId) && o.openId === snapshot.actor.openId)
+      )
         throw new Error("Your own account and the owner are protected.");
       o.status = "revoked";
       target = o.name;

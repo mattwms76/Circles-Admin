@@ -23,10 +23,21 @@ trap cleanup EXIT
 PSQL=("$BIN/psql" -X -h "$CLUSTER" -p 55439 -U postgres -d postgres -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -q -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
 "${PSQL[@]}" -q -f "$ROOT/fixtures/circles-current-schema.sql" >/dev/null
+"${PSQL[@]}" -q -f "$ROOT/fixtures/supabase-auth.sql" >/dev/null
 # Owner matches verified Supabase postgres: not SUPERUSER, but CREATEROLE/BYPASSRLS.
-"${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0001_circles_admin_schema.sql" >/dev/null
-"${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-grants.sql" >/dev/null
 cd "$ROOT"
-"${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-parity-grants.sql" >/dev/null
+if [[ "${REHEARSE_SECURITY_BUNDLE:-0}" == "1" ]]; then
+  "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-security-install.sql" >/dev/null
+else
+  "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0001_circles_admin_schema.sql" >/dev/null
+  "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-grants.sql" >/dev/null
+  "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-parity-grants.sql" >/dev/null
+  "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0002_supabase_admin_security.sql" >/dev/null
+fi
 REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-admin.ts
 REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-parity.ts
+REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-supabase.ts
+if [[ "${REHEARSE_FEATURE_READER:-0}" == "1" ]]; then
+  "${PSQL[@]}" -q -f "$ROOT/integration/circles-mobile-feature-reader.sql" >/dev/null
+  REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-feature-reader.ts
+fi

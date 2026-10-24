@@ -17,7 +17,7 @@ import {
   requireAdminPool,
   revokeDurableAdminSessions,
 } from "../admin/store";
-import type { AdminIdentity } from "../admin/types";
+import type { AdminIdentity, AdminOperatorRecord } from "../admin/types";
 import { ENV } from "./env";
 import type {
   ExchangeTokenRequest,
@@ -32,6 +32,9 @@ const GET_USER_INFO_PATH = "/webdev.v1.WebDevAuthPublicService/GetUserInfo";
 const GET_USER_INFO_WITH_JWT_PATH =
   "/webdev.v1.WebDevAuthPublicService/GetUserInfoWithJwt";
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SUPABASE_ADMIN_SESSION_TTL_MS = 30 * 60 * 1_000;
 
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
@@ -41,6 +44,46 @@ type SignedAdminSession = SessionPayload & {
   sessionId: string;
   expiresAt: Date;
 };
+
+export type SupabaseSessionBinding = {
+  authUserId: string;
+  providerSessionId: string;
+  tokenExpiresAt: Date;
+};
+
+export type CreateAdminSessionOptions = {
+  expiresInMs?: number;
+  name?: string;
+  /**
+   * Present only after the provider Auth /user endpoint validates a Supabase
+   * access token. The database helper remains the authority for its mapping.
+   */
+  supabase?: SupabaseSessionBinding;
+};
+
+function operatorFromSupabaseHelper(
+  row: Record<string, unknown>
+): AdminOperatorRecord | null {
+  if (
+    typeof row.id !== "string" ||
+    typeof row.name !== "string" ||
+    typeof row.email !== "string" ||
+    typeof row.open_id !== "string" ||
+    !["owner", "admin", "moderator", "analyst"].includes(String(row.role)) ||
+    row.status !== "active"
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    openId: row.open_id,
+    role: row.role as AdminOperatorRecord["role"],
+    status: "active",
+    lastActiveAt: null,
+  };
+}
 
 class OAuthService {
   constructor(private readonly client: AxiosInstance) {}
@@ -197,13 +240,34 @@ class SDKServer {
 
   /** Issues an admin JWT only after the exact provisioned operator is found in the admin DB. */
   async createSessionToken(
-    openId: string,
-    options: { expiresInMs?: number; name?: string } = {}
+    openId: string | null,
+    options: CreateAdminSessionOptions = {}
   ): Promise<string> {
-    if (!isNonEmptyString(openId)) throw new AdminAuthenticationError();
+    const supabase = options.supabase;
+    if (
+      (!supabase && !isNonEmptyString(openId)) ||
+      (openId !== null && !isNonEmptyString(openId))
+    )
+      throw new AdminAuthenticationError();
+
+    const now = new Date();
+    const requestedLifetime = options.expiresInMs ?? ADMIN_SESSION_TTL_MS;
+    if (
+      supabase &&
+      (!UUID_PATTERN.test(supabase.authUserId) ||
+        !UUID_PATTERN.test(supabase.providerSessionId) ||
+        !(supabase.tokenExpiresAt instanceof Date) ||
+        !Number.isFinite(supabase.tokenExpiresAt.getTime()))
+    ) {
+      throw new AdminAuthenticationError();
+    }
+    const providerLifetime = supabase
+      ? supabase.tokenExpiresAt.getTime() - now.getTime()
+      : undefined;
     const lifetime = Math.min(
-      options.expiresInMs ?? ADMIN_SESSION_TTL_MS,
-      ADMIN_SESSION_TTL_MS
+      requestedLifetime,
+      ADMIN_SESSION_TTL_MS,
+      ...(supabase ? [SUPABASE_ADMIN_SESSION_TTL_MS, providerLifetime!] : [])
     );
     if (!Number.isFinite(lifetime) || lifetime <= 0)
       throw new AdminAuthenticationError();
@@ -211,24 +275,47 @@ class SDKServer {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const operator = await findActiveOperator(client, openId);
-      if (!operator)
+      const operator = supabase
+        ? await this.lookupSupabaseOperator(client, supabase)
+        : await findActiveOperator(client, openId!);
+      // Supabase mappings never overwrite a Manus openId. A caller that already
+      // has one may request only that exact provisioned operator; the exchange
+      // path passes null and receives the helper's database-authoritative value.
+      if (!operator || (openId !== null && operator.openId !== openId))
         throw new AdminAuthenticationError(
           "Administrative access is not provisioned"
         );
       const sessionId = randomBytes(32).toString("base64url");
-      const expiresAt = new Date(Date.now() + lifetime);
+      const expiresAt = new Date(now.getTime() + lifetime);
       const token = await this.signWithSessionId(
-        { openId, appId: ENV.appId, name: options.name ?? operator.name },
+        {
+          openId: operator.openId,
+          appId: ENV.appId,
+          name: options.name ?? operator.name,
+        },
         sessionId,
         expiresAt
       );
+      const fingerprint = fingerprintSessionId(sessionId);
       await createDurableAdminSession(client, {
-        fingerprint: fingerprintSessionId(sessionId),
+        fingerprint,
         operatorId: operator.id,
         appId: ENV.appId,
         expiresAt,
       });
+      if (supabase) {
+        await client.query(
+          `SELECT circles_admin.bind_supabase_session(
+             $1::text, $2::uuid, $3::uuid, $4::timestamptz
+           )`,
+          [
+            fingerprint,
+            supabase.authUserId,
+            supabase.providerSessionId,
+            supabase.tokenExpiresAt,
+          ]
+        );
+      }
       await client.query("COMMIT");
       return token;
     } catch (error) {
@@ -242,6 +329,26 @@ class SDKServer {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Fixed SECURITY DEFINER helper: validates the owner-provisioned auth UUID
+   * mapping and currently live aal2 provider session. Its returned operator is
+   * re-read inside the issuance transaction rather than trusting browser data.
+   */
+  private async lookupSupabaseOperator(
+    client: Awaited<ReturnType<ReturnType<typeof requireAdminPool>["connect"]>>,
+    binding: SupabaseSessionBinding
+  ): Promise<AdminOperatorRecord | null> {
+    const result = await client.query(
+      `SELECT id::text, name, email, open_id, role, status
+       FROM circles_admin.lookup_supabase_operator(
+         $1::uuid, $2::uuid, $3::timestamptz
+       )
+       LIMIT 1`,
+      [binding.authUserId, binding.providerSessionId, binding.tokenExpiresAt]
+    );
+    return result.rows[0] ? operatorFromSupabaseHelper(result.rows[0]) : null;
   }
 
   private async verifySignedSession(

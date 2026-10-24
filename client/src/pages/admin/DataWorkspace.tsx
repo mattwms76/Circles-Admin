@@ -144,13 +144,15 @@ function enumValues(udtName: string) {
   return found?.values ?? [];
 }
 
-function isPrivateColumn(
+export function isPrivateColumn(
   table: MobileTable,
   name: string,
   policy: TablePolicy
 ) {
   if (policy.classification === "protected") return true;
   if (NEVER_BROWSE_TABLES.has(table)) return true;
+  if (table === "profiles" && (name === "avatar" || name === "cover"))
+    return false;
   if (PRIVATE_FIELD_NAMES.has(name)) return true;
   return PRIVATE_FIELD_PATTERN.test(name);
 }
@@ -295,12 +297,24 @@ function safeFields(
 ) {
   const returned = page?.fields.length ? page.fields : policy.fields;
   // Never broaden the policy projection merely because a malformed response
-  // names an extra field. Both rendering and CSV use this same intersection.
+  // names an extra field. Rendering uses this intersection; CSV additionally
+  // excludes even public media locators.
   return returned.filter(
     field =>
       (policy.fields.includes(field) ||
         (Boolean(page?.scope) && policy.scopedFields?.includes(field))) &&
       !isPrivateColumn(table, field, policy)
+  );
+}
+
+export function mediaSafeExportRows(rows: Record<string, unknown>[]) {
+  return rows.map(row =>
+    Object.fromEntries(
+      Object.entries(row).filter(
+        ([field]) =>
+          !["avatar", "cover", "image", "thumbnail", "media"].includes(field)
+      )
+    )
   );
 }
 
@@ -1044,6 +1058,7 @@ export function DataWorkspace({
       : null;
   const rowFields = safeFields(selectedTable, policy, page);
   const displayRows = safeRows(selectedTable, policy, page);
+  const exportRows = mediaSafeExportRows(displayRows);
   const aggregateRows = safeAggregateRows(selectedTable, policy, page);
   const liveWritesReady =
     data.connection.mode === "live" &&
@@ -1373,7 +1388,7 @@ export function DataWorkspace({
               </div>
               <ExportCsvButton
                 filename={`${selectedTable}-page`}
-                rows={displayRows}
+                rows={exportRows}
                 disabled={!canBrowse || !page || page.rows.length === 0}
               />
             </div>

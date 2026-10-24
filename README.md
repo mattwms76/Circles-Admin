@@ -29,7 +29,7 @@ A console operator is not automatically a circle owner/moderator. Native circle 
 
 ## Console areas
 
-Overview and Analytics show recent activity and 90-day metrics. In live mode Users, Circles, Content, Reports and Live open the server-paginated source workspace, rather than searching only an old 100-row snapshot. All 27 structures/relationships remain available in Data & schema. Team provisions known linked identities; it does not claim to send invitations. Settings persists administrator configuration separately from mobile enforcement. Audit history is immutable.
+Overview and Retained-record analytics show bounded retained-record counts over 90 days, not event history or DAU. In live mode Users, Circles, Content, Reports and Live open the server-paginated source workspace, rather than searching only an old 100-row snapshot. All 27 structures/relationships remain available in Data & schema. Team provisions known linked identities; it does not claim to send invitations. Settings persists administrator configuration separately from mobile enforcement. Audit history is immutable.
 
 Eight named native operations provide profile correction; welcome/rules editing; pin/clear; pending-member approval; owner-approved member/moderator transitions; protected membership removal; exact keep/remove moderation; and source stream force-end. They recheck session/role/resource authority in serialized transactions with reasons and idempotency evidence. Removed native posts cannot be restored and source-owned dependent rows/pins are cleared atomically.
 
@@ -39,10 +39,18 @@ Private messages/conversations, auth fingerprints, signaling payloads, post/uplo
 
 Read `docs/mobile-schema-parity.md` and `docs/production-activation.md`. Migrations are not automatically applied. The runtime credential is currently absent and production still has zero `circles_admin` tables. No production records were inspected or modified. Source mobile repository `3992f685ecf3863de1e2c589a12cd32de5cad282` was read-only.
 
-TypeScript, **90 unit/rendering/HTTP tests** and the production build pass. With PostgreSQL 16 tooling, `bash scripts/rehearse-admin.sh` runs **12 control-plane and 13 native checks** in a UTF-8 disposable Unix-socket cluster, under the verified non-superuser owner capability shape. It includes all selected structures, inspected message authorization and synthetic rows only, then cleans up. This is not real-account/Supabase PostgreSQL 17 or mobile-device validation.
+TypeScript, **134 unit/rendering/HTTP tests** and the production build pass. With PostgreSQL 16 tooling, `bash scripts/rehearse-admin.sh` runs **12 control-plane, 14 native and 11 Auth/RLS checks** in a UTF-8 disposable Unix-socket cluster, under the verified non-superuser owner capability shape. It includes all selected structures, inspected message authorization and synthetic rows only, then cleans up. The optional separately prepared reader adds three checks. This is not real-account/Supabase PostgreSQL 17 or mobile-device validation.
 
 The source explorer supports bounded historical paging/search. Overview snapshots remain at most 100 records per directory, 20 memberships per circle and 200 audit entries; 90-day analytics and platform totals are separate aggregates. Protected/system tables are not CRUD consoles. Full live parity remains pending approved production activation and real-account verification.
 
 ## Structure
 
 `client/src/admin/` owns demo/live requests and helpers; `client/src/pages/admin/` owns dashboards, operations and the data/schema workspace. `shared/` defines bounded admin/native contracts and captured source structure. `server/admin/` owns auth, permissions, persistence, exact readiness and named native routes. `integration/` contains additive SQL and optional desired-state consumer adapters. `fixtures/` and `scripts/` own isolated rehearsals. `client/public/manus-routes.json` declares all 11 page routes.
+
+## Supabase administrator security update
+
+The panel prepares separate Supabase password/TOTP sign-in with server-verified tokens, owner-approved Auth UUID/operator links and durable provider-session revocation. Original Manus/mobile identities remain unchanged. See [Supabase security](docs/supabase-admin-security.md) and the reviewed transaction bundle in `integration/circles-admin-security-install.sql`; none is applied automatically.
+
+Snapshot directories are role-projected; named force-ending follows the mobile lease-before-stream lock order. Live Team/Audit directories use bounded server pagination. Analytics describe retained records, not event history or DAU. Branding settings remain editable, but five feature controls stay read-only until a separately approved app consumer is verified ready; `reportThreshold` is unimplemented.
+
+The separately prepared [mobile reader contract](docs/mobile-feature-reader-contract.md) contains exactly five validated keys and a shared settings-row lock. Its SQL is excluded from the security installation. Source preparation and offline tests are not live provisioning or application activation.

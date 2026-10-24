@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Dashboard from "../../client/src/pages/admin/Dashboard";
+import Operations from "../../client/src/pages/admin/Operations";
+import { applyDemoAction, createDemo } from "../../client/src/admin/demo";
+
+function renderOperations(
+  page: "team" | "audit" | "settings",
+  data = createDemo()
+) {
+  return renderToStaticMarkup(
+    createElement(Operations, {
+      page,
+      data,
+      search: "",
+      onAction: async () => {},
+    })
+  );
+}
+
+describe("scoped control page behavior", () => {
+  it("keeps raw audit pages private from live analysts without a fake empty result", () => {
+    const data = createDemo();
+    data.connection.mode = "live";
+    data.actor.role = "analyst";
+
+    const html = renderOperations("audit", data);
+    expect(html).toContain(
+      "Raw audit entries can identify operators and targets"
+    );
+    expect(html).toContain("no raw audit page was requested");
+    expect(html).not.toContain("Search audit actor, action, target, or note");
+    expect(html).not.toContain("No audit entries match");
+    expect(html).not.toContain("Export loaded page CSV");
+  });
+
+  it("keeps the live operator directory owner/admin-only without a fake empty result", () => {
+    const data = createDemo();
+    data.connection.mode = "live";
+    data.actor.role = "moderator";
+
+    const html = renderOperations("team", data);
+    expect(html).toContain(
+      "The live operator directory is available only to owner and admin roles"
+    );
+    expect(html).toContain("No operator records were requested");
+    expect(html).not.toContain("No operators match");
+  });
+
+  it("protects the current operator by OpenID even when its source ID differs", () => {
+    const data = createDemo();
+    data.actor.id = "unrelated-session-id";
+    data.actor.openId = "demo-alex";
+
+    const html = renderOperations("team", data);
+    const alexStart = html.indexOf("Alex Morgan");
+    const alexEnd = html.indexOf("</tr>", alexStart);
+    expect(html.slice(alexStart, alexEnd)).toContain('disabled=""');
+  });
+
+  it("uses the fresh liveNow lease rather than legacy stream status on the overview", () => {
+    const data = createDemo();
+    data.streams[0] = { ...data.streams[0], status: "ended", liveNow: true };
+    data.streams[1] = { ...data.streams[1], status: "live", liveNow: false };
+
+    vi.stubGlobal("location", new URL("https://admin.example.test/"));
+    try {
+      const html = renderToStaticMarkup(createElement(Dashboard, { data }));
+      const liveStat = html.slice(
+        html.indexOf("Live right now"),
+        html.indexOf("Live right now") + 250
+      );
+      expect(liveStat).toContain("<strong>1</strong>");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps report threshold unavailable and unchanged in the demo workspace", () => {
+    const data = createDemo();
+    const next = applyDemoAction(data, {
+      type: "settings.update",
+      value: { ...data.settings, reportThreshold: 99 },
+      note: "Refresh demo branding settings",
+    });
+
+    expect(next.settings.reportThreshold).toBe(data.settings.reportThreshold);
+    expect(renderOperations("settings")).toContain(
+      "Report threshold is not implemented in this console"
+    );
+  });
+});

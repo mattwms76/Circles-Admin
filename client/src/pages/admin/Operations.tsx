@@ -48,13 +48,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Avatar,
-  Badge,
-  ConfirmDialog,
-  EmptyState,
-  ExportCsvButton,
-} from "@/admin/ui";
+import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
+import { downloadCsv } from "@/admin/demo";
+import { useControlPage } from "@/admin/useControlPage";
 
 const PAGE_SIZE = 8;
 
@@ -272,6 +268,66 @@ function Pagination({
         </button>
       </div>
     </nav>
+  );
+}
+
+function ServerPagination({
+  page,
+  hasNext,
+  loading,
+  onPageChange,
+}: {
+  page: number;
+  hasNext: boolean;
+  loading: boolean;
+  onPageChange: (page: number) => void;
+}) {
+  return (
+    <nav className="pagination" aria-label="Server pagination">
+      <span className="pagination-meta">
+        {loading ? `Loading page ${page}` : `Page ${page}`}
+      </span>
+      <div>
+        <button
+          className="btn btn-ghost icon-button"
+          type="button"
+          onClick={() => onPageChange(page - 1)}
+          disabled={loading || page <= 1}
+          aria-label="Previous page"
+        >
+          <ChevronLeft aria-hidden="true" size={16} />
+        </button>
+        <button
+          className="btn btn-ghost icon-button"
+          type="button"
+          onClick={() => onPageChange(page + 1)}
+          disabled={loading || !hasNext}
+          aria-label="Next page"
+        >
+          <ChevronRight aria-hidden="true" size={16} />
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function LoadedPageCsvButton({
+  filename,
+  rows,
+}: {
+  filename: string;
+  rows: Record<string, unknown>[];
+}) {
+  return (
+    <button
+      className="btn btn-secondary"
+      type="button"
+      disabled={!rows.length}
+      onClick={() => downloadCsv(filename, rows)}
+    >
+      <FileText aria-hidden="true" size={16} />
+      Export loaded page CSV
+    </button>
   );
 }
 
@@ -1815,15 +1871,30 @@ const EMPTY_OPERATOR: OperatorDraft = {
 
 function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
   const [query, setQuery] = React.useState("");
-  const [page, setPage] = React.useState(1);
+  const [role, setRole] = React.useState<"all" | AdminOperator["role"]>("all");
   const [draft, setDraft] = React.useState<OperatorDraft>(EMPTY_OPERATOR);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [formOpen, setFormOpen] = React.useState(false);
   const [formError, setFormError] = React.useState("");
   const [revokeId, setRevokeId] = React.useState<string | null>(null);
+  const isLive = data.connection.mode === "live";
+  const canReadLiveTeam =
+    isLive && (data.actor.role === "owner" || data.actor.role === "admin");
+  const controlQuery = React.useMemo(
+    () => [search, query].filter(Boolean).join(" "),
+    [query, search]
+  );
+  const teamControl = useControlPage<AdminOperator>({
+    active: canReadLiveTeam,
+    endpoint: "/api/admin/team",
+    actor: data.actor,
+    q: controlQuery,
+    role,
+    pageSize: PAGE_SIZE,
+  });
   const reset = React.useCallback(() => {
     setQuery("");
-    setPage(1);
+    setRole("all");
     setDraft(EMPTY_OPERATOR);
     setEditingId(null);
     setFormOpen(false);
@@ -1833,24 +1904,32 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
   useIdentityReset(reset, data.actor.id, data.connection.mode);
   const filtered = React.useMemo(
     () =>
-      data.team.filter(operator =>
-        matches(
-          `${search} ${query}`,
-          operator.name,
-          operator.email,
-          operator.openId,
-          operator.role,
-          operator.status
-        )
+      data.team.filter(
+        operator =>
+          (role === "all" || operator.role === role) &&
+          matches(
+            controlQuery,
+            operator.name,
+            operator.email,
+            operator.openId,
+            operator.role,
+            operator.status
+          )
       ),
-    [data.team, query, search]
+    [controlQuery, data.team, role]
   );
-  const pageData = pageItems(filtered, page);
+  const pageData = pageItems(filtered, teamControl.page);
+  const rows = isLive
+    ? canReadLiveTeam
+      ? teamControl.items
+      : []
+    : pageData.items;
   const revokeOperator =
-    data.team.find(operator => operator.id === revokeId) ?? null;
+    rows.find(operator => operator.id === revokeId) ?? null;
   const canSave = can("operator.save");
   const canRevoke = can("operator.revoke");
-  React.useEffect(() => setPage(1), [query, search]);
+  const loading = canReadLiveTeam && teamControl.state === "loading";
+  const controlError = canReadLiveTeam ? teamControl.error : "";
 
   function openProvision(operator?: AdminOperator) {
     setEditingId(operator?.id ?? null);
@@ -1873,8 +1952,8 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
       return "Enter a name between 2 and 80 characters.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim()))
       return "Enter a valid operator email address.";
-    if (draft.openId.trim().length < 3 || draft.openId.trim().length > 128)
-      return "Enter an OpenID between 3 and 128 characters.";
+    if (draft.openId.trim().length < 3 || draft.openId.trim().length > 64)
+      return "Enter an OpenID between 3 and 64 characters.";
     if (draft.note.trim().length < 5 || draft.note.trim().length > 500)
       return "Enter an audit note between 5 and 500 characters.";
     return "";
@@ -1898,6 +1977,7 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
         },
         note: draft.note.trim(),
       });
+      if (isLive) teamControl.retry();
       setFormOpen(false);
     } catch {
       /* Error is surfaced in the shared page note. */
@@ -1908,19 +1988,30 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
     <section className="panel operations-page">
       <PageHeader
         title="Admin team"
-        description="Manage provisioned operators and their platform-level permissions."
+        description={
+          isLive
+            ? "Browse one server-paginated operator page at a time and manage platform-level permissions."
+            : "Manage local demo operators and their platform-level permissions."
+        }
         data={data}
-        count={filtered.length}
+        count={isLive ? undefined : filtered.length}
         actions={
-          <button
-            className="btn btn-primary"
-            type="button"
-            disabled={busy || !canSave}
-            onClick={() => openProvision()}
-          >
-            <UserPlus aria-hidden="true" size={16} />
-            Provision operator
-          </button>
+          <>
+            {canReadLiveTeam ? (
+              <span className="summary-count">
+                Page {teamControl.page} loaded
+              </span>
+            ) : null}
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={busy || !canSave}
+              onClick={() => openProvision()}
+            >
+              <UserPlus aria-hidden="true" size={16} />
+              Provision operator
+            </button>
+          </>
         }
       />
       <WriteNotice data={data} canWrite={canSave || canRevoke} />
@@ -1953,8 +2044,50 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
           onChange={setQuery}
           label="Search operators by name, email, or OpenID"
         />
+        <label className="filter-group">
+          <span className="sr-only">Operator role</span>
+          <select
+            className="input"
+            value={role}
+            onChange={event =>
+              setRole(event.target.value as "all" | AdminOperator["role"])
+            }
+          >
+            <option value="all">All roles</option>
+            {(Object.keys(ROLE_DESCRIPTIONS) as AdminOperator["role"][]).map(
+              item => (
+                <option key={item} value={item}>
+                  {titleCase(item)}
+                </option>
+              )
+            )}
+          </select>
+        </label>
       </div>
-      {filtered.length ? (
+      {isLive && !canReadLiveTeam ? (
+        <p className="page-note" role="status">
+          The live operator directory is available only to owner and admin
+          roles. No operator records were requested.
+        </p>
+      ) : null}
+      {loading ? (
+        <p className="page-note" role="status">
+          Loading the requested operator page…
+        </p>
+      ) : null}
+      {controlError ? (
+        <div className="page-note page-note-error" role="alert">
+          <p>{controlError}</p>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={teamControl.retry}
+          >
+            Retry operator page
+          </button>
+        </div>
+      ) : null}
+      {rows.length ? (
         <>
           <div className="table-wrap">
             <table className="data-table">
@@ -1970,9 +2103,11 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
                 </tr>
               </thead>
               <tbody>
-                {pageData.items.map(operator => {
+                {rows.map(operator => {
                   const protectedOperator =
-                    operator.id === data.actor.id || operator.role === "owner";
+                    operator.role === "owner" ||
+                    (Boolean(data.actor.openId) &&
+                      operator.openId === data.actor.openId);
                   return (
                     <tr key={operator.id}>
                       <td>
@@ -2038,19 +2173,32 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
               </tbody>
             </table>
           </div>
-          <Pagination
-            page={pageData.currentPage}
-            totalPages={pageData.totalPages}
-            count={filtered.length}
-            onPageChange={setPage}
-          />
+          {isLive ? (
+            <ServerPagination
+              page={teamControl.page}
+              hasNext={teamControl.hasNext}
+              loading={loading}
+              onPageChange={teamControl.setPage}
+            />
+          ) : (
+            <Pagination
+              page={pageData.currentPage}
+              totalPages={pageData.totalPages}
+              count={filtered.length}
+              onPageChange={teamControl.setPage}
+            />
+          )}
         </>
-      ) : (
+      ) : !loading && !controlError && (!isLive || canReadLiveTeam) ? (
         <EmptyState
           title="No operators match"
-          description="Try another name, email address, or OpenID."
+          description={
+            isLive
+              ? "No operators were returned for this server-paginated search."
+              : "Try another name, email address, OpenID, or role."
+          }
         />
-      )}
+      ) : null}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="drawer drawer-content">
           <DialogHeader>
@@ -2094,7 +2242,7 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
                 className="input"
                 value={draft.openId}
                 minLength={3}
-                maxLength={128}
+                maxLength={64}
                 onChange={event =>
                   setDraft({ ...draft, openId: event.target.value })
                 }
@@ -2173,12 +2321,14 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
         confirmLabel="Revoke access"
         danger
         onConfirm={async note => {
-          if (revokeOperator)
+          if (revokeOperator) {
             await runAction({
               type: "operator.revoke",
               id: revokeOperator.id,
               note,
             });
+            if (isLive) teamControl.retry();
+          }
         }}
       />
     </section>
@@ -2188,11 +2338,33 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
 function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
   const [query, setQuery] = React.useState("");
   const [role, setRole] = React.useState<"all" | AdminOperator["role"]>("all");
-  const [page, setPage] = React.useState(1);
+  const isLive = data.connection.mode === "live";
+  const rawAuditRestricted = isLive && data.actor.role === "analyst";
+  const canReadLiveAudit = isLive && !rawAuditRestricted;
+  const controlQuery = React.useMemo(
+    () => [search, query].filter(Boolean).join(" "),
+    [query, search]
+  );
+  const auditControl = useControlPage<{
+    id: string;
+    actor: string;
+    actorRole: AdminOperator["role"];
+    action: string;
+    target: string;
+    targetId: string;
+    note: string;
+    createdAt: string;
+  }>({
+    active: canReadLiveAudit,
+    endpoint: "/api/admin/audit",
+    actor: data.actor,
+    q: controlQuery,
+    role,
+    pageSize: PAGE_SIZE,
+  });
   const reset = React.useCallback(() => {
     setQuery("");
     setRole("all");
-    setPage(1);
   }, []);
   useIdentityReset(reset, data.actor.id, data.connection.mode);
   const filtered = React.useMemo(
@@ -2201,7 +2373,7 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
         entry =>
           (role === "all" || entry.actorRole === role) &&
           matches(
-            `${search} ${query}`,
+            controlQuery,
             entry.actor,
             entry.action,
             entry.target,
@@ -2210,11 +2382,17 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
             entry.actorRole
           )
       ),
-    [data.audit, query, role, search]
+    [controlQuery, data.audit, role]
   );
-  const pageData = pageItems(filtered, page);
-  React.useEffect(() => setPage(1), [query, search, role]);
-  const exportRows = filtered.map(entry => ({
+  const pageData = pageItems(filtered, auditControl.page);
+  const rows = isLive
+    ? canReadLiveAudit
+      ? auditControl.items
+      : []
+    : pageData.items;
+  const loading = canReadLiveAudit && auditControl.state === "loading";
+  const controlError = canReadLiveAudit ? auditControl.error : "";
+  const exportRows = rows.map(entry => ({
     timestamp: formatDate(entry.createdAt, true),
     actor: entry.actor,
     role: entry.actorRole,
@@ -2227,38 +2405,82 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
     <section className="panel operations-page">
       <PageHeader
         title="Audit log"
-        description="Read-only history of administrative operations and recorded reasons."
+        description={
+          rawAuditRestricted
+            ? "Aggregate operational counts remain available elsewhere; raw audit entries are restricted for analyst roles."
+            : isLive
+              ? "Read-only administrative records loaded one server-paginated page at a time; this is not a full-history export."
+              : "Read-only administrative records from the local demo workspace."
+        }
         data={data}
-        count={filtered.length}
+        count={isLive ? undefined : filtered.length}
         actions={
-          <ExportCsvButton filename="circles-admin-audit" rows={exportRows} />
+          rawAuditRestricted ? null : (
+            <>
+              {canReadLiveAudit ? (
+                <span className="summary-count">
+                  Page {auditControl.page} loaded
+                </span>
+              ) : null}
+              <LoadedPageCsvButton
+                filename={`circles-admin-audit-page-${isLive ? auditControl.page : pageData.currentPage}-loaded-only.csv`}
+                rows={exportRows}
+              />
+            </>
+          )
         }
       />
-      <div className="toolbar">
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          label="Search audit actor, action, target, or note"
-        />
-        <label className="filter-group">
-          <span className="sr-only">Actor role</span>
-          <select
-            className="input"
-            value={role}
-            onChange={event => setRole(event.target.value as typeof role)}
+      {!rawAuditRestricted ? (
+        <div className="toolbar">
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label="Search audit actor, action, target, or note"
+          />
+          <label className="filter-group">
+            <span className="sr-only">Actor role</span>
+            <select
+              className="input"
+              value={role}
+              onChange={event => setRole(event.target.value as typeof role)}
+            >
+              <option value="all">All roles</option>
+              {(Object.keys(ROLE_DESCRIPTIONS) as AdminOperator["role"][]).map(
+                item => (
+                  <option key={item} value={item}>
+                    {titleCase(item)}
+                  </option>
+                )
+              )}
+            </select>
+          </label>
+        </div>
+      ) : null}
+      {rawAuditRestricted ? (
+        <p className="page-note" role="status">
+          Raw audit entries can identify operators and targets, so they are not
+          available to analyst roles. Use the analytics workspace for aggregate
+          retained-record counts; no raw audit page was requested.
+        </p>
+      ) : null}
+      {loading ? (
+        <p className="page-note" role="status">
+          Loading the requested audit page…
+        </p>
+      ) : null}
+      {controlError ? (
+        <div className="page-note page-note-error" role="alert">
+          <p>{controlError}</p>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={auditControl.retry}
           >
-            <option value="all">All roles</option>
-            {(Object.keys(ROLE_DESCRIPTIONS) as AdminOperator["role"][]).map(
-              item => (
-                <option key={item} value={item}>
-                  {titleCase(item)}
-                </option>
-              )
-            )}
-          </select>
-        </label>
-      </div>
-      {filtered.length ? (
+            Retry audit page
+          </button>
+        </div>
+      ) : null}
+      {rows.length ? (
         <>
           <div className="table-wrap">
             <table className="data-table">
@@ -2272,7 +2494,7 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
                 </tr>
               </thead>
               <tbody>
-                {pageData.items.map(entry => (
+                {rows.map(entry => (
                   <tr key={entry.id}>
                     <td>{formatDate(entry.createdAt, true)}</td>
                     <td>
@@ -2290,19 +2512,32 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
               </tbody>
             </table>
           </div>
-          <Pagination
-            page={pageData.currentPage}
-            totalPages={pageData.totalPages}
-            count={filtered.length}
-            onPageChange={setPage}
-          />
+          {isLive ? (
+            <ServerPagination
+              page={auditControl.page}
+              hasNext={auditControl.hasNext}
+              loading={loading}
+              onPageChange={auditControl.setPage}
+            />
+          ) : (
+            <Pagination
+              page={pageData.currentPage}
+              totalPages={pageData.totalPages}
+              count={filtered.length}
+              onPageChange={auditControl.setPage}
+            />
+          )}
         </>
-      ) : (
+      ) : !loading && !controlError && (!isLive || canReadLiveAudit) ? (
         <EmptyState
           title="No audit entries match"
-          description="Try another role or broaden the search terms."
+          description={
+            isLive
+              ? "No audit records were returned for this server-paginated search."
+              : "Try another role or broaden the search terms."
+          }
         />
-      )}
+      ) : null}
     </section>
   );
 }
@@ -2317,6 +2552,8 @@ function SettingsPage({
   const [draft, setDraft] = React.useState<PlatformSettings>(data.settings);
   const [formError, setFormError] = React.useState("");
   const [saved, setSaved] = React.useState(false);
+  const isLive = data.connection.mode === "live";
+  const liveFeatureControlsLocked = isLive;
   const dirty = React.useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(data.settings),
     [data.settings, draft]
@@ -2334,6 +2571,18 @@ function SettingsPage({
     key: K,
     value: PlatformSettings[K]
   ) {
+    if (
+      key === "reportThreshold" ||
+      (liveFeatureControlsLocked &&
+        [
+          "registrationsOpen",
+          "circleCreationEnabled",
+          "liveStreamingEnabled",
+          "maintenanceMode",
+          "maxUploadMb",
+        ].includes(key))
+    )
+      return;
     setSaved(false);
     setDraft(current => ({ ...current, [key]: value }));
   }
@@ -2347,12 +2596,6 @@ function SettingsPage({
       draft.maxUploadMb > 20
     )
       return "Maximum upload size must be between 1 and 20 MB.";
-    if (
-      !Number.isInteger(draft.reportThreshold) ||
-      draft.reportThreshold < 1 ||
-      draft.reportThreshold > 100
-    )
-      return "Report threshold must be between 1 and 100.";
     return "";
   }
   async function submit(event: React.FormEvent) {
@@ -2363,14 +2606,23 @@ function SettingsPage({
       return;
     }
     try {
+      const value: PlatformSettings = {
+        ...draft,
+        appName: draft.appName.trim(),
+        supportEmail: draft.supportEmail.trim(),
+        description: draft.description.trim(),
+        reportThreshold: data.settings.reportThreshold,
+      };
+      if (liveFeatureControlsLocked) {
+        value.registrationsOpen = data.settings.registrationsOpen;
+        value.circleCreationEnabled = data.settings.circleCreationEnabled;
+        value.liveStreamingEnabled = data.settings.liveStreamingEnabled;
+        value.maintenanceMode = data.settings.maintenanceMode;
+        value.maxUploadMb = data.settings.maxUploadMb;
+      }
       await runAction({
         type: "settings.update",
-        value: {
-          ...draft,
-          appName: draft.appName.trim(),
-          supportEmail: draft.supportEmail.trim(),
-          description: draft.description.trim(),
-        },
+        value,
         note: "Platform configuration updated.",
       });
       setFormError("");
@@ -2388,10 +2640,11 @@ function SettingsPage({
       />
       <WriteNotice data={data} canWrite={canSave} />
       <ActionError error={error} />
-      {data.connection.mode === "live" ? (
+      {isLive ? (
         <p className="page-note">
-          Live configuration writes require a ready server integration and
-          authorized administrator role.
+          Branding fields remain available when this connection permits settings
+          writes. Feature controls are locked in live mode until an approved app
+          reader is deployed.
         </p>
       ) : (
         <p className="page-note">
@@ -2443,13 +2696,18 @@ function SettingsPage({
                 min={1}
                 max={20}
                 value={draft.maxUploadMb}
+                disabled={liveFeatureControlsLocked}
                 onChange={event =>
                   update("maxUploadMb", Number(event.target.value))
                 }
               />
               <span>MB</span>
             </span>
-            <small className="muted">Allowed range: 1–20 MB.</small>
+            <small className="muted">
+              {liveFeatureControlsLocked
+                ? "Locked in live mode until an approved app reader is deployed."
+                : "Allowed range: 1–20 MB."}
+            </small>
           </label>
           <label className="field">
             <span className="field-label">Report threshold</span>
@@ -2459,11 +2717,12 @@ function SettingsPage({
               min={1}
               max={100}
               value={draft.reportThreshold}
-              onChange={event =>
-                update("reportThreshold", Number(event.target.value))
-              }
+              disabled
             />
-            <small className="muted">Allowed range: 1–100 reports.</small>
+            <small className="muted">
+              Report threshold is not implemented in this console and cannot be
+              changed.
+            </small>
           </label>
         </div>
         <div className="divider" />
@@ -2476,6 +2735,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.registrationsOpen}
+              disabled={liveFeatureControlsLocked}
               onChange={event =>
                 update("registrationsOpen", event.target.checked)
               }
@@ -2490,6 +2750,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.circleCreationEnabled}
+              disabled={liveFeatureControlsLocked}
               onChange={event =>
                 update("circleCreationEnabled", event.target.checked)
               }
@@ -2504,6 +2765,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.liveStreamingEnabled}
+              disabled={liveFeatureControlsLocked}
               onChange={event =>
                 update("liveStreamingEnabled", event.target.checked)
               }
@@ -2518,6 +2780,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.maintenanceMode}
+              disabled={liveFeatureControlsLocked}
               onChange={event =>
                 update("maintenanceMode", event.target.checked)
               }
@@ -2581,14 +2844,18 @@ export default function Operations({
       data.connection.writesReady &&
       canAct(data.actor.role, type) &&
       (data.connection.mode === "demo" ||
-        !["user.status", "user.verify", "circle.status", "post.status", "stream.end"].includes(type)),
+        ![
+          "user.status",
+          "user.verify",
+          "circle.status",
+          "post.status",
+          "stream.end",
+        ].includes(type)),
     [data.actor.role, data.connection.writesReady, data.connection.mode]
   );
   const runAction = React.useCallback<ActionRunner>(
     async action => {
-      if (
-        !can(action.type)
-      ) {
+      if (!can(action.type)) {
         const message =
           "This action is no longer available for the current connection or administrator role.";
         setError(message);

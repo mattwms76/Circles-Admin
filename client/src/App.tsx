@@ -43,6 +43,7 @@ const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
 const Operations = lazy(() => import("@/pages/admin/Operations"));
 const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
 import { useAdmin } from "@/admin/useAdmin";
+const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
 const navigation: [PageKey, typeof Users][] = [
@@ -539,6 +540,18 @@ function Console() {
                 <ExternalLink size={14} />
               </button>
             </div>
+            {connection && (
+              <Suspense
+                fallback={<p className="page-note">Loading secure sign-in…</p>}
+              >
+                <SupabaseLogin
+                  onSuccess={async () => {
+                    await admin.connectLive();
+                    setConnection(false);
+                  }}
+                />
+              </Suspense>
+            )}
           </div>
           <div className="dialog-footer-row">
             {data.connection.mode === "demo" ? (

@@ -77,8 +77,8 @@ GRANT SELECT ("postId", type, "createdAt") ON circles_app.reactions TO circles_a
 GRANT SELECT ("postId") ON circles_app.bookmarks TO circles_admin_runtime;
 GRANT SELECT ("createdAt") ON circles_app.follows TO circles_admin_runtime;
 GRANT SELECT ("streamId", "lastSeenAt", "leftAt") ON circles_app."liveViewers" TO circles_admin_runtime;
-GRANT SELECT ("streamId", "lastHeartbeatAt") ON circles_app."activeHostLeases" TO circles_admin_runtime;
-GRANT SELECT (id, "hostId", title, "circleId", thumbnail, status, "createdAt", "endedAt") ON circles_app.streams TO circles_admin_runtime;
+GRANT SELECT ("hostId", "streamId", "lastHeartbeatAt") ON circles_app."activeHostLeases" TO circles_admin_runtime;
+GRANT SELECT (id, "hostId", title, "circleId", thumbnail, status, "createdAt", "endedAt", "readyAt") ON circles_app.streams TO circles_admin_runtime;
 GRANT SELECT (id, "streamId", "userName", avatar, text, "createdAt") ON circles_app."liveChat" TO circles_admin_runtime;
 GRANT SELECT (kind, "readAt") ON circles_app."activityItems" TO circles_admin_runtime;
 GRANT SELECT ("mimeType", bytes, "claimedAt") ON circles_app."socialUploads" TO circles_admin_runtime;
@@ -633,16 +633,21 @@ AS $$
 DECLARE
   v_actor record;
   v_stream record;
+  v_host_id integer;
 BEGIN
   SELECT * INTO v_actor FROM circles_admin.native_require_actor(p_operator_id, p_open_id, p_session_fingerprint);
   IF v_actor.operator_role NOT IN ('owner', 'admin') OR v_actor.source_role <> 'admin' THEN
     RAISE EXCEPTION 'NATIVE_FORBIDDEN force end requires owner/admin and source platform admin' USING ERRCODE = 'P0001';
   END IF;
-  -- Lock ordering is source stream first, then its host lease. This serializes
-  -- end against participant writes and only releases a matching host lease.
+  -- Match the mobile host-end/heartbeat lease -> stream lock order.
+  SELECT "hostId" INTO v_host_id FROM circles_app.streams WHERE id = p_stream_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_NOT_FOUND stream was not found' USING ERRCODE = 'P0001'; END IF;
+  PERFORM 1 FROM circles_app."activeHostLeases" WHERE "hostId" = v_host_id FOR UPDATE;
   SELECT * INTO v_stream FROM circles_app.streams WHERE id = p_stream_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_NOT_FOUND stream was not found' USING ERRCODE = 'P0001'; END IF;
-  PERFORM 1 FROM circles_app."activeHostLeases" WHERE "hostId" = v_stream."hostId" FOR UPDATE;
+  IF v_stream."hostId" IS DISTINCT FROM v_host_id THEN
+    RAISE EXCEPTION 'NATIVE_CONFLICT stream host changed concurrently' USING ERRCODE = 'P0001';
+  END IF;
   IF v_stream.status = 'live' THEN
     UPDATE circles_app.streams SET status = 'ended', "endedAt" = now()
     WHERE id = p_stream_id AND status = 'live';

@@ -605,6 +605,106 @@ try {
       );
     }
   );
+  await check(
+    "force-end converges with mobile-equivalent lease-first heartbeat",
+    async () => {
+      await owner.query(
+        `UPDATE circles_app.streams SET status='live',"endedAt"=NULL,"readyAt"=now() WHERE id=1`
+      );
+      await owner.query(
+        `UPDATE circles_app."activeHostLeases" SET "streamId"=1,"lastHeartbeatAt"=now() WHERE "hostId"=2`
+      );
+      const heartbeat = await owner.connect();
+      const stopper = await runtime.connect();
+      try {
+        await heartbeat.query("BEGIN");
+        await heartbeat.query(
+          "SET LOCAL lock_timeout='3s'; SET LOCAL statement_timeout='5s'"
+        );
+        await heartbeat.query(
+          `SELECT "hostId" FROM circles_app."activeHostLeases" WHERE "hostId"=2 FOR UPDATE`
+        );
+        await stopper.query("BEGIN");
+        await stopper.query(
+          "SET LOCAL lock_timeout='3s'; SET LOCAL statement_timeout='5s'"
+        );
+        const stopperPid = Number(
+          (await stopper.query("SELECT pg_backend_pid() AS pid")).rows[0].pid
+        );
+        const pendingEnd = stopper.query(
+          `SELECT circles_admin.native_stream_force_end($1::uuid,$2,$3,$4::uuid,$5,$6,1)`,
+          [
+            actor.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+            randomUUID(),
+            "f".repeat(64),
+            "Concurrent native lifecycle rehearsal",
+          ]
+        );
+        const waitDeadline = Date.now() + 1500;
+        let blockedOnLease = false;
+        while (Date.now() < waitDeadline) {
+          blockedOnLease =
+            Number(
+              (
+                await owner.query(
+                  "SELECT cardinality(pg_blocking_pids($1)) AS n",
+                  [stopperPid]
+                )
+              ).rows[0].n
+            ) > 0;
+          if (blockedOnLease) break;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert(
+          blockedOnLease,
+          "Native force-end must be waiting for the mobile lease before heartbeat proceeds"
+        );
+        const pendingHeartbeat = heartbeat
+          .query(`SELECT id FROM circles_app.streams WHERE id=1 FOR UPDATE`)
+          .then(async () => {
+            await heartbeat.query(
+              `UPDATE circles_app."activeHostLeases" SET "lastHeartbeatAt"=now() WHERE "hostId"=2 AND "streamId"=1`
+            );
+            await heartbeat.query("COMMIT");
+          });
+        await Promise.all([pendingEnd, pendingHeartbeat]);
+        await stopper.query("COMMIT");
+        assert.equal(
+          (
+            await owner.query(
+              `SELECT status FROM circles_app.streams WHERE id=1`
+            )
+          ).rows[0].status,
+          "ended"
+        );
+        assert.equal(
+          (
+            await owner.query(
+              `SELECT "streamId" FROM circles_app."activeHostLeases" WHERE "hostId"=2`
+            )
+          ).rows[0].streamId,
+          null
+        );
+        assert.equal(
+          Number(
+            (
+              await owner.query(
+                `SELECT count(*) AS n FROM circles_app."liveSignals" WHERE "streamId"=1`
+              )
+            ).rows[0].n
+          ),
+          0
+        );
+      } finally {
+        await heartbeat.query("ROLLBACK").catch(() => {});
+        await stopper.query("ROLLBACK").catch(() => {});
+        heartbeat.release();
+        stopper.release();
+      }
+    }
+  );
   await check("revoked durable session rejects native writes", async () => {
     await owner.query(
       `UPDATE circles_admin.sessions SET revoked_at=now() WHERE fingerprint=$1`,

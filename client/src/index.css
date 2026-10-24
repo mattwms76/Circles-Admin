@@ -2839,3 +2839,11 @@ textarea.input {
 .parity-aggregate-card dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .parity-aggregate-card dd { margin: 0; font-weight: 700; }
 .parity-aggregate-notice { margin: 12px 24px; color: #536548; font-size: 12px; }
+
+.supabase-login { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border); }
+.supabase-login h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-bottom: 10px; }
+.supabase-login form { display: flex; flex-direction: column; gap: 13px; }
+.supabase-login .page-note { margin: 10px 0; }
+.mfa-qr { padding: 16px; background: #fff; border: 1px solid #ddd; border-radius: 12px; text-align: center; }
+.mfa-qr img { width: 190px; height: 190px; margin: 0 auto 10px; }
+.mfa-qr p { font-size: 12px; color: #545c55; }

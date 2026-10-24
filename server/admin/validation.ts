@@ -148,7 +148,7 @@ function operatorValue(value: unknown): {
   const email = string(input.email, "operator email", 320, 3).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new AdminValidationError("Invalid operator email");
-  const openId = string(input.openId, "operator identity", 128, 1);
+  const openId = string(input.openId, "operator identity", 64, 1);
   if (!/^[A-Za-z0-9._:@/-]+$/.test(openId))
     throw new AdminValidationError("Invalid operator identity");
   return {
@@ -223,7 +223,12 @@ export function parseAdminAction(value: unknown): AdminAction {
         note: actionNote,
       };
     case "stream.end":
-      return { type, id: entityId(input.id), note: actionNote };
+      // Preserve the shared legacy action type for existing demo UI data, but
+      // never admit it to the live REST/control-plane path. Source stream
+      // termination is available only through the sealed native action.
+      throw new AdminValidationError(
+        "Legacy stream ending is unavailable; use the native stream force-end operation"
+      );
     case "settings.update":
       return { type, value: platformSettings(input.value), note: actionNote };
     case "operator.save": {
