@@ -45,3 +45,23 @@ The selected implementation covers 27 tables / 183 columns / 8 enums / 95 constr
 Source-field management is intentionally public-profile name/handle/bio, circle welcome/rules/pin and membership transitions. Onboarding/preferences/auth/media ownership are protected and comments are scoped read-only, not arbitrary impersonating edits. Unsupported suspension/verification/pause/restore exist only in demo; current source statuses are not overlaid. The original demonstration outcome checkmarks do not certify unsupported live fields.
 
 Schema-aligned implementation is complete; the Full parity and Production activation outcomes above remain open for dedicated credentials, approved additive production SQL, operator provisioning and real-account/device verification. No full live parity or production publication is claimed.
+
+## Supabase RLS and role authentication — 24 October 2026
+
+- [x] Preserve all existing `circles_app_runtime` policies; all 27 source tables already have RLS. Add restrictive anon/authenticated denial without changing mobile identities or source data.
+- [x] Harden administrator control-plane policies from PUBLIC-targeted access to explicit runtime/native role policies with fixed trusted-owner auth helpers; immutable audit/review history and lock-only native identity privileges remain intact.
+- [x] Supabase Auth sign-in with memory-only email/password and TOTP MFA; server verifies exact project token identity/issuer/audience/expiry/session and aal2 before issuance. Existing Manus authentication remains supported. No signup, user_metadata role trust, implicit email/account merging or first-login admin.
+- [x] Protected, owner-provisioned Supabase UUID-to-operator mapping and durable provider session binding; recheck active operator/source identity/provider session/link on reads and native writes, with fail-closed revocation and logout.
+- [ ] Isolated auth-shaped PostgreSQL policy/permission/revocation rehearsal, negative token/route tests and credential-free TypeScript/build checks; save source to connected GitHub.
+- [ ] Apply reviewed changes to live Circles Supabase only after approval of the exact SQL bundle. Provision no real owner/admin identity until an explicit account mapping is supplied and approved. Runtime credentials, real Supabase/MFA account flow and live activation remain open until completed.
+
+## Coordinated mobile/panel fixes — received 24 October 2026
+
+- [x] Snapshot users directory is owner/admin-only; analyst gets no host identity; pending members excluded; Live right now derives readyAt plus a matching fresh 45-second host lease while raw historical status is retained.
+- [x] Legacy live stream.end is rejected before any overlay/audit write; named stream.forceEnd retains source platform-admin authority and takes lease before stream, with a deterministic concurrent heartbeat/end rehearsal.
+- [x] Operator provisioning links only an existing source openId of at most 64 characters, never creates/promotes a mobile account; self-edit uses openId identity in UI and real operator UUID backend; Team/Audit provide bounded server search/pagination beyond summaries with current-role privacy.
+- [x] Authenticated readiness uses full sourceParityStatus; retained-record analytics labels do not claim event history/DAU; live feature flags stay locked and backend-rejected until the separately approved mobile consumer is verified, and reportThreshold remains unimplemented.
+- [x] Public profile avatar/cover render only the existing allowlisted fields but are excluded from CSV locators; no media mutation or private projection broadening.
+- [x] Separate prepared-only five-key mobile reader has no direct table/client privileges, locks singleton settings FOR SHARE before mobile source locks, and supports explicit inactive/opt-in fail-closed app behavior; production provisioning/activation remain unapproved.
+
+Security evidence: `docs/supabase-security-validation.md`; 134 tests/build/typecheck and isolated 12 control-plane, 14 native, 11 Auth/RLS, 3 optional-reader checks pass. Live production migration/provisioning and real-account/device verification remain open.

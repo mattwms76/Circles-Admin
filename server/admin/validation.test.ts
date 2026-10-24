@@ -35,6 +35,15 @@ describe("admin action validation", () => {
     ).toThrow(AdminValidationError);
   });
 
+  it("rejects the retained demo-only legacy stream action at the live request boundary", () => {
+    expect(() =>
+      parseActionRequest(
+        { type: "stream.end", id: "2", note: "Ended", requestId },
+        undefined
+      )
+    ).toThrow("Legacy stream ending is unavailable");
+  });
+
   it("rejects SQL-shaped IDs before they reach source-table casts", () => {
     expect(() =>
       parseActionRequest(
@@ -90,5 +99,25 @@ describe("admin action validation", () => {
         undefined
       )
     ).toThrow("Invalid report threshold");
+  });
+
+  it("limits operator source identities to the exact mobile openId bound", () => {
+    expect(() =>
+      parseActionRequest(
+        {
+          type: "operator.save",
+          id: "52c7c3e4-1b50-4b15-9cc7-9d55b1db4b7b",
+          value: {
+            name: "Operator",
+            email: "operator@example.test",
+            openId: "a".repeat(65),
+            role: "analyst",
+          },
+          note: "Bound identity input",
+          requestId,
+        },
+        undefined
+      )
+    ).toThrow("Invalid operator identity");
   });
 });

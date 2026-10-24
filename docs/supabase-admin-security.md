@@ -1,0 +1,74 @@
+# Supabase RLS and administrator authentication
+
+The standalone Circles panel supports the selected `circles_app` model only. All 27 source tables already have RLS enabled with dedicated `circles_app_runtime` policies. This update preserves those policies and source identities, rather than replacing the mobile backend’s authorization with a different UUID model.
+
+## Administrator login
+
+Use the Supabase sign-in form in the connection dialog. Existing Manus sign-in remains available. Email/password authentication goes directly to Supabase through its official SDK, followed by authenticator TOTP verification. An account without a verified factor can explicitly choose **Set up authenticator**, scan its private QR code and verify the factor; this is a user-performed account-security change, not an automatic agent enrollment.
+
+There is no sign-up or first-login administrator pathway. Only a database-owner-approved mapping from an existing `auth.users.id` to an existing `circles_admin.operators.id` is accepted. The operator retains its explicitly linked `circles_app.users.openId`; email matching, mutable `user_metadata`, client-chosen roles and alternate `public` model IDs cannot establish authorization.
+
+The browser client uses `persistSession: false`, `autoRefreshToken: false` and `detectSessionInUrl: false`. It does not save refresh tokens or access tokens in browser storage. The server exchanges an access token only after online verification with the exact Circles Auth endpoint and checks issuer, audience, subject, authenticated role, session ID, expiry and `aal2`. The resulting application session uses the existing HttpOnly, Secure, SameSite=None cookie and is bounded by both provider-token expiry and a 30-minute admin limit.
+
+Current administrator role/status is loaded from the protected operator table, not token metadata. A protected provider-session binding is checked during authenticated reads and native write transactions. Revoking the operator/link, banning/deleting the Supabase account, removing the provider session, or expiration rejects continued admin access. Admin logout retains durable revocation even if a provider token has not expired. Signing out here is administrator-session revocation, not a claim to revoke every Supabase login on other devices.
+
+## Database policies
+
+The new migration replaces legacy PUBLIC-targeted policies on the six administrator control-plane tables with policies explicitly scoped to the backend/native roles. Audit/review history remains append-only, and native identity metadata remains lock-only. The new `auth_subjects` and `supabase_sessions` tables enable and force RLS and expose no raw role/binding data to `anon` or `authenticated`.
+
+Restrictive denial policies on the 27 selected source tables prevent the Supabase `anon`/`authenticated` Data API roles from using these backend-owned tables, even if an accidental permissive policy/grant is added. The dedicated mobile/backend roles keep their existing policies. The admin browser does not get source CRUD just because its user is signed in; it uses the server’s privacy-allowlisted reads and named audited operations.
+
+Fixed auth helper functions use SECURITY DEFINER with locked, fully qualified object names and explicit EXECUTE permissions. The live `postgres` installer already has auth-schema usage but cannot grant it onward, so auth-check helpers are intentionally created under that trusted installer rather than making an executor inherit the broad `authenticated` or `service_role` role. No service-role key or Supabase JWT signing secret is needed by the panel.
+
+## Owner-provisioned account link
+
+After the administrator installation and this security migration, an owner reviews an existing Supabase Auth UUID and existing operator UUID. The operator must already be intentionally linked to a real source mobile user. Use a parameterized owner-only provisioning statement, substituting reviewed IDs privately:
+
+```sql
+INSERT INTO circles_admin.auth_subjects (auth_user_id, operator_id, status)
+VALUES (:approved_auth_user_uuid, :approved_operator_uuid, 'active');
+```
+
+The statement is a template, not executable production provisioning in this task. Do not create fake account IDs, automatically invite an owner, or match by an unverified email. Role assignment stays in the existing operator provisioning process. Revocation is an owner-approved `status='revoked'` update to the link or operator; changing roles does not require stale token claims to refresh.
+
+## Runtime configuration
+
+Set deployment configuration using protected inputs:
+
+```text
+CIRCLES_ADMIN_DATABASE_URL=<dedicated restricted PostgreSQL connection>
+CIRCLES_ADMIN_FRONTEND_ORIGIN=<exact approved HTTPS frontend origin>
+CIRCLES_ADMIN_SUPABASE_URL=https://vvclcsqletcxzoaayqzq.supabase.co
+CIRCLES_ADMIN_SUPABASE_PUBLISHABLE_KEY=<enabled public publishable key>
+```
+
+The publishable key is browser-safe, not a database password. Do not substitute `sb_secret_`, a legacy `service_role` JWT, or any owner credential. GET `/api/admin/supabase/config` only supplies public configuration; it is not evidence that an account is provisioned or that a live session worked.
+
+## Activation order
+
+Review and rehearse the exact scripts first. Production currently has no `circles_admin` tables, so the existing base/control-plane and native installation scripts are prerequisites:
+
+```sh
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f drizzle/migrations/0001_circles_admin_schema.sql
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-grants.sql
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-parity-grants.sql
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f drizzle/migrations/0002_supabase_admin_security.sql
+```
+
+These commands are documentation only. The application does not auto-migrate. Applying the reviewed bundle to live Supabase requires explicit approval; real-account provisioning is a separate approved action. Runtime database credentials, actual MFA sign-in, correct browser origin/cookie handling and authenticated mobile/provider checks remain open until performed. No changes are made to alternate `public`/`private` models, storage, mobile auth secrets or real user roles by preparing this update.
+
+## References
+
+[1]: https://supabase.com/docs/guides/database/postgres/row-level-security "Supabase RLS policies and trust boundaries"
+[2]: https://supabase.com/docs/guides/auth/jwts "Supabase JWT verification"
+[3]: https://supabase.com/docs/guides/auth/auth-mfa/totp "Supabase authenticator enrollment and verification"
+
+Supabase’s guidance warns against mutable user-metadata authorization and distinguishes permissive from restrictive policies [1]. Online Auth verification supports both shared-secret and asymmetric provider tokens without exporting signing secrets [2]. TOTP requires enrollment plus challenge/verification, and `aal2` enforcement belongs on the server as well as the UI [3].
+
+### Authentication compatibility and revocation scope
+
+Supabase MFA is mandatory for **Supabase-bound** admin sessions. Existing Manus sign-in remains a separate authorized method with its existing lifetime; this update does not claim an all-provider MFA mandate. Revoking a Supabase subject/provider session ends provider-bound admin access, not an unrelated Manus login. To remove all panel access, revoke the operator and its durable sessions through the approved administrator workflow. The auth-subject foreign key uses `ON DELETE CASCADE`, so the mapping does not block deletion of a managed Supabase Auth account; retained session/audit evidence cannot downgrade itself into a Manus session.
+
+### Reviewed deployment bundle
+
+`integration/circles-admin-security-install.sql` combines the four prerequisite/security scripts in one outer transaction. `scripts/build-security-bundle.py` produces it and `docs/supabase-security-bundle.json` records the exact source and bundle hashes. The bundle installs administrator structures and policies, but provisions **no real account, source role promotion or database password**. The optional five-key reader is deliberately excluded from this bundle and remains preparation-only.

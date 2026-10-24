@@ -1,3 +1,4 @@
+import * as React from "react";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import {
@@ -99,7 +100,7 @@ export function TrendChart({
     <div
       className="trend-chart"
       role="img"
-      aria-label={`${metric === "users" ? "New members" : metric === "posts" ? "New posts" : "Likes"} per day. ${points.length} days displayed.`}
+      aria-label={`${metric === "users" ? "Member records" : metric === "posts" ? "Post records" : "Likes recorded"} per day. ${points.length} retained daily records displayed.`}
     >
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
@@ -152,10 +153,10 @@ export function TrendChart({
           <Area
             name={
               metric === "users"
-                ? "New members"
+                ? "Member records"
                 : metric === "posts"
-                  ? "Posts"
-                  : "Likes"
+                  ? "Post records"
+                  : "Likes recorded"
             }
             type="monotone"
             dataKey={metric}
@@ -197,7 +198,7 @@ export default function Dashboard({
   const openReports = data.reports.filter(r =>
     ["open", "reviewing"].includes(r.status)
   );
-  const live = data.streams.filter(s => s.status === "live");
+  const live = data.streams.filter(stream => stream.liveNow === true);
   const dateLabel = new Date().toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
@@ -215,7 +216,7 @@ export default function Dashboard({
           <h1>{analyticsOnly ? "Community analytics" : "Overview"}</h1>
           <p>
             {analyticsOnly
-              ? "Understand how your people connect, create and grow."
+              ? "Summary counts from retained records, not an event history or daily-active-user feed."
               : "A clearer view of your people, your circles and what needs your attention."}
           </p>
         </div>
@@ -237,32 +238,44 @@ export default function Dashboard({
       </div>
       <div className="metric-grid">
         <Metric
-          label={analyticsOnly ? "New members" : "Total users"}
+          label={analyticsOnly ? "Member records" : "Total users"}
           value={analyticsOnly ? sums.users : data.totals.users}
-          detail={`${num(sums.users)} joined in ${days} days`}
+          detail={
+            analyticsOnly
+              ? `${num(sums.users)} retained-record counts in ${days} days`
+              : `${num(sums.users)} joined in ${days} days`
+          }
           icon={Users}
         />
         <Metric
-          label={analyticsOnly ? "New circles" : "Active circles"}
+          label={analyticsOnly ? "Circle records" : "Active circles"}
           value={analyticsOnly ? sums.circles : data.totals.circles}
-          detail={`${num(sums.circles)} created in ${days} days`}
+          detail={
+            analyticsOnly
+              ? `${num(sums.circles)} retained-record counts in ${days} days`
+              : `${num(sums.circles)} created in ${days} days`
+          }
           icon={Circle}
           tone="sage"
         />
         <Metric
-          label={analyticsOnly ? "New posts" : "Posts shared"}
+          label={analyticsOnly ? "Post records" : "Posts shared"}
           value={analyticsOnly ? sums.posts : data.totals.posts}
-          detail={`${num(sums.posts)} shared in ${days} days`}
+          detail={
+            analyticsOnly
+              ? `${num(sums.posts)} retained-record counts in ${days} days`
+              : `${num(sums.posts)} shared in ${days} days`
+          }
           icon={FileText}
           tone="lavender"
         />
         <Metric
-          label="Active users"
+          label="Signed-in users"
           value={data.totals.activeUsers}
           detail={
             data.connection.mode === "demo"
-              ? "Sample 30-day active members"
-              : "Signed in during the last 30 days"
+              ? "Sample count from the previous 30 days"
+              : "Signed in during the previous 30 days"
           }
           icon={Eye}
           tone="sand"
@@ -273,7 +286,9 @@ export default function Dashboard({
           <div className="panel-head">
             <div>
               <h2>
-                {analyticsOnly ? "Growth & engagement" : "Community activity"}
+                {analyticsOnly
+                  ? "Retained records & engagement"
+                  : "Community activity"}
               </h2>
               <p>Small connections. Meaningful growth.</p>
             </div>
@@ -285,24 +300,26 @@ export default function Dashboard({
                 className={metric === "users" ? "active" : ""}
                 onClick={() => setMetric("users")}
               >
-                New members
+                Member records
               </button>
               <button
                 className={metric === "posts" ? "active" : ""}
                 onClick={() => setMetric("posts")}
               >
-                Posts
+                Post records
               </button>
               <button
                 className={metric === "engagement" ? "active" : ""}
                 onClick={() => setMetric("engagement")}
               >
-                Likes
+                Likes recorded
               </button>
             </div>
             <span className="chart-legend">
               <i />{" "}
-              {data.connection.mode === "demo" ? "Sample data" : "Circles"}
+              {data.connection.mode === "demo"
+                ? "Sample retained records"
+                : "Retained-record counts"}
             </span>
           </div>
           {points.length ? (
@@ -368,7 +385,9 @@ export default function Dashboard({
               <div className="panel-head">
                 <div>
                   <h2>Content & moderation</h2>
-                  <p>Reports received across the selected period.</p>
+                  <p>
+                    Retained report-record counts across the selected period.
+                  </p>
                 </div>
               </div>
               <div className="bar-chart">
@@ -393,7 +412,7 @@ export default function Dashboard({
                     />
                     <Tooltip />
                     <Bar
-                      name="Reports"
+                      name="Report records"
                       dataKey="reports"
                       fill="#B89952"
                       radius={[3, 3, 0, 0]}
@@ -407,14 +426,14 @@ export default function Dashboard({
               <div className="panel-head">
                 <div>
                   <h2>In this period</h2>
-                  <p>{days} days of community activity.</p>
+                  <p>{days} days of retained-record counts.</p>
                 </div>
               </div>
               {[
-                ["New members", sums.users],
-                ["Posts shared", sums.posts],
-                ["Circles created", sums.circles],
-                ["Reports received", sums.reports],
+                ["Member records", sums.users],
+                ["Post records", sums.posts],
+                ["Circle records", sums.circles],
+                ["Report records", sums.reports],
               ].map(([label, value]) => (
                 <div className="period-row" key={label}>
                   <span>{label}</span>
@@ -422,9 +441,10 @@ export default function Dashboard({
                 </div>
               ))}
               <p className="page-note">
-                Engagement counts likes recorded each day. Active users count
-                members signed in during the last 30 days, independently of this
-                date filter.
+                These are retained-record counts, not an event history or a
+                daily-active-user measure. Signed-in users count members signed
+                in during the previous 30 days, independently of this date
+                filter.
               </p>
             </section>
           </div>
@@ -534,8 +554,11 @@ export default function Dashboard({
           <section className="panel recent-panel">
             <div className="panel-head">
               <div>
-                <h2>Recent admin activity</h2>
-                <p>A transparent record of the care behind your community.</p>
+                <h2>Recent admin records</h2>
+                <p>
+                  Current summary entries only; open the audit log for paginated
+                  records.
+                </p>
               </div>
               <Link href="/audit" className="text-link">
                 View audit log

@@ -98,6 +98,8 @@ export interface AdminStream {
   status: "live" | "ended";
   viewers: number;
   startedAt: string;
+  /** Current readiness and fresh host lease; not a historical status rewrite. */
+  liveNow?: boolean;
 }
 export interface AdminOperator {
   id: string;

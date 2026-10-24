@@ -14,7 +14,7 @@ const EXPECTED_SEARCH_PATH =
   "search_path=pg_catalog, circles_admin, circles_app";
 const MAX_FUNCTION_ROWS = 32;
 const MAX_RELATION_ROWS = 512;
-const MAX_POLICY_ROWS = 16;
+const MAX_POLICY_ROWS = 64;
 
 const FUNCTION_CONTRACTS: readonly FunctionContract[] = [
   {
