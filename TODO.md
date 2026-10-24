@@ -12,7 +12,8 @@ The confirmed blueprint is the approved plan. The existing Circles coral (#ED604
 - [x] Platform configuration area for manageable app-wide settings and operational controls; settings save persistently in demo workspace or connected database and distinguish configuration from mobile-enforced operation.
 - [x] Audit log recording administrator actions with actor, target, action, and timestamp details, filters and CSV export. Live database role cannot update or delete audit records.
 - [x] Responsive, accessible standalone console with navigation, global search, detail drawers, loading/error/empty states, role permissions and live connection status. Include a read-only integration reviewer after implementation.
-- [ ] Integration delivery: credential-free build/tests, additive PostgreSQL migration and activation documentation, health/readiness endpoints, unchanged mobile source and saved standalone checkpoint.
+- [x] Integration delivery: credential-free build/tests, additive PostgreSQL migration and activation documentation, health/readiness endpoints and unchanged mobile source. Standalone source committed and accepted on canonical main.
+- [ ] Platform checkpoint confirmation: canonical Git push was accepted, but no structured checkpoint receipt was returned; Version history confirmation remains unverified.
 - [ ] Production activation: dedicated PostgreSQL credentials, applied migration, explicitly provisioned operator roles, mobile enforcement integration and real-account verification. Remains open until genuinely completed; no demo rows are inserted into production.
 
 ## Evidence
