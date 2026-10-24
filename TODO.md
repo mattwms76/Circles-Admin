@@ -52,7 +52,7 @@ Schema-aligned implementation is complete; the Full parity and Production activa
 - [x] Harden administrator control-plane policies from PUBLIC-targeted access to explicit runtime/native role policies with fixed trusted-owner auth helpers; immutable audit/review history and lock-only native identity privileges remain intact.
 - [x] Supabase Auth sign-in with memory-only email/password and TOTP MFA; server verifies exact project token identity/issuer/audience/expiry/session and aal2 before issuance. Existing Manus authentication remains supported. No signup, user_metadata role trust, implicit email/account merging or first-login admin.
 - [x] Protected, owner-provisioned Supabase UUID-to-operator mapping and durable provider session binding; recheck active operator/source identity/provider session/link on reads and native writes, with fail-closed revocation and logout.
-- [ ] Isolated auth-shaped PostgreSQL policy/permission/revocation rehearsal, negative token/route tests and credential-free TypeScript/build checks; save source to connected GitHub.
+- [x] Isolated auth-shaped PostgreSQL policy/permission/revocation rehearsal, negative token/route tests and credential-free TypeScript/build checks; save source to connected GitHub.
 - [ ] Apply reviewed changes to live Circles Supabase only after approval of the exact SQL bundle. Provision no real owner/admin identity until an explicit account mapping is supplied and approved. Runtime credentials, real Supabase/MFA account flow and live activation remain open until completed.
 
 ## Coordinated mobile/panel fixes — received 24 October 2026
@@ -65,3 +65,5 @@ Schema-aligned implementation is complete; the Full parity and Production activa
 - [x] Separate prepared-only five-key mobile reader has no direct table/client privileges, locks singleton settings FOR SHARE before mobile source locks, and supports explicit inactive/opt-in fail-closed app behavior; production provisioning/activation remain unapproved.
 
 Security evidence: `docs/supabase-security-validation.md`; 134 tests/build/typecheck and isolated 12 control-plane, 14 native, 11 Auth/RLS, 3 optional-reader checks pass. Live production migration/provisioning and real-account/device verification remain open.
+
+Validated security/parity source pushed to `mattwms76/Circles-Admin` main at `3839f3850b115eb9da4792ede309c7e4b944b5e4`. No production migration, account provisioning or publication has been performed.
