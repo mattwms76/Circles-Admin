@@ -78,3 +78,10 @@ Validated security/parity source pushed to `mattwms76/Circles-Admin` main at `38
 - [x] Run credential-free TypeScript, the full test suite, the production build, targeted vulnerability regressions and synthetic PostgreSQL security/native/reader drills; review integration read-only and save the completed source to the connected canonical GitHub repository. Keep production installation, accounts, credentials, real-provider/browser validation and publication unapproved.
 
 Final credential-free checks: 149 tests in 20 files, TypeScript, audited formatting scope and production build pass. Exact-bundle 12/14/11/3 synthetic PostgreSQL checks and sealing 3 dirty rollback / 4 clean / 4 drift assertions pass. Production SQL, credentials, real-provider/browser validation and publication remain unapproved.
+
+## Ordinary-app authentication review and GitHub saving — 26 October 2026
+
+- [x] Check the dirty auth candidate and upcoming canonical/GitHub bundle preparation against current task and remote evidence. Accepted app source remains the five-UI-batch baseline, not email authentication; preserve all concurrent candidate fixes and separate mobile/admin repositories.
+- [x] Inspect the exact API actor authorization logic enforcing end-user resource isolation without per-user Supabase JWT RLS, citing validated session/user context, current membership/role checks and representative resource-bound operations from the accepted source.
+- [ ] Review the local PG17 HTTP drill and provider-link schema details for the email/password candidate. Distinguish mocked-provider/raw-schema tests from actual store/session HTTP proof; retain real account, email, native and production-install gaps. Do not claim candidate verification while six reported integration seams remain unresolved.
+- [ ] Commit and push all ready review/source changes to their correct GitHub repositories; save admin review documentation here, let the app task preserve its managed-canonical and authorized mirror workflow, and do not stage credentials or pretend its unaccepted dirty candidate was pushed.
