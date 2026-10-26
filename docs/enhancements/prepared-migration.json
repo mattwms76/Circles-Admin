@@ -1,0 +1,11 @@
+{
+  "enhancement": "review-handoffs",
+  "migration": "drizzle/migrations/0004_admin_review_handoffs.sql",
+  "sha256": "a18bda34abcd0b03f98ab3ddd35c420134c62701039232c30f8f12a87121cb43",
+  "requires_base_bundle_sha256": "95c5e2cb3a1ed7610eef7748b77b4611306c97d0e44fa93cbe4ab22a1212887d",
+  "production_applied": false,
+  "required_prior_migrations": ["0001", "0002", "0003"],
+  "private_callable": "circles_admin.review_case_allowed(uuid,text,text,integer,integer)",
+  "source_column_grants_added": [],
+  "new_native_executor_callables": []
+}

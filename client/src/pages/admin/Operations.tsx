@@ -1,3 +1,5 @@
+import AuditExportPanel from "@/admin/AuditExportPanel";
+import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
 import {
   Check,
@@ -2313,6 +2315,11 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
           </form>
         </DialogContent>
       </Dialog>
+      <SessionControls
+        key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}
+        data={data}
+        team
+      />
       <ConfirmDialog
         open={Boolean(revokeOperator)}
         onOpenChange={open => !open && setRevokeId(null)}
@@ -2430,6 +2437,7 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
           )
         }
       />
+      <AuditExportPanel data={data} />
       {!rawAuditRestricted ? (
         <div className="toolbar">
           <SearchField

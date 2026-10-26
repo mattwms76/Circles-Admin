@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import type { AdminSnapshot, AnalyticsPoint } from "@shared/admin";
 import { downloadCsv } from "@/admin/demo";
+import { ChartDataDisclosure } from "@/admin/ChartDataDisclosure";
 const num = (n: number) =>
   new Intl.NumberFormat("en", {
     notation: n >= 100000 ? "compact" : "standard",
@@ -323,7 +324,22 @@ export default function Dashboard({
             </span>
           </div>
           {points.length ? (
-            <TrendChart points={points} metric={metric} />
+            <>
+              <TrendChart points={points} metric={metric} />
+              <ChartDataDisclosure
+                id="activity-chart-data"
+                title={
+                  metric === "users"
+                    ? "Member records"
+                    : metric === "posts"
+                      ? "Post records"
+                      : "Likes recorded"
+                }
+                points={points}
+                metrics={[metric]}
+                periodLabel={`the selected ${days}-day period`}
+              />
+            </>
           ) : (
             <div className="empty-state">No activity in this date range.</div>
           )}
@@ -390,7 +406,11 @@ export default function Dashboard({
                   </p>
                 </div>
               </div>
-              <div className="bar-chart">
+              <div
+                className="bar-chart"
+                role="img"
+                aria-label={`Report records per day. ${points.length} retained daily records displayed.`}
+              >
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={points}
@@ -421,6 +441,13 @@ export default function Dashboard({
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+              <ChartDataDisclosure
+                id="moderation-chart-data"
+                title="Report records"
+                points={points}
+                metrics={["reports"]}
+                periodLabel={`the selected ${days}-day period`}
+              />
             </section>
             <section className="panel">
               <div className="panel-head">

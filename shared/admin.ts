@@ -23,6 +23,8 @@ export interface AdminActor {
   name: string;
   role: AdminRole;
   openId?: string;
+  /** Current authenticated console principal, distinct from numeric mobile ID. */
+  operatorId?: string;
 }
 export interface AdminUser {
   id: string;

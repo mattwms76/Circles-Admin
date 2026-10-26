@@ -26,6 +26,12 @@ import {
   executeNativeAction,
 } from "./parity-service";
 
+import { loadAuditExport } from "./audit-export";
+import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
+import { isEmptySessionRevocationRequest } from "@shared/enhancements/sessions";
+import { loadReviewHandoffs, updateReviewHandoff } from "./review-handoffs";
+import { decorateSourceParity } from "./schema-drift";
+
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
 }
@@ -90,6 +96,9 @@ export function registerAdminRoutes(app: Express): void {
       "/api/admin/action",
       "/api/admin/native-action",
       "/api/admin/supabase/session",
+      "/api/admin/audit/export",
+      "/api/admin/sessions/revoke-others",
+      "/api/admin/review-handoffs",
     ],
     (req, res) => {
       if (!applyAllowedOrigin(req, res)) {
@@ -148,6 +157,7 @@ export function registerAdminRoutes(app: Express): void {
           name: actor.name,
           role: actor.role,
           openId: actor.openId,
+          operatorId: actor.operatorId,
         },
         expiresAt: actor.expiresAt.toISOString(),
       });
@@ -168,6 +178,7 @@ export function registerAdminRoutes(app: Express): void {
         openId: actor.openId,
         isPlatformAdmin: actor.isPlatformAdmin,
       });
+      snapshot.actor.operatorId = actor.operatorId;
       noStore(res).json(snapshot);
     } catch (error) {
       errorResponse(res, error);
@@ -179,7 +190,9 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      noStore(res).json(await sourceParityStatus(pool, actor));
+      noStore(res).json(
+        decorateSourceParity(await sourceParityStatus(pool, actor))
+      );
     } catch (error) {
       errorResponse(res, error);
     }
@@ -213,6 +226,84 @@ export function registerAdminRoutes(app: Express): void {
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadAuditControlPage(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/sessions", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadSessionPosture(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.get("/api/admin/review-handoffs", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadReviewHandoffs(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.post("/api/admin/audit/export", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadAuditExport(pool, actor, req.body));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.post("/api/admin/sessions/revoke-others", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      if (!isEmptySessionRevocationRequest(req.body))
+        throw new AdminServiceError(
+          400,
+          "Session revocation requires an empty request; callers cannot choose a target"
+        );
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await revokeOtherSessions(pool, actor));
+    } catch (error) {
+      errorResponse(res, error);
+    }
+  });
+
+  app.post("/api/admin/review-handoffs", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await updateReviewHandoff(pool, actor, req.body));
     } catch (error) {
       errorResponse(res, error);
     }
@@ -303,7 +394,7 @@ export function registerAdminRoutes(app: Express): void {
       const readiness = await sourceParityStatus(pool, actor);
       noStore(res)
         .status(readiness.ready ? 200 : 503)
-        .json(readiness);
+        .json(decorateSourceParity(readiness));
     } catch (error) {
       errorResponse(noStore(res), error);
     }

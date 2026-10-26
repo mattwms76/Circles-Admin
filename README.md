@@ -39,7 +39,7 @@ Private messages/conversations, auth fingerprints, signaling payloads, post/uplo
 
 Read `docs/mobile-schema-parity.md` and `docs/production-activation.md`. Migrations are not automatically applied. The runtime credential is currently absent and production still has zero `circles_admin` tables. No production records were inspected or modified. Source mobile repository `3992f685ecf3863de1e2c589a12cd32de5cad282` was read-only.
 
-TypeScript, **149 unit/rendering/HTTP tests** and the production build pass. With PostgreSQL 16 tooling, `bash scripts/rehearse-admin.sh` runs **12 control-plane, 14 native and 11 Auth/RLS checks** in a UTF-8 disposable Unix-socket cluster, under the verified non-superuser owner capability shape. It includes all selected structures, inspected message authorization and synthetic rows only, then cleans up. The optional separately prepared reader adds three checks. This is not real-account/Supabase PostgreSQL 17 or mobile-device validation.
+TypeScript, **238 unit/DOM/rendering/HTTP tests** and the production build pass. With PostgreSQL 16 tooling, `bash scripts/rehearse-admin.sh` runs **12 control-plane, 14 native and 11 Auth/RLS checks** in a UTF-8 disposable Unix-socket cluster, under the verified non-superuser owner capability shape. It includes all selected structures, inspected message authorization and synthetic rows only, then cleans up. The optional separately prepared reader adds three checks. This is not real-account/Supabase PostgreSQL 17 or mobile-device validation.
 
 The source explorer supports bounded historical paging/search. Overview snapshots remain at most 100 records per directory, 20 memberships per circle and 200 audit entries; 90-day analytics and platform totals are separate aggregates. Protected/system tables are not CRUD consoles. Full live parity remains pending approved production activation and real-account verification.
 
@@ -58,3 +58,11 @@ The separately prepared [mobile reader contract](docs/mobile-feature-reader-cont
 ## High-priority audit fixes
 
 The focused [remediation review](docs/high-priority-remediation.md) explains the original token-renewal/executor-role reproductions, same-token durable restoration, strict executor sealing and patched non-inflating request parsing. All 18 audited formatting failures are corrected. Prepared SQL is not applied automatically, and older installation approvals do not authorize the regenerated bundle. Other audit findings are outside this focused fix.
+
+## Six operator enhancements
+
+The console adds bounded review-period audit exports, browser-local role/account-scoped saved views, typed schema-drift guidance, self-only session revocation plus privileged aggregate team posture, exact-circle advisory review handoffs, and keyboard/focus/chart-data accessibility improvements. See [behavior and installation boundaries](docs/admin-enhancements.md), [feature integration contracts](docs/enhancements/), and the [independent review follow-up](docs/enhancements/review-resolution.md).
+
+Review handoffs require separately approved `0004_admin_review_handoffs.sql` storage plus its boolean-only case eligibility predicate. This migration is **prepared, not installed** in Supabase. It grants no raw case-subject column access and adds no native-executor callable. Existing production approval, real-provider/device proof and unrelated P1 audit-fix gates remain open. Source checks are reproducible with `python3 scripts/verify-enhancements.py <private-output-dir>`; final verification records their precise results.
+
+Final enhancement evidence: [verification report](docs/enhancements/verification.md).

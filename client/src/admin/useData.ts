@@ -1,3 +1,7 @@
+import type {
+  DecoratedSourceParityStatus,
+  SourceParityDiagnostics,
+} from "@shared/enhancements/schema-drift";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminSnapshot } from "@shared/admin";
 import {
@@ -20,6 +24,14 @@ export interface DataRequest {
   offset: number;
   limit: number;
   scope: string;
+}
+
+export interface DataRequestOptions {
+  /**
+   * Normal explorer interactions render failures through workspace state. A
+   * caller coordinating another UI action can opt in to the same failure.
+   */
+  throwOnError?: boolean;
 }
 
 export class AdminDataError extends Error {
@@ -90,6 +102,12 @@ function isAbort(error: unknown) {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
+function stalePageError() {
+  return new AdminDataError(
+    "The source page request is no longer current for this operator, role, or connection."
+  );
+}
+
 function dataPath({ table, q, offset, limit, scope }: DataRequest) {
   const params = new URLSearchParams({
     table,
@@ -122,9 +140,9 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   const schemaSequence = useRef(0);
   const dataSequence = useRef(0);
 
-  const [schema, setSchema] = useState<SourceParityStatus>(() =>
-    capturedStatus()
-  );
+  const [schema, setSchema] = useState<
+    SourceParityStatus & { diagnostics?: SourceParityDiagnostics }
+  >(() => capturedStatus());
   const [schemaState, setSchemaState] = useState<DataLoadState>("idle");
   const [schemaError, setSchemaError] = useState("");
   const [page, setPage] = useState<DataPage | null>(null);
@@ -154,7 +172,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
     setSchemaState("loading");
     setSchemaError("");
     try {
-      const next = await adminDataFetch<SourceParityStatus>(
+      const next = await adminDataFetch<DecoratedSourceParityStatus>(
         "/api/admin/schema",
         {
           signal: controller.signal,
@@ -164,7 +182,10 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         schemaSequence.current === sequence &&
         identityRef.current === requestIdentity
       ) {
-        setSchema(next);
+        setSchema({
+          ...next,
+          issues: next.diagnostics?.issues.map(issue => issue.summary) ?? [],
+        });
         setSchemaState("ready");
       }
     } catch (error) {
@@ -193,7 +214,10 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   }, [refreshSchema]);
 
   const requestPage = useCallback(
-    async (request: DataRequest) => {
+    async (
+      request: DataRequest,
+      { throwOnError = false }: DataRequestOptions = {}
+    ): Promise<DataPage | undefined> => {
       const requestIdentity = `${mode}:${actorId}`;
       if (mode !== "live") {
         setPage(null);
@@ -201,7 +225,12 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         setPageError(
           "Demo is metadata-only. Current mobile source rows are available only in an authorized live source connection."
         );
-        return;
+        if (throwOnError) {
+          throw new AdminDataError(
+            "Demo is metadata-only. No live source page request was made."
+          );
+        }
+        return undefined;
       }
 
       const sequence = ++dataSequence.current;
@@ -220,17 +249,28 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         ) {
           setPage(next);
           setPageState("ready");
+          return next;
         }
+        if (throwOnError) throw stalePageError();
+        return undefined;
       } catch (error) {
-        if (isAbort(error)) return;
-        if (
+        const current =
           dataSequence.current === sequence &&
-          identityRef.current === requestIdentity
-        ) {
+          identityRef.current === requestIdentity;
+        if (isAbort(error)) {
+          if (throwOnError && !current) throw stalePageError();
+          return undefined;
+        }
+        if (current) {
           setPage(null);
           setPageError(asMessage(error));
           setPageState("error");
         }
+        if (throwOnError) {
+          if (!current) throw stalePageError();
+          throw error;
+        }
+        return undefined;
       }
     },
     [actorId, mode]
