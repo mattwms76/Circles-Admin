@@ -2,6 +2,8 @@
 
 Status checked on 26 October 2026 at 09:40 UTC. This report concerns the mobile app’s ordinary-user authentication, not the standalone administrator’s protected Supabase/MFA enrollment.
 
+**Latest accepted-source status (12:17 UTC):** the app email-auth code is now accepted and pushed to GitHub at `3d0602e056a9443bcba39c54d45a5e465fc51687`. See the final source-and-push confirmation section. Earlier WIP entries below are retained as history; exact-source CI remains pending and runtime/production activation did not occur.
+
 ## Exact accepted source versus dirty candidate
 
 The app task reports accepted managed source `b2b68be6f3e374555b7e9ec6a332a1af5761c94b`. Independently fetched GitHub main remains `f468e3049ba33ef48913b318e7a21a7f72098838`, with tree `74cec3a882098660b45a65f2e24cdb2e54325a69`. This is the five-UI-batch baseline, not email-authentication implementation. No email-auth files or migration `0014_circles_email_identity.sql` are present in that fetched revision.
@@ -75,3 +77,15 @@ Reported case coverage includes invalid/unconfirmed identity with no allocation;
 The remote app-task evidence is `http-pg-result.md` and `final-auth-drills/results.json` under its private `circles-email-auth-20261026` workspace; those are not local attachments or independently inspected files in this admin task. Raw identity, role and source-allocation drills are also reported passing. Full TypeScript/unit/build/audit/environment checks and three existing feature PG suites are reported passing, but one lint gate is being repaired and final review, accepted canonical/mirror source and exact-source CI are still pending.
 
 The app task acknowledged the separate live-membership TOCTOU finding as existing review-only scope outside its auth candidate, with no live change. This local drill does not authorize SQL installation, provider changes, administrator activation, feature-reader opt-in or publication.
+
+## Accepted source and push confirmation — 12:17 UTC
+
+The app task reports accepted source-only managed main `0272aa3b170094fd94b531560557fed2cddd261f` and GitHub `mattwms76/Circles` main `3d0602e056a9443bcba39c54d45a5e465fc51687`, with identical tree `759e3c9360f897d42c707b5531a81fb2e335b666` and both working trees clean. This admin task independently fetched and verified that GitHub commit/tree and confirmed the email modules, tests, drills and prepared migration are present. This supersedes the earlier unsaved-candidate status without erasing its evidence history.
+
+The app task reports **654 tests across 130 files**, strict unused TypeScript, zero-warning lint, formatting, environment/auditor checks and API build passing. Home 11, Activity 12 and Moderation 7 PG17 cases and the raw-role/source-allocation/12-case HTTP-session identity drills pass with cleanup. Final read-only six-seam integration review is reported passing. Provider and HTTP actor-adapter limits remain exactly as documented above; this is not a real-password/account/device claim.
+
+Prepared migration `0014` retains SHA256 `3aa2fc177771c1851070f227606520f8c4ce4bb63641cd690b978a1b7d7e2e50`. The app task also reports its private backup main `17251ccca208645e94c8fbd905bfc0802e442c68` clean and pushed, with 109 Python tests and three source-shaped PG cases. This task has not independently accessed the private backup remote or its files.
+
+Automatic CI/container results for the exact accepted app source remain **pending**, not claimed passed. The app task reports the running API still serves its preceding five-batch source and email status is 404: source saving did not install SQL, enable email runtime, restart services or publish. Google, administrator enrollment/MFA, feature-reader activation, real accounts and production changes remain untouched. The separate live-membership race is acknowledged and tracked, not fixed by the email release.
+
+Independent diff inspection of the accepted app GitHub source confirms no changes to `server/_core/context.ts`, `server/social-permissions.ts` or `server/live-router.ts` relative to the reviewed five-batch baseline. `server/_core/sdk.ts` does change (31 added/3 removed lines), consistent with the reported signed numeric actor binding. The earlier authorization report remains explicitly pinned to its prior source; this confirmation is not a new exhaustive audit of the updated SDK.
