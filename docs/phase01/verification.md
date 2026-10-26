@@ -50,3 +50,7 @@ Deployment configuration remains unchanged. `/api/ready` is coarse configured co
 ## Remaining phases
 
 `docs/phase2-phase3-detailed-backlog.md` carries all five Phase 2 and five Phase 3 items with implementation, effort, dependencies and full acceptance criteria. Phase 2/3 source work was not performed here.
+
+## Source saved
+
+The verified implementation is pushed to `mattwms76/Circles-Admin`, commit `01142263b13c9494ce964b8b7b9b3106c2d61b37`. The follow-up documentation/save-checklist commit does not change application source or SQL. This is a GitHub source-save result, not deployment or production activation.
