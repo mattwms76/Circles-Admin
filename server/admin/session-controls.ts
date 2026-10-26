@@ -15,10 +15,7 @@ import {
 } from "@shared/enhancements/sessions";
 import type { AdminRole } from "@shared/admin";
 import { ENV } from "../_core/env";
-import {
-  enhancementTransaction,
-  requireEnhancementActor,
-} from "./enhancement-auth";
+import { enhancementTransaction } from "./enhancement-auth";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -218,10 +215,69 @@ function validRole(value: unknown): AdminRole {
   );
 }
 
+type SessionControlActor = {
+  operatorId: string;
+  name: string;
+  openId: string;
+  role: AdminRole;
+};
+
+function applicationId(): string {
+  const appId = ENV.appId;
+  if (!appId)
+    throw new AdminServiceError(
+      503,
+      "Session posture is temporarily unavailable"
+    );
+  return appId;
+}
+
+/**
+ * Rechecks the durable session at the application boundary before session
+ * posture or revocation work. The app ID is server-derived: request input can
+ * neither select another application nor make a foreign durable session live.
+ * Session RLS still supplies the existing current-provider validity check.
+ */
+async function requireSessionControlActor(
+  client: AdminQueryClient,
+  actor: AdminIdentity,
+  appId: string,
+  lock = false
+): Promise<SessionControlActor> {
+  const result = await client.query(
+    `SELECT o.id::text AS operator_id, o.name, o.open_id, o.role
+       FROM circles_admin.operators o
+       JOIN circles_admin.sessions s ON s.operator_id = o.id
+      WHERE o.id = $1::uuid AND o.open_id = $2
+        AND o.status = 'active' AND s.fingerprint = $3
+        AND s.app_id = $4
+        AND s.revoked_at IS NULL AND s.expires_at > now()
+      LIMIT 1 ${lock ? "FOR UPDATE OF o, s" : ""}`,
+    [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
+  );
+  const row = result.rows[0];
+  if (
+    !row ||
+    !["owner", "admin", "moderator", "analyst"].includes(String(row.role))
+  ) {
+    throw new AdminServiceError(
+      403,
+      "Administrative session is no longer authorized"
+    );
+  }
+  return {
+    operatorId: String(row.operator_id),
+    name: String(row.name),
+    openId: String(row.open_id),
+    role: row.role as AdminRole,
+  };
+}
+
 async function loadSelfPosture(
   client: AdminQueryClient,
   operatorId: string,
-  currentFingerprint: string
+  currentFingerprint: string,
+  appId: string
 ): Promise<SessionPosture["self"]> {
   // The runtime role is deliberately limited to the durable-session columns
   // named here. In particular, created_at is never selected by this feature.
@@ -232,16 +288,18 @@ async function loadSelfPosture(
           FROM circles_admin.sessions other_session
           WHERE other_session.operator_id = $1::uuid
             AND other_session.fingerprint <> $2
+            AND other_session.app_id = $3
             AND other_session.revoked_at IS NULL
             AND other_session.expires_at > now()
         ) AS other_active_session_count
        FROM circles_admin.sessions s
       WHERE s.operator_id = $1::uuid
         AND s.fingerprint = $2
+        AND s.app_id = $3
         AND s.revoked_at IS NULL
         AND s.expires_at > now()
       LIMIT 1`,
-    [operatorId, currentFingerprint]
+    [operatorId, currentFingerprint, appId]
   );
   const row = result.rows[0];
   if (!row)
@@ -261,7 +319,8 @@ async function loadTeamPosture(
   client: AdminQueryClient,
   afterOperatorId: string | null,
   actorOperatorId: string,
-  sessionFingerprint: string
+  sessionFingerprint: string,
+  appId: string
 ): Promise<SessionPosture["team"]> {
   // One look-ahead row determines whether another page exists while the public
   // response remains capped at SESSION_TEAM_PAGE_LIMIT provisioned operators.
@@ -272,6 +331,7 @@ async function loadTeamPosture(
        FROM circles_admin.operators o
        LEFT JOIN circles_admin.sessions s
          ON s.operator_id = o.id
+        AND s.app_id = $3
         AND s.revoked_at IS NULL
         AND s.expires_at > now()
       WHERE o.status = 'active'
@@ -279,7 +339,7 @@ async function loadTeamPosture(
       GROUP BY o.id, o.name, o.role
       ORDER BY o.id ASC
       LIMIT $2`,
-    [afterOperatorId, TEAM_QUERY_LIMIT]
+    [afterOperatorId, TEAM_QUERY_LIMIT, appId]
   );
 
   const rows = result.rows.slice(0, SESSION_TEAM_PAGE_LIMIT);
@@ -316,13 +376,15 @@ export async function loadSessionPosture(
   input: unknown = {}
 ): Promise<SessionPosture> {
   const request = parseInput(input);
+  const appId = applicationId();
 
   return enhancementTransaction(pool, async client => {
-    const liveActor = await requireEnhancementActor(client, actor);
+    const liveActor = await requireSessionControlActor(client, actor, appId);
     const self = await loadSelfPosture(
       client,
       liveActor.operatorId,
-      actor.sessionFingerprint
+      actor.sessionFingerprint,
+      appId
     );
 
     if (!request.team) return { self };
@@ -343,7 +405,8 @@ export async function loadSessionPosture(
         client,
         afterOperatorId,
         liveActor.operatorId,
-        actor.sessionFingerprint
+        actor.sessionFingerprint,
+        appId
       ),
     };
   });
@@ -358,18 +421,25 @@ export async function revokeOtherSessions(
   pool: AdminTransactionalPool,
   actor: AdminIdentity
 ): Promise<RevokeOtherSessionsResult> {
+  const appId = applicationId();
   return enhancementTransaction(pool, async client => {
     // Locks both the current operator and the current durable session. It also
     // rechecks current role, expiry and provider-backed RLS visibility.
-    const liveActor = await requireEnhancementActor(client, actor, true);
+    const liveActor = await requireSessionControlActor(
+      client,
+      actor,
+      appId,
+      true
+    );
     const updated = await client.query(
       `UPDATE circles_admin.sessions
           SET revoked_at = now()
         WHERE operator_id = $1::uuid
           AND fingerprint <> $2
+          AND app_id = $3
           AND revoked_at IS NULL
           AND expires_at > now()`,
-      [liveActor.operatorId, actor.sessionFingerprint]
+      [liveActor.operatorId, actor.sessionFingerprint, appId]
     );
     const revokedSessionCount = nonNegativeCount(updated.rowCount);
 

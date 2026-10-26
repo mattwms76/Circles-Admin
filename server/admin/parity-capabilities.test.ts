@@ -12,6 +12,9 @@ type Metadata = {
   roleEdges: Row[];
   relations: Row[];
   policies: Row[];
+  runtimeRole: Row[];
+  runtimeEdges: Row[];
+  initialOwner: Row[];
 };
 
 const functionContracts = [
@@ -110,6 +113,15 @@ class MockCatalogClient implements AdminQueryClient {
     values?: readonly unknown[]
   ): Promise<QueryResult<R>> {
     this.calls.push({ sql, values });
+    if (sql.includes("runtime.rolcanlogin AS runtime_can_login")) {
+      return { rows: this.metadata.runtimeRole as R[] };
+    }
+    if (sql.includes("JOIN pg_catalog.pg_roles AS runtime ON runtime.oid")) {
+      return { rows: this.metadata.runtimeEdges as R[] };
+    }
+    if (sql.includes("p.proname = $1")) {
+      return { rows: this.metadata.initialOwner as R[] };
+    }
     if (sql.includes("owner.rolname = $1")) {
       return { rows: this.metadata.executorOwnedFunctions as R[] };
     }
@@ -261,6 +273,45 @@ function acceptedMetadata(): Metadata {
         policy_roles: ["circles_admin_native_executor"],
       },
     ],
+    runtimeRole: [
+      {
+        runtime_can_login: true,
+        runtime_inherits: false,
+        runtime_is_superuser: false,
+        runtime_can_create_database: false,
+        runtime_can_create_role: false,
+        runtime_replication: false,
+        runtime_bypasses_rls: false,
+        admin_schema_owner: "postgres",
+      },
+    ],
+    runtimeEdges: [
+      {
+        direction: "incoming",
+        depth: 1,
+        member_name: "postgres",
+        role_name: "circles_admin_runtime",
+        admin_option: true,
+        inherit_option: false,
+        set_option: false,
+      },
+    ],
+    initialOwner: [
+      {
+        proname: "provision_initial_owner",
+        argtypes: "uuid, text, text, text",
+        prosecdef: true,
+        owner_name: "postgres",
+        schema_owner_name: "postgres",
+        function_config: ["search_path=pg_catalog, circles_admin, circles_app"],
+        public_execute: false,
+        anon_execute: false,
+        authenticated_execute: false,
+        service_role_execute: false,
+        runtime_execute: false,
+        executor_execute: false,
+      },
+    ],
   };
 }
 
@@ -269,7 +320,7 @@ describe("native capability catalogue readiness", () => {
     const client = new MockCatalogClient(acceptedMetadata());
 
     await expect(nativeCapabilityIssues(client)).resolves.toEqual([]);
-    expect(client.calls).toHaveLength(6);
+    expect(client.calls).toHaveLength(9);
     for (const call of client.calls) {
       expect(call.sql).toContain("pg_catalog");
       expect(call.sql).toMatch(/LIMIT\s+\d+/);
@@ -311,6 +362,15 @@ describe("native capability catalogue readiness", () => {
         "Native executor must be NOBYPASSRLS",
       ])
     );
+  });
+
+  it("surfaces runtime boundary drift through authenticated native capability readiness", async () => {
+    const metadata = acceptedMetadata();
+    metadata.runtimeRole[0]!.runtime_can_create_database = true;
+
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toContain("Admin runtime must be NOCREATEDB");
   });
 
   it("rejects a runtime identity that can SET or join the executor role", async () => {

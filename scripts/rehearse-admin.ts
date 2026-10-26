@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AdminPost, AdminUser } from "../shared/admin";
-import { executeAdminAction, loadAdminSnapshot } from "../server/admin/service";
+import type { AdminAction, AdminUser } from "../shared/admin";
+import {
+  AdminServiceError,
+  executeAdminAction,
+  loadAdminSnapshot,
+} from "../server/admin/service";
 import { sourceParityStatus } from "../server/admin/parity-service";
 import {
   createDurableAdminSession,
@@ -131,42 +135,65 @@ try {
     await assert.rejects(owner.query(`DELETE FROM circles_admin.audit`));
   });
   await check(
-    "legacy post requests preserve authoritative source rows",
+    "retired desired-state requests write no source, overlay or audit",
     async () => {
-      await executeAdminAction(
-        runtime,
-        actor,
+      const beforeAudit = (
+        await runtime.query("SELECT count(*) FROM circles_admin.audit")
+      ).rows[0].count;
+      const beforeOverlay = (
+        await runtime.query("SELECT count(*) FROM circles_admin.entity_state")
+      ).rows[0].count;
+      const retired: AdminAction[] = [
+        {
+          type: "user.status",
+          id: "2",
+          value: "suspended",
+          note: "Fixture retirement",
+        },
+        {
+          type: "user.verify",
+          id: "2",
+          value: true,
+          note: "Fixture retirement",
+        },
+        {
+          type: "circle.status",
+          id: "1",
+          value: "paused",
+          note: "Fixture retirement",
+        },
         {
           type: "post.status",
           id: "1",
           value: "removed",
-          note: "Isolated removal verification",
+          note: "Fixture retirement",
         },
-        randomUUID(),
-        true
+      ];
+      for (const action of retired) {
+        await assert.rejects(
+          executeAdminAction(runtime, actor, action, randomUUID(), true),
+          error => error instanceof AdminServiceError && error.status === 410
+        );
+      }
+      assert.equal(
+        (await runtime.query("SELECT count(*) FROM circles_admin.audit"))
+          .rows[0].count,
+        beforeAudit
       );
       assert.equal(
-        (await loadAdminSnapshot(runtime, actor)).posts.find(
-          (p: AdminPost) => p.id === "1"
-        )?.status,
-        "published"
-      );
-      await executeAdminAction(
-        runtime,
-        actor,
-        {
-          type: "post.status",
-          id: "1",
-          value: "published",
-          note: "Isolated restoration verification",
-        },
-        randomUUID(),
-        true
+        (await runtime.query("SELECT count(*) FROM circles_admin.entity_state"))
+          .rows[0].count,
+        beforeOverlay
       );
       assert.equal(
         (await owner.query("SELECT count(*) FROM circles_app.posts")).rows[0]
           .count,
         "2"
+      );
+      assert.equal(
+        (await owner.query("SELECT name FROM circles_app.users WHERE id=2"))
+          .rows[0].name,
+        "Rehearsal Member"
       );
     }
   );
@@ -188,23 +215,26 @@ try {
     await revokeDurableAdminSessions(runtime, [fingerprint]);
     assert.equal(await findDurableAdminSession(runtime, input), null);
   });
-  await check("live mutations fail closed before activation", async () => {
-    await assert.rejects(
-      executeAdminAction(
-        runtime,
-        actor,
-        {
-          type: "user.status",
-          id: "2",
-          value: "suspended",
-          note: "Unactivated request rejected",
-        },
-        randomUUID(),
-        false
-      ),
-      /Live writes are disabled/
-    );
-  });
+  await check(
+    "retired live mutations fail closed even before activation",
+    async () => {
+      await assert.rejects(
+        executeAdminAction(
+          runtime,
+          actor,
+          {
+            type: "user.status",
+            id: "2",
+            value: "suspended",
+            note: "Unactivated request rejected",
+          },
+          randomUUID(),
+          false
+        ),
+        error => error instanceof AdminServiceError && error.status === 410
+      );
+    }
+  );
   await check(
     "report decisions use append-only history and final decisions are locked",
     async () => {

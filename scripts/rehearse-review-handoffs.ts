@@ -493,6 +493,79 @@ try {
     }
   );
   await check(
+    "exact prepared policy catalog rejects semantic policy drift",
+    async () => {
+      const cases: Array<{ label: string; sql: string }> = [
+        ...["TRUNCATE", "REFERENCES", "TRIGGER"].map(privilege => ({
+          label: `unnecessary runtime ${privilege} privilege`,
+          sql: `GRANT ${privilege} ON circles_admin.review_handoffs TO circles_admin_runtime`,
+        })),
+        {
+          label: "INSERT WITH CHECK(false)",
+          sql: `ALTER POLICY circles_admin_review_handoffs_runtime_insert
+                  ON circles_admin.review_handoffs WITH CHECK (false)`,
+        },
+        {
+          label: "duplicate SELECT with no INSERT",
+          sql: `DROP POLICY circles_admin_review_handoffs_runtime_insert
+                  ON circles_admin.review_handoffs;
+                CREATE POLICY fixture_duplicate_select
+                  ON circles_admin.review_handoffs
+                  FOR SELECT TO circles_admin_runtime
+                  USING (true)`,
+        },
+        {
+          label: "extra policy",
+          sql: `CREATE POLICY fixture_extra_select
+                  ON circles_admin.review_handoffs
+                  FOR SELECT TO circles_admin_runtime
+                  USING (true)`,
+        },
+        {
+          label: "foreign role",
+          sql: `ALTER POLICY circles_admin_review_handoffs_runtime_select
+                  ON circles_admin.review_handoffs TO authenticated`,
+        },
+        {
+          label: "wrong command",
+          sql: `DROP POLICY circles_admin_review_handoffs_runtime_select
+                  ON circles_admin.review_handoffs;
+                CREATE POLICY circles_admin_review_handoffs_runtime_select
+                  ON circles_admin.review_handoffs
+                  FOR UPDATE TO circles_admin_runtime
+                  USING (true) WITH CHECK (true)`,
+        },
+        {
+          label: "nonpermissive policy",
+          sql: `DROP POLICY circles_admin_review_handoffs_runtime_delete
+                  ON circles_admin.review_handoffs;
+                CREATE POLICY circles_admin_review_handoffs_runtime_delete
+                  ON circles_admin.review_handoffs AS RESTRICTIVE
+                  FOR DELETE TO circles_admin_runtime
+                  USING (true)`,
+        },
+      ];
+      for (const testCase of cases) {
+        await owner.query("BEGIN");
+        try {
+          for (const statement of testCase.sql
+            .split(";")
+            .filter(sql => sql.trim())) {
+            await owner.query(statement);
+          }
+          assert.equal(
+            await checkReviewHandoffStorage(owner),
+            false,
+            testCase.label
+          );
+        } finally {
+          await owner.query("ROLLBACK");
+        }
+      }
+      assert.equal(await checkReviewHandoffStorage(runtime), true);
+    }
+  );
+  await check(
     "missing helper, unsafe callable grants and incomplete storage fail closed",
     async () => {
       await owner.query("BEGIN");

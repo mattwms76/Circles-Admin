@@ -19,7 +19,10 @@ import type {
   AdminTransactionalPool,
 } from "./types";
 
-const UTC_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const UTC_MILLISECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const UTC_MICROSECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const UTC_CURSOR_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.(?:\d{3}|\d{6})Z$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CURSOR_LENGTH = 1_024;
 
@@ -45,10 +48,13 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function iso(value: unknown): string {
-  const parsed = value instanceof Date ? value : new Date(text(value));
-  if (Number.isNaN(parsed.getTime())) return new Date(0).toISOString();
-  return parsed.toISOString();
+function isCanonicalUtc(value: string, pattern: RegExp): boolean {
+  if (!pattern.test(value)) return false;
+  const millisecondText = value.replace(/(\.\d{3})\d{3}Z$/, "$1Z");
+  const parsed = new Date(millisecondText);
+  return (
+    !Number.isNaN(parsed.getTime()) && parsed.toISOString() === millisecondText
+  );
 }
 
 function invalid(message: string): never {
@@ -56,11 +62,29 @@ function invalid(message: string): never {
 }
 
 function canonicalUtc(value: unknown, field: "start" | "end"): string {
-  if (typeof value !== "string" || !UTC_ISO.test(value))
+  if (typeof value !== "string" || !UTC_MILLISECONDS.test(value))
     return invalid(`${field} must be a UTC ISO timestamp`);
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString() !== value)
+  if (!isCanonicalUtc(value, UTC_MILLISECONDS))
     return invalid(`${field} must be a valid UTC ISO timestamp`);
+  return value;
+}
+
+/**
+ * PostgreSQL emits this six-digit text for transaction bounds and audit rows.
+ * Validate its calendar portion with a millisecond prefix, but return the
+ * original string so no JavaScript Date conversion can round the microseconds.
+ */
+function canonicalDatabaseUtc(value: unknown, label: string): string {
+  if (typeof value !== "string" || !isCanonicalUtc(value, UTC_MICROSECONDS)) {
+    throw new AdminServiceError(503, `Audit export ${label} was unavailable`);
+  }
+  return value;
+}
+
+/** Accept already-issued three-digit cursors without changing their bound. */
+function canonicalCursorUtc(value: unknown): string {
+  if (typeof value !== "string" || !isCanonicalUtc(value, UTC_CURSOR_TIMESTAMP))
+    return invalidCursor();
   return value;
 }
 
@@ -180,6 +204,7 @@ function decodeCursor(
     return invalidCursor();
   const value = cursor as Partial<AuditExportCursor>;
   const action = value.action === null ? null : actionFilter(value.action);
+  if (action === undefined) return invalidCursor();
   if (
     value.version !== 1 ||
     typeof value.start !== "string" ||
@@ -199,14 +224,8 @@ function decodeCursor(
   try {
     canonicalUtc(value.start, "start");
     canonicalUtc(value.end, "end");
-    canonicalUtc(value.asOf, "start");
-    if (
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.(?:\d{3}|\d{6})Z$/.test(
-        value.createdAt
-      )
-    )
-      return invalidCursor();
-    canonicalUtc(value.createdAt.replace(/(\.\d{3})\d{3}Z$/, "$1Z"), "start");
+    canonicalCursorUtc(value.asOf);
+    canonicalCursorUtc(value.createdAt);
   } catch {
     return invalidCursor();
   }
@@ -240,7 +259,7 @@ function auditEntry(row: AuditRow): AuditEntry {
     target: text(row.target_kind),
     targetId: text(row.target_id),
     note: text(row.note),
-    createdAt: iso(row.created_at),
+    createdAt: canonicalDatabaseUtc(row.created_at_utc, "timestamp"),
   };
 }
 
@@ -252,13 +271,9 @@ function outcomeNote(count: number, cap: number, truncated: boolean): string {
 
 async function transactionAsOf(client: AdminQueryClient): Promise<string> {
   const result = await client.query<{ as_of: unknown }>(
-    "SELECT now() AS as_of"
+    `SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS as_of`
   );
-  const asOf = iso(result.rows[0]?.as_of);
-  if (asOf === new Date(0).toISOString()) {
-    throw new AdminServiceError(503, "Audit export clock was unavailable");
-  }
-  return asOf;
+  return canonicalDatabaseUtc(result.rows[0]?.as_of, "clock");
 }
 
 /**
@@ -290,7 +305,8 @@ export async function loadAuditExport(
     const pageSize = Math.min(AUDIT_EXPORT_CHUNK_SIZE, remaining);
     const auditRows = await client.query<AuditRow>(
       `SELECT a.id::text, a.actor_name, a.actor_role, a.action, a.target_kind,
-          a.target_id, a.note, a.created_at,
+          a.target_id, a.note,
+          to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_utc,
           to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
          FROM circles_admin.audit a
         WHERE a.created_at >= $1::timestamptz
@@ -329,9 +345,10 @@ export async function loadAuditExport(
               action: input.action ?? null,
               cap: input.cap,
               asOf,
-              createdAt:
-                text(auditRows.rows[entries.length - 1]?.cursor_created_at) ||
-                last.createdAt,
+              createdAt: canonicalDatabaseUtc(
+                auditRows.rows[entries.length - 1]?.cursor_created_at,
+                "cursor timestamp"
+              ),
               id: last.id,
               remaining: remainingAfter,
             },

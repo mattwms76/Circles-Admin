@@ -57,11 +57,20 @@ class MockClient implements AdminTransactionClient {
 function poolFor(responder: (sql: string) => Record<string, unknown>[]): {
   pool: AdminTransactionalPool;
   client: MockClient;
+  connectCalls: () => number;
 } {
   const client = new MockClient(responder);
+  let connections = 0;
   return {
-    pool: { connect: async () => client, query: client.query.bind(client) },
+    pool: {
+      connect: async () => {
+        connections += 1;
+        return client;
+      },
+      query: client.query.bind(client),
+    },
     client,
+    connectCalls: () => connections,
   };
 }
 
@@ -70,132 +79,34 @@ function liveActor(role = "admin"): Record<string, unknown>[] {
 }
 
 describe("admin action transactions", () => {
-  it("rejects new live writes before explicit mobile integration activation", async () => {
-    const { pool, client } = poolFor(sql =>
-      sql.includes("FROM circles_admin.operators WHERE id") ? liveActor() : []
-    );
-    await expect(
-      executeAdminAction(
-        pool,
-        actor,
-        {
-          type: "user.status",
-          id: "42",
-          value: "suspended",
-          note: "Policy review",
-        },
-        requestId(),
-        false
-      )
-    ).rejects.toThrow("Live writes are disabled");
-    expect(
-      client.calls.some(call =>
-        call.sql.includes("INSERT INTO circles_admin.entity_state")
-      )
-    ).toBe(false);
-    expect(client.calls.some(call => call.sql === "ROLLBACK")).toBe(true);
-  });
-
-  it.each([{ platform_role: "admin" }, { is_operator: true }])(
-    "protects privileged target accounts server-side: %j",
-    async flags => {
-      const { pool, client } = poolFor(sql => {
-        if (sql.includes("FROM circles_admin.operators WHERE id"))
-          return liveActor();
-        if (sql.includes("FROM circles_app.users"))
-          return [{ id: "42", open_id: "other", ...flags }];
-        return [];
-      });
+  it.each([
+    { type: "user.status", id: "42", value: "suspended", note: "Policy" },
+    { type: "user.verify", id: "42", value: true, note: "Policy" },
+    { type: "circle.status", id: "9", value: "paused", note: "Policy" },
+    { type: "post.status", id: "11", value: "removed", note: "Policy" },
+    { type: "stream.end", id: "7", note: "Policy" },
+  ] as const)(
+    "retires %s before connecting, auditing, or writing an overlay even when enforcement is true",
+    async action => {
+      const { pool, client, connectCalls } = poolFor(() => []);
       await expect(
-        executeAdminAction(
-          pool,
-          actor,
-          {
-            type: "user.status",
-            id: "42",
-            value: "suspended",
-            note: "Policy review",
-          },
-          requestId(),
-          true
+        executeAdminAction(pool, actor, action, requestId(), true)
+      ).rejects.toMatchObject({ status: 410 });
+      expect(connectCalls()).toBe(0);
+      expect(client.calls).toHaveLength(0);
+      expect(
+        client.calls.some(call =>
+          call.sql.includes("INSERT INTO circles_admin.audit")
         )
-      ).rejects.toThrow("protected");
+      ).toBe(false);
       expect(
         client.calls.some(call =>
           call.sql.includes("INSERT INTO circles_admin.entity_state")
         )
       ).toBe(false);
+      expect(client.released).toBe(false);
     }
   );
-
-  it("rechecks a live admin role, serializes the desired-state target, and parameterizes state writes", async () => {
-    const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.operators WHERE id"))
-        return liveActor();
-      if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("FROM circles_app.users"))
-        return [{ id: "42", open_id: "other" }];
-      return [];
-    });
-    const result = await executeAdminAction(
-      pool,
-      actor,
-      { type: "user.status", id: "42", value: "suspended", note: "Abuse" },
-      requestId(),
-      true
-    );
-    expect(result).toMatchObject({
-      idempotent: false,
-      enforcement: "awaiting-mobile-adapter",
-      targetId: "42",
-    });
-    expect(
-      client.calls.some(
-        call =>
-          call.sql.includes("INSERT INTO circles_admin.entity_state") &&
-          call.sql.includes("$1") &&
-          call.values?.includes("42")
-      )
-    ).toBe(true);
-    expect(client.calls.some(call => call.sql.includes("COMMIT"))).toBe(true);
-    expect(client.released).toBe(true);
-  });
-
-  it("fails a mutation after a live role downgrade without touching platform target SQL", async () => {
-    const { pool, client } = poolFor(sql =>
-      sql.includes("FROM circles_admin.operators WHERE id")
-        ? liveActor("analyst")
-        : []
-    );
-    await expect(
-      executeAdminAction(
-        pool,
-        actor,
-        { type: "post.status", id: "9", value: "removed", note: "Review" },
-        requestId(),
-        false
-      )
-    ).rejects.toBeInstanceOf(AdminServiceError);
-    expect(
-      client.calls.some(call => call.sql.includes("FROM circles_app.posts"))
-    ).toBe(false);
-    expect(client.calls.some(call => call.sql === "ROLLBACK")).toBe(true);
-  });
-
-  it("rejects legacy stream ending before connecting, auditing, or writing an overlay", async () => {
-    const { pool, client } = poolFor(() => []);
-    await expect(
-      executeAdminAction(
-        pool,
-        actor,
-        { type: "stream.end", id: "7", note: "Stop" },
-        requestId(),
-        false
-      )
-    ).rejects.toMatchObject({ status: 410 });
-    expect(client.calls).toHaveLength(0);
-    expect(client.released).toBe(false);
-  });
 
   it("allows branding-only settings updates after locking and normalizing the existing row", async () => {
     const { pool, client } = poolFor(sql => {

@@ -66,3 +66,7 @@ The console adds bounded review-period audit exports, browser-local role/account
 Review handoffs require separately approved `0004_admin_review_handoffs.sql` storage plus its boolean-only case eligibility predicate. This migration is **prepared, not installed** in Supabase. It grants no raw case-subject column access and adds no native-executor callable. Existing production approval, real-provider/device proof and unrelated P1 audit-fix gates remain open. Source checks are reproducible with `python3 scripts/verify-enhancements.py <private-output-dir>`; final verification records their precise results.
 
 Final enhancement evidence: [verification report](docs/enhancements/verification.md).
+
+## Phase 0/1 security and correctness fixes
+
+Source-ready fixes and local test evidence are documented in [Phase 0/1 verification](docs/phase01/verification.md), the [four edge-case results](docs/phase01/edge-case-results.md), and the [detailed Phase 2/3 backlog](docs/phase2-phase3-detailed-backlog.md). The changed atomic security bundle adds runtime/first-owner sealing and scoped-read authority, but remains prepared-only; no live SQL/account/provider/feature deployment is implied.

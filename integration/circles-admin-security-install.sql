@@ -3,6 +3,111 @@
 -- Adds admin tables/roles/routines and hardens RLS; provisions NO real account or password.
 BEGIN;
 
+-- BEGIN SOURCE: integration/circles-admin-runtime-preflight.sql
+-- Runtime-role boundary preflight. The reviewed installer flattens this wrapper
+-- into its one outer transaction and places it before 0001 and every grant.
+-- It never repairs retained roles, memberships, or credentials: a dirty existing
+-- runtime principal requires manual schema-owner remediation.
+
+DO $runtime_boundary_preflight$
+DECLARE
+  v_runtime pg_catalog.pg_roles%ROWTYPE;
+  v_schema_owner oid;
+  v_member record;
+BEGIN
+  SELECT admin_schema.nspowner
+    INTO v_schema_owner
+    FROM pg_catalog.pg_namespace AS admin_schema
+   WHERE admin_schema.nspname = 'circles_admin';
+
+  SELECT *
+    INTO v_runtime
+    FROM pg_catalog.pg_roles
+   WHERE rolname = 'circles_admin_runtime';
+
+  -- Absence is the only bootstrap state. The existing grants artifact creates a
+  -- new role later in the same outer transaction with PostgreSQL 16/17's sealed
+  -- creator edge; this preflight must not create or mutate a role itself.
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF NOT v_runtime.rolcanlogin
+     OR v_runtime.rolinherit
+     OR v_runtime.rolsuper
+     OR v_runtime.rolcreatedb
+     OR v_runtime.rolcreaterole
+     OR v_runtime.rolreplication
+     OR v_runtime.rolbypassrls THEN
+    RAISE EXCEPTION
+      'Admin runtime must retain LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS';
+  END IF;
+
+  -- PostgreSQL 16/17 may retain exactly one direct creator ADMIN edge. It is
+  -- accepted only for the current circles_admin schema owner and only when it
+  -- cannot INHERIT or SET the LOGIN runtime role. A missing schema owner means
+  -- no retained membership can be verified at this pre-schema boundary.
+  FOR v_member IN
+    SELECT membership.*
+      FROM pg_catalog.pg_auth_members AS membership
+     WHERE membership.roleid = v_runtime.oid
+  LOOP
+    IF v_schema_owner IS NULL
+       OR v_member.member <> v_schema_owner
+       OR NOT v_member.admin_option
+       OR v_member.inherit_option
+       OR v_member.set_option THEN
+      RAISE EXCEPTION 'Admin runtime has an unapproved direct membership edge';
+    END IF;
+  END LOOP;
+
+  IF EXISTS (
+    WITH RECURSIVE incoming(member_oid, path, depth) AS (
+      SELECT membership.member,
+             ARRAY[membership.roleid, membership.member]::oid[],
+             1
+        FROM pg_catalog.pg_auth_members AS membership
+       WHERE membership.roleid = v_runtime.oid
+      UNION ALL
+      SELECT membership.member,
+             incoming.path || membership.member,
+             incoming.depth + 1
+        FROM pg_catalog.pg_auth_members AS membership
+        JOIN incoming ON membership.roleid = incoming.member_oid
+       WHERE NOT membership.member = ANY(incoming.path)
+         AND incoming.depth < 64
+    )
+    SELECT 1 FROM incoming WHERE depth > 1
+  ) THEN
+    RAISE EXCEPTION 'Admin runtime has an unapproved transitive incoming membership';
+  END IF;
+
+  IF EXISTS (
+    WITH RECURSIVE outgoing(role_oid, path, depth) AS (
+      SELECT membership.roleid,
+             ARRAY[membership.member, membership.roleid]::oid[],
+             1
+        FROM pg_catalog.pg_auth_members AS membership
+       WHERE membership.member = v_runtime.oid
+      UNION ALL
+      SELECT membership.roleid,
+             outgoing.path || membership.roleid,
+             outgoing.depth + 1
+        FROM pg_catalog.pg_auth_members AS membership
+        JOIN outgoing ON membership.member = outgoing.role_oid
+       WHERE NOT membership.roleid = ANY(outgoing.path)
+         AND outgoing.depth < 64
+    )
+    SELECT 1 FROM outgoing
+  ) THEN
+    RAISE EXCEPTION 'Admin runtime has an unapproved outgoing membership';
+  END IF;
+END;
+$runtime_boundary_preflight$;
+
+
+-- END SOURCE: integration/circles-admin-runtime-preflight.sql
+
 -- BEGIN SOURCE: drizzle/migrations/0001_circles_admin_schema.sql
 -- Circles standalone admin plane v1. Additive only; do not run against production
 -- until the activation runbook has been completed with the dedicated admin role.
@@ -281,9 +386,102 @@ END;
 $preflight$;
 
 DO $roles$
+DECLARE
+  v_runtime pg_catalog.pg_roles%ROWTYPE;
+  v_schema_owner oid;
+  v_current oid;
+  v_member record;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'circles_admin_runtime') THEN
-    CREATE ROLE circles_admin_runtime LOGIN NOINHERIT NOBYPASSRLS;
+  SELECT admin_schema.nspowner
+    INTO v_schema_owner
+    FROM pg_catalog.pg_namespace AS admin_schema
+   WHERE admin_schema.nspname = 'circles_admin';
+  SELECT role.oid
+    INTO v_current
+    FROM pg_catalog.pg_roles AS role
+   WHERE role.rolname = current_user;
+  IF v_schema_owner IS NULL OR v_current IS NULL OR v_current <> v_schema_owner THEN
+    RAISE EXCEPTION 'Admin runtime bootstrap requires the circles_admin schema owner';
+  END IF;
+
+  SELECT *
+    INTO v_runtime
+    FROM pg_catalog.pg_roles
+   WHERE rolname = 'circles_admin_runtime';
+  IF NOT FOUND THEN
+    CREATE ROLE circles_admin_runtime
+      LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+    SELECT *
+      INTO v_runtime
+      FROM pg_catalog.pg_roles
+     WHERE rolname = 'circles_admin_runtime';
+  END IF;
+
+  -- Existing roles are inspected but never repaired. PostgreSQL 16/17 may
+  -- retain only the schema owner's direct ADMIN creator edge with no SET or
+  -- INHERIT capability; no other incoming, outgoing, or transitive path is
+  -- compatible with the dedicated LOGIN runtime boundary.
+  IF NOT v_runtime.rolcanlogin
+     OR v_runtime.rolinherit
+     OR v_runtime.rolsuper
+     OR v_runtime.rolcreatedb
+     OR v_runtime.rolcreaterole
+     OR v_runtime.rolreplication
+     OR v_runtime.rolbypassrls THEN
+    RAISE EXCEPTION
+      'Admin runtime must retain LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS';
+  END IF;
+  FOR v_member IN
+    SELECT membership.*
+      FROM pg_catalog.pg_auth_members AS membership
+     WHERE membership.roleid = v_runtime.oid
+  LOOP
+    IF v_member.member <> v_schema_owner
+       OR NOT v_member.admin_option
+       OR v_member.inherit_option
+       OR v_member.set_option THEN
+      RAISE EXCEPTION 'Admin runtime has an unapproved direct membership edge';
+    END IF;
+  END LOOP;
+  IF EXISTS (
+    WITH RECURSIVE incoming(member_oid, path, depth) AS (
+      SELECT membership.member,
+             ARRAY[membership.roleid, membership.member]::oid[],
+             1
+        FROM pg_catalog.pg_auth_members AS membership
+       WHERE membership.roleid = v_runtime.oid
+      UNION ALL
+      SELECT membership.member,
+             incoming.path || membership.member,
+             incoming.depth + 1
+        FROM pg_catalog.pg_auth_members AS membership
+        JOIN incoming ON membership.roleid = incoming.member_oid
+       WHERE NOT membership.member = ANY(incoming.path)
+         AND incoming.depth < 64
+    )
+    SELECT 1 FROM incoming WHERE depth > 1
+  ) THEN
+    RAISE EXCEPTION 'Admin runtime has an unapproved transitive incoming membership';
+  END IF;
+  IF EXISTS (
+    WITH RECURSIVE outgoing(role_oid, path, depth) AS (
+      SELECT membership.roleid,
+             ARRAY[membership.member, membership.roleid]::oid[],
+             1
+        FROM pg_catalog.pg_auth_members AS membership
+       WHERE membership.member = v_runtime.oid
+      UNION ALL
+      SELECT membership.roleid,
+             outgoing.path || membership.roleid,
+             outgoing.depth + 1
+        FROM pg_catalog.pg_auth_members AS membership
+        JOIN outgoing ON membership.member = outgoing.role_oid
+       WHERE NOT membership.roleid = ANY(outgoing.path)
+         AND outgoing.depth < 64
+    )
+    SELECT 1 FROM outgoing
+  ) THEN
+    RAISE EXCEPTION 'Admin runtime has an unapproved outgoing membership';
   END IF;
 END;
 $roles$;
@@ -1941,5 +2139,413 @@ $native_executor_postinstall_guard$;
 
 
 -- END SOURCE: drizzle/migrations/0003_native_executor_sealing.sql
+
+-- BEGIN SOURCE: drizzle/migrations/0005_admin_runtime_boundary.sql
+-- Runtime authority and initial-owner boundary. Apply after the existing admin
+-- security installation in an owner-reviewed transaction; it is additive and
+-- deliberately preserves pre-existing operator and audit records.
+
+DO $runtime_boundary_owner$
+DECLARE
+  v_schema_owner oid;
+  v_current oid;
+BEGIN
+  SELECT admin_schema.nspowner
+    INTO v_schema_owner
+    FROM pg_catalog.pg_namespace AS admin_schema
+   WHERE admin_schema.nspname = 'circles_admin';
+  SELECT role.oid
+    INTO v_current
+    FROM pg_catalog.pg_roles AS role
+   WHERE role.rolname = current_user;
+
+  IF v_schema_owner IS NULL
+     OR v_current IS NULL
+     OR v_current <> v_schema_owner
+     OR to_regclass('circles_admin.operators') IS NULL
+     OR to_regclass('circles_app.users') IS NULL THEN
+    RAISE EXCEPTION
+      'Runtime boundary migration requires the circles_admin schema owner and installed source/operator tables';
+  END IF;
+END;
+$runtime_boundary_owner$;
+
+-- The prior trigger handled UPDATE/DELETE only. Keep its existing immutable-owner
+-- metadata comparison, add an INSERT branch, and permit owner insertion only when
+-- the active current_user is the exact circles_admin schema owner (as it is inside
+-- the reviewed SECURITY DEFINER routine below). The runtime cannot SET that owner
+-- role under the separate preflight contract.
+CREATE OR REPLACE FUNCTION circles_admin.protect_owner_operator()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $protect_owner_operator$
+DECLARE
+  v_schema_owner oid;
+  v_current oid;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.role = 'owner' THEN
+      SELECT admin_schema.nspowner
+        INTO v_schema_owner
+        FROM pg_catalog.pg_namespace AS admin_schema
+       WHERE admin_schema.nspname = 'circles_admin';
+      SELECT role.oid
+        INTO v_current
+        FROM pg_catalog.pg_roles AS role
+       WHERE role.rolname = current_user;
+      IF v_schema_owner IS NULL OR v_current IS NULL OR v_current <> v_schema_owner THEN
+        RAISE EXCEPTION 'owner operator must be provisioned by the schema-owner initial-owner routine';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.role = 'owner' THEN
+      RAISE EXCEPTION 'owner operator cannot be changed or removed';
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  IF OLD.role = 'owner' THEN
+    IF (NEW.id, NEW.name, NEW.email, NEW.open_id, NEW.role, NEW.status, NEW.created_at)
+       IS DISTINCT FROM
+       (OLD.id, OLD.name, OLD.email, OLD.open_id, OLD.role, OLD.status, OLD.created_at) THEN
+      RAISE EXCEPTION 'owner operator cannot be changed or removed';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- This catches every non-owner to owner UPDATE promotion, independently of
+  -- table privileges or a future policy relaxation.
+  IF NEW.role = 'owner' THEN
+    RAISE EXCEPTION 'owner operator must be provisioned by the schema-owner initial-owner routine';
+  END IF;
+  RETURN NEW;
+END;
+$protect_owner_operator$;
+
+DROP TRIGGER IF EXISTS circles_admin_operators_protect_owner
+  ON circles_admin.operators;
+CREATE TRIGGER circles_admin_operators_protect_owner
+  BEFORE INSERT OR UPDATE OR DELETE ON circles_admin.operators
+  FOR EACH ROW EXECUTE FUNCTION circles_admin.protect_owner_operator();
+
+-- Preserve lower-ranked operator provisioning while explicitly denying owner-row
+-- INSERT through runtime RLS. UPDATE promotion remains denied by the INSERT-aware
+-- trigger above, which still allows last_active_at for an existing owner record.
+DROP POLICY IF EXISTS circles_admin_runtime_operators_insert
+  ON circles_admin.operators;
+CREATE POLICY circles_admin_runtime_operators_insert
+  ON circles_admin.operators
+  FOR INSERT TO circles_admin_runtime
+  WITH CHECK (role <> 'owner');
+DROP POLICY IF EXISTS circles_admin_runtime_owner_insert_guard
+  ON circles_admin.operators;
+CREATE POLICY circles_admin_runtime_owner_insert_guard
+  ON circles_admin.operators AS RESTRICTIVE
+  FOR INSERT TO circles_admin_runtime
+  WITH CHECK (role <> 'owner');
+
+-- The installer must be the schema owner. The function's owner gets the implicit
+-- owner EXECUTE right, while every other principal listed below is explicitly
+-- denied. It has no HTTP/API integration and never creates or changes a source
+-- account: it can only link a supplied existing source openId of at most 64 chars.
+CREATE OR REPLACE FUNCTION circles_admin.provision_initial_owner(
+  p_operator_id uuid,
+  p_name text,
+  p_email text,
+  p_open_id text
+) RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, circles_admin, circles_app
+AS $provision_initial_owner$
+DECLARE
+  v_schema_owner oid;
+  v_current oid;
+BEGIN
+  SELECT admin_schema.nspowner
+    INTO v_schema_owner
+    FROM pg_catalog.pg_namespace AS admin_schema
+   WHERE admin_schema.nspname = 'circles_admin';
+  SELECT role.oid
+    INTO v_current
+    FROM pg_catalog.pg_roles AS role
+   WHERE role.rolname = current_user;
+
+  -- SECURITY DEFINER changes current_user to the routine owner. Requiring the
+  -- original login to be that same role rejects SET ROLE/member call paths.
+  IF v_schema_owner IS NULL
+     OR v_current IS NULL
+     OR v_current <> v_schema_owner
+     OR session_user <> current_user THEN
+    RAISE EXCEPTION 'INITIAL_OWNER_FORBIDDEN schema-owner login is required'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  IF p_operator_id IS NULL
+     OR p_name IS NULL
+     OR btrim(p_name) = ''
+     OR p_email IS NULL
+     OR position('@' IN p_email) <= 1
+     OR p_open_id IS NULL
+     OR p_open_id <> btrim(p_open_id)
+     OR char_length(p_open_id) < 1
+     OR char_length(p_open_id) > 64 THEN
+    RAISE EXCEPTION 'INITIAL_OWNER_FORBIDDEN owner link input is invalid'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  -- Serialize the no-owner state. This checks all historical owner records,
+  -- including revoked ones, so a second initial-owner provisioning attempt is
+  -- permanently denied rather than merely blocked by the active-owner index.
+  PERFORM pg_catalog.pg_advisory_xact_lock(195928116, 1);
+  IF EXISTS (
+    SELECT 1
+      FROM circles_admin.operators AS existing_owner
+     WHERE existing_owner.role = 'owner'
+     LIMIT 1
+  ) THEN
+    RAISE EXCEPTION 'INITIAL_OWNER_FORBIDDEN an owner is already provisioned'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM circles_app.users AS source_user
+     WHERE source_user."openId" = p_open_id
+     LIMIT 1
+  ) THEN
+    RAISE EXCEPTION 'INITIAL_OWNER_FORBIDDEN source identity is unavailable'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  INSERT INTO circles_admin.operators (id, name, email, open_id, role)
+  VALUES (p_operator_id, p_name, p_email, p_open_id, 'owner');
+END;
+$provision_initial_owner$;
+ALTER FUNCTION circles_admin.provision_initial_owner(uuid, text, text, text)
+  OWNER TO CURRENT_USER;
+
+REVOKE ALL ON FUNCTION circles_admin.provision_initial_owner(uuid, text, text, text)
+  FROM PUBLIC, anon, authenticated, service_role, circles_admin_runtime,
+       circles_admin_native_executor;
+
+
+-- END SOURCE: drizzle/migrations/0005_admin_runtime_boundary.sql
+
+-- BEGIN SOURCE: drizzle/migrations/0006_admin_scoped_read_authority.sql
+-- Transaction-bound source read authority. Apply only after the reviewed
+-- 0001-0005 installation and parity/security grants; this additive migration
+-- does not modify mobile source rows or grant the runtime source UPDATE.
+
+DO $scoped_read_preflight$
+DECLARE
+  v_schema_owner oid;
+BEGIN
+  SELECT n.nspowner INTO v_schema_owner
+  FROM pg_catalog.pg_namespace AS n
+  WHERE n.nspname = 'circles_admin';
+
+  IF v_schema_owner IS NULL OR v_schema_owner <> current_user::regrole::oid THEN
+    RAISE EXCEPTION 'Scoped read authority migration requires the circles_admin schema owner';
+  END IF;
+  IF to_regprocedure('circles_admin.supabase_session_allowed(text)') IS NULL THEN
+    RAISE EXCEPTION 'Scoped read authority requires the installed provider-session predicate';
+  END IF;
+END;
+$scoped_read_preflight$;
+
+-- This boolean is intentionally owned by the circles_admin schema owner, not
+-- the sealed native executor. It derives the source user from the bound
+-- operator/openId/session/app identity, locks only its resolved parent circle
+-- FOR SHARE, and exposes neither a source subject nor a raw catalog detail.
+CREATE OR REPLACE FUNCTION circles_admin.scoped_read_allowed(
+  p_operator_id uuid,
+  p_open_id text,
+  p_fingerprint text,
+  p_app_id text,
+  p_resource text,
+  p_resource_id integer,
+  p_requirement text
+) RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, circles_admin, circles_app
+AS $scoped_read_allowed$
+DECLARE
+  v_circle_id integer;
+  v_circle_privacy text;
+  v_operator_role text;
+  v_source_user_id integer;
+  v_source_role text;
+  v_membership_role text;
+BEGIN
+  IF p_operator_id IS NULL
+     OR p_open_id IS NULL
+     OR p_fingerprint IS NULL
+     OR p_app_id IS NULL
+     OR btrim(p_app_id) = ''
+     OR p_resource IS NULL
+     OR p_requirement IS NULL
+     OR p_resource_id IS NULL
+     OR p_resource_id < 1
+     OR p_resource NOT IN ('circle', 'post', 'stream', 'case')
+     OR p_requirement NOT IN ('content', 'moderator', 'stream_moderator') THEN
+    RETURN false;
+  END IF;
+
+  -- Lock durable authority in the same order as existing native source work:
+  -- operator/session/source actor before parent circle. This prevents a reader
+  -- from inverting a concurrent parent-first member removal after native actor
+  -- validation. The identical facts are selected again below while the parent
+  -- lock is held; this first result is intentionally not used for a decision.
+  PERFORM 1
+  FROM circles_admin.operators AS o
+  JOIN circles_admin.sessions AS s ON s.operator_id = o.id
+  JOIN circles_app.users AS u ON u."openId" = o.open_id
+  WHERE o.id = p_operator_id
+    AND o.open_id = p_open_id
+    AND o.status = 'active'
+    AND o.role IN ('owner', 'admin', 'moderator', 'analyst')
+    AND s.fingerprint = p_fingerprint
+    AND s.app_id = p_app_id
+    AND s.revoked_at IS NULL
+    AND s.expires_at > now()
+    AND circles_admin.supabase_session_allowed(s.fingerprint::text)
+  FOR SHARE OF o, s, u;
+  IF NOT FOUND THEN RETURN false; END IF;
+
+  -- Resolve a parent without giving the caller a source-row lock capability.
+  -- The resolved circle is immediately re-read and held FOR SHARE below. Every
+  -- supported membership removal first locks that parent circle FOR UPDATE, so a
+  -- removal that commits first is observed before authorization and a reader
+  -- that locks first completes its bounded projection before removal proceeds.
+  CASE p_resource
+    WHEN 'circle' THEN
+      v_circle_id := p_resource_id;
+    WHEN 'post' THEN
+      SELECT p."circleId" INTO v_circle_id
+      FROM circles_app.posts AS p
+      WHERE p.id = p_resource_id;
+      IF NOT FOUND THEN RETURN false; END IF;
+    WHEN 'stream' THEN
+      SELECT s."circleId" INTO v_circle_id
+      FROM circles_app.streams AS s
+      WHERE s.id = p_resource_id;
+      IF NOT FOUND THEN RETURN false; END IF;
+    WHEN 'case' THEN
+      SELECT c."circleId" INTO v_circle_id
+      FROM circles_app."moderationCases" AS c
+      WHERE c.id = p_resource_id;
+      IF NOT FOUND THEN RETURN false; END IF;
+  END CASE;
+
+  IF v_circle_id IS NOT NULL THEN
+    SELECT c.id, c.privacy::text
+      INTO v_circle_id, v_circle_privacy
+    FROM circles_app.circles AS c
+    WHERE c.id = v_circle_id
+    FOR SHARE;
+    IF NOT FOUND THEN RETURN false; END IF;
+  END IF;
+
+  -- Re-evaluate authority while the parent lock is held. For a provider-tagged
+  -- session, the fixed predicate additionally requires the live mapping,
+  -- provider user/session, AAL2, and expiry; for a Manus session it preserves
+  -- the existing durable-session result. app_id is always current-app bound.
+  SELECT o.role::text, u.id, u.role::text
+    INTO v_operator_role, v_source_user_id, v_source_role
+  FROM circles_admin.operators AS o
+  JOIN circles_admin.sessions AS s ON s.operator_id = o.id
+  JOIN circles_app.users AS u ON u."openId" = o.open_id
+  WHERE o.id = p_operator_id
+    AND o.open_id = p_open_id
+    AND o.status = 'active'
+    AND o.role IN ('owner', 'admin', 'moderator', 'analyst')
+    AND s.fingerprint = p_fingerprint
+    AND s.app_id = p_app_id
+    AND s.revoked_at IS NULL
+    AND s.expires_at > now()
+    AND circles_admin.supabase_session_allowed(s.fingerprint::text)
+  FOR SHARE OF o, s, u;
+  IF NOT FOUND THEN RETURN false; END IF;
+
+  -- A resource with no parent circle preserves the prior aggregate/content
+  -- behavior: it is still durable-actor checked, but there is no parent-circle
+  -- membership to authorize. Moderation always needs a concrete parent.
+  IF v_circle_id IS NULL THEN
+    RETURN p_requirement = 'content'
+      OR (p_requirement = 'stream_moderator'
+          AND v_operator_role IN ('owner', 'admin')
+          AND v_source_role = 'admin');
+  END IF;
+
+  IF p_requirement = 'content' THEN
+    IF v_circle_privacy = 'public'
+       OR (v_operator_role IN ('owner', 'admin') AND v_source_role = 'admin') THEN
+      RETURN true;
+    END IF;
+  ELSIF p_requirement = 'stream_moderator'
+    AND v_operator_role IN ('owner', 'admin')
+    AND v_source_role = 'admin' THEN
+    RETURN true;
+  END IF;
+
+  SELECT m.role::text INTO v_membership_role
+  FROM circles_app.memberships AS m
+  WHERE m."circleId" = v_circle_id
+    AND m."userId" = v_source_user_id;
+
+  -- Ordinary approved members may read private content, but membership,
+  -- moderation, and live-chat moderation remain owner/moderator scopes.
+  IF p_requirement = 'content' THEN
+    RETURN COALESCE(v_membership_role IN ('owner', 'moderator', 'member'), false);
+  END IF;
+
+  RETURN COALESCE(v_membership_role IN ('owner', 'moderator'), false);
+END;
+$scoped_read_allowed$;
+
+-- CREATE OR REPLACE preserves an existing ACL. Normalize all non-owner grants
+-- on every application of this additive migration before restoring the sole
+-- callable runtime grant; PUBLIC is handled separately because it has no role
+-- row in pg_roles.
+DO $scoped_read_acl$
+DECLARE
+  v_grantee text;
+BEGIN
+  FOR v_grantee IN
+    SELECT grantee.rolname
+    FROM pg_catalog.pg_proc AS p
+    JOIN pg_catalog.pg_namespace AS n ON n.oid = p.pronamespace
+    JOIN pg_catalog.aclexplode(
+      COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
+    ) AS acl ON true
+    JOIN pg_catalog.pg_roles AS grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'circles_admin'
+      AND p.proname = 'scoped_read_allowed'
+      AND pg_catalog.oidvectortypes(p.proargtypes) = 'uuid, text, text, text, text, integer, text'
+      AND acl.privilege_type = 'EXECUTE'
+      AND acl.grantee <> p.proowner
+  LOOP
+    EXECUTE format(
+      'REVOKE ALL ON FUNCTION circles_admin.scoped_read_allowed(uuid, text, text, text, text, integer, text) FROM %I',
+      v_grantee
+    );
+  END LOOP;
+END;
+$scoped_read_acl$;
+
+REVOKE ALL ON FUNCTION circles_admin.scoped_read_allowed(uuid, text, text, text, text, integer, text)
+  FROM PUBLIC, anon, authenticated, service_role, circles_admin_native_executor;
+GRANT EXECUTE ON FUNCTION circles_admin.scoped_read_allowed(uuid, text, text, text, text, integer, text)
+  TO circles_admin_runtime;
+
+
+-- END SOURCE: drizzle/migrations/0006_admin_scoped_read_authority.sql
 
 COMMIT;

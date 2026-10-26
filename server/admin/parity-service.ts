@@ -1,4 +1,11 @@
+import { ENV } from "../_core/env";
 import { nativeCapabilityIssues } from "./parity-capabilities";
+import {
+  type ScopedReadContext,
+  scopedReadAuthorityIssues,
+  withScopedReadAuthority,
+} from "./scoped-read-authority";
+import { cachedSourceReadiness } from "./source-readiness";
 import { createHash } from "node:crypto";
 import {
   MOBILE_SCHEMA,
@@ -194,7 +201,8 @@ async function safeRows(
 
 async function requireLiveReader(
   client: AdminQueryClient,
-  actor: AdminIdentity
+  actor: AdminIdentity,
+  appId: string
 ): Promise<LiveReader> {
   const rows = await safeRows(
     client,
@@ -206,11 +214,12 @@ async function requireLiveReader(
      WHERE o.id = $1::uuid
        AND o.open_id = $2
        AND s.fingerprint = $3
+       AND s.app_id = $4
        AND s.revoked_at IS NULL
        AND s.expires_at > now()
        AND o.status = 'active'
      LIMIT 1`,
-    [actor.operatorId, actor.openId, actor.sessionFingerprint]
+    [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const row = rows[0];
   if (!row)
@@ -248,19 +257,6 @@ function canReadPrivateBroadly(reader: LiveReader): boolean {
   );
 }
 
-async function circlePrivacy(
-  client: AdminQueryClient,
-  circleId: number
-): Promise<"public" | "private"> {
-  const rows = await safeRows(
-    client,
-    `SELECT privacy::text AS privacy FROM circles_app.circles WHERE id = $1::int LIMIT 1`,
-    [circleId]
-  );
-  if (!rows[0]) throw new AdminServiceError(404, "Circle not found");
-  return rows[0].privacy === "private" ? "private" : "public";
-}
-
 async function circleMembershipRole(
   client: AdminQueryClient,
   reader: LiveReader,
@@ -276,104 +272,6 @@ async function circleMembershipRole(
     [circleId, reader.sourceUserId]
   );
   return typeof rows[0]?.role === "string" ? rows[0].role : null;
-}
-
-async function assertCircleContentAccess(
-  client: AdminQueryClient,
-  reader: LiveReader,
-  circleId: number
-): Promise<void> {
-  const privacy = await circlePrivacy(client, circleId);
-  if (privacy === "public" || canReadPrivateBroadly(reader)) return;
-  const role = await circleMembershipRole(client, reader, circleId);
-  if (role !== "owner" && role !== "moderator") {
-    throw new AdminServiceError(
-      403,
-      "Current source-circle authority is required"
-    );
-  }
-}
-
-async function assertCircleModerator(
-  client: AdminQueryClient,
-  reader: LiveReader,
-  circleId: number
-): Promise<void> {
-  await circlePrivacy(client, circleId);
-  const role = await circleMembershipRole(client, reader, circleId);
-  if (role !== "owner" && role !== "moderator") {
-    throw new AdminServiceError(
-      403,
-      "Current source-circle moderator authority is required"
-    );
-  }
-}
-
-async function postCircleId(
-  client: AdminQueryClient,
-  postId: number
-): Promise<number | null> {
-  const rows = await safeRows(
-    client,
-    `SELECT "circleId" AS circle_id FROM circles_app.posts WHERE id = $1::int LIMIT 1`,
-    [postId]
-  );
-  if (!rows[0]) throw new AdminServiceError(404, "Post not found");
-  const circleId = Number(rows[0].circle_id);
-  return Number.isSafeInteger(circleId) && circleId > 0 ? circleId : null;
-}
-
-async function assertPostContentAccess(
-  client: AdminQueryClient,
-  reader: LiveReader,
-  postId: number
-): Promise<void> {
-  const circleId = await postCircleId(client, postId);
-  if (circleId !== null)
-    await assertCircleContentAccess(client, reader, circleId);
-}
-
-async function streamCircleId(
-  client: AdminQueryClient,
-  streamId: number
-): Promise<number | null> {
-  const rows = await safeRows(
-    client,
-    `SELECT "circleId" AS circle_id FROM circles_app.streams WHERE id = $1::int LIMIT 1`,
-    [streamId]
-  );
-  if (!rows[0]) throw new AdminServiceError(404, "Stream not found");
-  const circleId = Number(rows[0].circle_id);
-  return Number.isSafeInteger(circleId) && circleId > 0 ? circleId : null;
-}
-
-async function assertStreamContentAccess(
-  client: AdminQueryClient,
-  reader: LiveReader,
-  streamId: number
-): Promise<void> {
-  const circleId = await streamCircleId(client, streamId);
-  if (circleId !== null)
-    await assertCircleContentAccess(client, reader, circleId);
-}
-
-async function assertStreamModerator(
-  client: AdminQueryClient,
-  reader: LiveReader,
-  streamId: number
-): Promise<void> {
-  const circleId = await streamCircleId(client, streamId);
-  if (circleId === null) {
-    if (!canReadPrivateBroadly(reader)) {
-      throw new AdminServiceError(
-        403,
-        "Current source moderation authority is required"
-      );
-    }
-    return;
-  }
-  if (canReadPrivateBroadly(reader)) return;
-  await assertCircleModerator(client, reader, circleId);
 }
 
 function parsePageQuery(query: Record<string, unknown>): ParsedPageQuery {
@@ -449,10 +347,89 @@ function requireNoAggregateSearch(page: ParsedPageQuery): void {
     throw new AdminServiceError(400, "This aggregate does not support q");
 }
 
+function scopedPageContext(page: ParsedPageQuery): ScopedReadContext | null {
+  switch (page.table) {
+    case "circles":
+      return page.scope === null
+        ? null
+        : {
+            resource: "circle",
+            resourceId: page.scope,
+            requirement: "content",
+          };
+    case "posts":
+      return page.scope === null
+        ? null
+        : {
+            resource: "circle",
+            resourceId: page.scope,
+            requirement: "content",
+          };
+    case "streams":
+      return page.scope === null
+        ? null
+        : {
+            resource: "stream",
+            resourceId: page.scope,
+            requirement: "content",
+          };
+    case "memberships":
+    case "moderationCases":
+      return {
+        resource: "circle",
+        resourceId: requireScope(page, page.table),
+        requirement: "moderator",
+      };
+    case "comments":
+    case "bookmarks":
+    case "reactions":
+      return {
+        resource: "post",
+        resourceId: requireScope(page, page.table),
+        requirement: "content",
+      };
+    case "reports":
+      return {
+        resource: "post",
+        resourceId: requireScope(page, "reports"),
+        requirement: "moderator",
+      };
+    case "moderationActions":
+      return {
+        resource: "case",
+        resourceId: requireScope(page, "moderationActions"),
+        requirement: "moderator",
+      };
+    case "liveChat":
+      return {
+        resource: "stream",
+        resourceId: requireScope(page, "liveChat"),
+        requirement: "stream_moderator",
+      };
+    case "liveViewers":
+      return {
+        resource: "stream",
+        resourceId: requireScope(page, "liveViewers"),
+        requirement: "content",
+      };
+    default:
+      return null;
+  }
+}
+
+function currentAppId(): string {
+  const appId = ENV.appId;
+  if (!appId) {
+    throw new AdminServiceError(503, "Live source data is unavailable");
+  }
+  return appId;
+}
+
 /**
- * Bounded, projection-only data browser. Every source relation is accounted for
- * in the switch: protected relations fail closed instead of falling through to
- * a raw SQL table browser.
+ * Live source pages first require a bounded structural source-parity result.
+ * That cache never substitutes for the fresh durable actor/role/resource checks
+ * below. Exact scopes use one transaction client from authorization through the
+ * final projection, count, and optional circle-home read.
  */
 export async function loadDataPage(
   pool: AdminTransactionalPool,
@@ -467,19 +444,51 @@ export async function loadDataPage(
       "This source relation is protected metadata only"
     );
   }
-  const reader = await requireLiveReader(pool, actor);
-  if (!policy.readRoles.includes(reader.operatorRole)) {
-    throw new AdminServiceError(
-      403,
-      "Your role cannot browse this source relation"
+
+  const readiness = await sourceParityStatus(pool, actor);
+  if (!readiness.ready) {
+    throw new AdminServiceError(503, "Live source data is unavailable");
+  }
+  const appId = currentAppId();
+  const loadForCurrentReader = async (
+    client: AdminQueryClient,
+    reader: LiveReader
+  ) => {
+    if (!policy.readRoles.includes(reader.operatorRole)) {
+      throw new AdminServiceError(
+        403,
+        "Your role cannot browse this source relation"
+      );
+    }
+    return loadDataPageForReader(client, actor, page, reader);
+  };
+  const context = scopedPageContext(page);
+  if (context) {
+    return withScopedReadAuthority(pool, actor, appId, context, async client =>
+      loadForCurrentReader(
+        client,
+        await requireLiveReader(client, actor, appId)
+      )
     );
   }
+  return loadForCurrentReader(
+    pool,
+    await requireLiveReader(pool, actor, appId)
+  );
+}
+
+async function loadDataPageForReader(
+  client: AdminQueryClient,
+  actor: AdminIdentity,
+  page: ParsedPageQuery,
+  reader: LiveReader
+): Promise<DataPage> {
   const like = escapeLike(page.q);
 
   switch (page.table) {
     case "users": {
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT u.id, COALESCE(u.name, '') AS name, u.role::text AS role,
            u."createdAt" AS "createdAt", u."lastSignedIn" AS "lastSignedIn",
@@ -505,7 +514,7 @@ export async function loadDataPage(
     }
     case "profiles": {
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT p."userId" AS "userId", p.name, p.handle, p.bio, p.avatar, p.cover,
            p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt"
@@ -524,13 +533,10 @@ export async function loadDataPage(
       );
     }
     case "circles": {
-      if (page.scope !== null && !canReadPrivateBroadly(reader)) {
-        await assertCircleContentAccess(pool, reader, page.scope);
-      }
       const allowPrivateCircle =
         canReadPrivateBroadly(reader) || page.scope !== null;
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT c.id, c.name, c.description, c.category, c.privacy::text AS privacy, c.image, c.color,
            c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt",
@@ -558,11 +564,11 @@ export async function loadDataPage(
         page.scope !== null &&
         result.rows.length &&
         ["owner", "moderator"].includes(
-          (await circleMembershipRole(pool, reader, page.scope)) ?? ""
+          (await circleMembershipRole(client, reader, page.scope)) ?? ""
         )
       ) {
         const home = await safeRows(
-          pool,
+          client,
           `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::int) AS home`,
           [actor.operatorId, actor.openId, actor.sessionFingerprint, page.scope]
         );
@@ -580,13 +586,10 @@ export async function loadDataPage(
       return response;
     }
     case "posts": {
-      if (page.scope !== null && !canReadPrivateBroadly(reader)) {
-        await assertCircleContentAccess(pool, reader, page.scope);
-      }
       const allowPrivatePosts =
         canReadPrivateBroadly(reader) || page.scope !== null;
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
            p."mediaType"::text AS "mediaType", p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt",
@@ -609,17 +612,14 @@ export async function loadDataPage(
         page,
         result.rows,
         result.total,
-        "Private text/media require source-platform-admin or exact-circle owner/moderator authority."
+        "Private text/media require source-platform-admin or approved exact-circle membership."
       );
     }
     case "streams": {
-      if (page.scope !== null && !canReadPrivateBroadly(reader)) {
-        await assertStreamContentAccess(pool, reader, page.scope);
-      }
       const allowPrivateStreams =
         canReadPrivateBroadly(reader) || page.scope !== null;
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT s.id, s.title, s."circleId" AS "circleId", s.thumbnail, s.status::text AS status,
            s."createdAt" AS "createdAt", s."endedAt" AS "endedAt",
@@ -648,9 +648,8 @@ export async function loadDataPage(
     }
     case "memberships": {
       const circleId = requireScope(page, "memberships");
-      await assertCircleModerator(pool, reader, circleId);
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT m.id, m."circleId" AS "circleId", m."userId" AS "userId", m.role::text AS role,
            m."createdAt" AS "createdAt", m."updatedAt" AS "updatedAt", p.name, p.handle, p.avatar
@@ -674,9 +673,8 @@ export async function loadDataPage(
     }
     case "comments": {
       const postId = requireScope(page, "comments");
-      await assertPostContentAccess(pool, reader, postId);
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT c.id, c."postId" AS "postId", c.text, c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt"
          FROM circles_app.comments c
@@ -695,15 +693,8 @@ export async function loadDataPage(
     }
     case "reports": {
       const postId = requireScope(page, "reports");
-      const parentCircle = await postCircleId(pool, postId);
-      if (parentCircle === null)
-        throw new AdminServiceError(
-          403,
-          "An authorized source circle is required"
-        );
-      await assertCircleModerator(pool, reader, parentCircle);
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT r.id, r."postId" AS "postId", r.reason, r."createdAt" AS "createdAt", r."updatedAt" AS "updatedAt"
          FROM circles_app.reports r
@@ -722,9 +713,8 @@ export async function loadDataPage(
     }
     case "moderationCases": {
       const circleId = requireScope(page, "moderationCases");
-      await assertCircleModerator(pool, reader, circleId);
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT id, "circleId" AS "circleId", "postId" AS "postId", "sourcePostId" AS "sourcePostId",
            status, "reportCount" AS "reportCount", reasons, "createdAt" AS "createdAt",
@@ -745,20 +735,8 @@ export async function loadDataPage(
     }
     case "moderationActions": {
       const caseId = requireScope(page, "moderationActions");
-      const parent = await safeRows(
-        pool,
-        `SELECT "circleId" AS circle_id FROM circles_app."moderationCases" WHERE id = $1::int LIMIT 1`,
-        [caseId]
-      );
-      if (!parent[0])
-        throw new AdminServiceError(404, "Moderation case not found");
-      await assertCircleModerator(
-        pool,
-        reader,
-        positiveId(parent[0].circle_id, "case circle")
-      );
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT a.id, a."caseId" AS "caseId", a.decision, a.note, a."createdAt" AS "createdAt",
            COALESCE(p.name, '') AS "reviewerName"
@@ -779,9 +757,8 @@ export async function loadDataPage(
     }
     case "liveChat": {
       const streamId = requireScope(page, "liveChat");
-      await assertStreamModerator(pool, reader, streamId);
       const result = await paged(
-        pool,
+        client,
         page,
         `SELECT id, "streamId" AS "streamId", "userName" AS "userName", avatar, text, "createdAt" AS "createdAt"
          FROM circles_app."liveChat"
@@ -801,7 +778,7 @@ export async function loadDataPage(
     case "activeHostLeases": {
       requireNoAggregateSearch(page);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT count(*)::int AS "activeLeaseCount" FROM circles_app."activeHostLeases"
          WHERE "streamId" IS NOT NULL AND "lastHeartbeatAt" > now() - interval '${HOST_LEASE_SECONDS} seconds'`
       );
@@ -818,7 +795,7 @@ export async function loadDataPage(
     case "activityItems": {
       requireNoAggregateSearch(page);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT kind, count(*)::int AS total,
            count(*) FILTER (WHERE "readAt" IS NULL)::int AS unread
          FROM circles_app."activityItems" GROUP BY kind ORDER BY kind ASC`
@@ -833,9 +810,8 @@ export async function loadDataPage(
     case "bookmarks": {
       requireNoAggregateSearch(page);
       const postId = requireScope(page, "bookmarks");
-      await assertPostContentAccess(pool, reader, postId);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT $1::int AS "postId", count(*)::int AS total
          FROM circles_app.bookmarks WHERE "postId" = $1::int`,
         [postId]
@@ -850,7 +826,7 @@ export async function loadDataPage(
     case "follows": {
       requireNoAggregateSearch(page);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT count(*)::int AS total,
            count(*) FILTER (WHERE "createdAt" >= current_date)::int AS "createdToday"
          FROM circles_app.follows`
@@ -865,9 +841,8 @@ export async function loadDataPage(
     case "liveViewers": {
       requireNoAggregateSearch(page);
       const streamId = requireScope(page, "liveViewers");
-      await assertStreamContentAccess(pool, reader, streamId);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT $1::int AS "streamId", count(*)::int AS "activeViewerCount"
          FROM circles_app."liveViewers"
          WHERE "streamId" = $1::int AND "leftAt" IS NULL
@@ -884,9 +859,8 @@ export async function loadDataPage(
     case "reactions": {
       requireNoAggregateSearch(page);
       const postId = requireScope(page, "reactions");
-      await assertPostContentAccess(pool, reader, postId);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT $1::int AS "postId", type::text AS type, count(*)::int AS total
          FROM circles_app.reactions WHERE "postId" = $1::int GROUP BY type ORDER BY type ASC`,
         [postId]
@@ -901,7 +875,7 @@ export async function loadDataPage(
     case "socialUploads": {
       requireNoAggregateSearch(page);
       const rows = await safeRows(
-        pool,
+        client,
         `SELECT "mimeType" AS "mimeType", count(*)::int AS total, COALESCE(sum(bytes), 0)::bigint AS bytes,
            count(*) FILTER (WHERE "claimedAt" IS NOT NULL)::int AS claimed
          FROM circles_app."socialUploads" GROUP BY "mimeType" ORDER BY "mimeType" ASC`
@@ -1576,7 +1550,7 @@ function compareSourceContract(rows: {
  * useful without granting raw SELECT on protected relations. No database error
  * is returned to callers; a failed inspection reports an unavailable source.
  */
-export async function sourceParityStatus(
+async function inspectSourceParityStatus(
   pool: AdminTransactionalPool,
   _actor: AdminIdentity
 ): Promise<SourceParityStatus> {
@@ -1656,14 +1630,17 @@ export async function sourceParityStatus(
         [NATIVE_FUNCTIONS]
       ),
     ]);
-    const schemaIssues = compareSourceContract({
-      tables: tableRows.rows,
-      columns: columnRows.rows,
-      constraints: constraintRows.rows,
-      policies: policyRows.rows,
-      enums: enumRows.rows,
-      indexes: indexRows.rows,
-    });
+    const schemaIssues = [
+      ...compareSourceContract({
+        tables: tableRows.rows,
+        columns: columnRows.rows,
+        constraints: constraintRows.rows,
+        policies: policyRows.rows,
+        enums: enumRows.rows,
+        indexes: indexRows.rows,
+      }),
+      ...(await scopedReadAuthorityIssues(pool)),
+    ];
     const executable = new Map(
       operationRows.rows.map(row => [
         String(row.proname),
@@ -1711,4 +1688,18 @@ export async function sourceParityStatus(
       tableCount: MOBILE_SCHEMA.tables.length,
     };
   }
+}
+
+/**
+ * Structural source readiness is bounded and single-flight per pool. Actor,
+ * session, role, provider, and resource authority remain uncached and are
+ * rechecked for every live page by loadDataPage.
+ */
+export async function sourceParityStatus(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity
+): Promise<SourceParityStatus> {
+  return cachedSourceReadiness(pool, () =>
+    inspectSourceParityStatus(pool, actor)
+  );
 }

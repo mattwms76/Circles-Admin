@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import { TABLE_POLICIES } from "../../shared/parity-policy";
 import {
@@ -38,12 +38,14 @@ class MockClient implements AdminTransactionClient {
     values: readonly unknown[] | undefined;
   }> = [];
   released = false;
+
   constructor(
     private readonly responder: (
       sql: string,
       values?: readonly unknown[]
     ) => Row[]
   ) {}
+
   async query<R extends Record<string, unknown> = Row>(
     sql: string,
     values?: readonly unknown[]
@@ -51,6 +53,7 @@ class MockClient implements AdminTransactionClient {
     this.calls.push({ sql, values });
     return { rows: this.responder(sql, values) as R[] };
   }
+
   release() {
     this.released = true;
   }
@@ -78,10 +81,31 @@ function readerRow(overrides: Row = {}): Row {
   };
 }
 
+function scopedHelperRow(overrides: Row = {}): Row {
+  return {
+    proname: "scoped_read_allowed",
+    argtypes: "uuid, text, text, text, text, integer, text",
+    prokind: "f",
+    prosecdef: true,
+    provolatile: "v",
+    function_owner: "postgres",
+    schema_owner: "postgres",
+    function_config: ["search_path=pg_catalog, circles_admin, circles_app"],
+    runtime_execute: true,
+    public_execute: false,
+    anon_execute: false,
+    authenticated_execute: false,
+    service_role_execute: false,
+    named_execute_grantees: ["circles_admin_runtime"],
+    ...overrides,
+  };
+}
+
 function sourceContractResponder(
   sql: string,
   values?: readonly unknown[]
 ): Row[] {
+  if (sql.includes("p.provolatile")) return [scopedHelperRow()];
   if (sql.includes("SELECT now() AS checked_at"))
     return [{ checked_at: new Date("2026-10-24T10:00:00.000Z") }];
   if (sql.includes("c.relrowsecurity AS rls_enabled")) {
@@ -119,10 +143,7 @@ function sourceContractResponder(
   }
   if (sql.includes("FROM pg_catalog.pg_policies")) {
     return MOBILE_SCHEMA.tables.flatMap(table =>
-      table.policies.map(policy => ({
-        ...policy,
-        roles: policy.roles,
-      }))
+      table.policies.map(policy => ({ ...policy, roles: policy.roles }))
     );
   }
   if (sql.includes("JOIN pg_catalog.pg_enum"))
@@ -131,9 +152,7 @@ function sourceContractResponder(
     return MOBILE_SCHEMA.tables.flatMap(table =>
       (
         (table as typeof table & { indexes?: readonly Row[] }).indexes ?? []
-      ).map(index => ({
-        ...index,
-      }))
+      ).map(index => ({ ...index }))
     );
   }
   if (sql.includes("has_function_privilege")) {
@@ -144,6 +163,23 @@ function sourceContractResponder(
   }
   return [];
 }
+
+function sourceThen(
+  responder: (sql: string, values?: readonly unknown[]) => Row[]
+): (sql: string, values?: readonly unknown[]) => Row[] {
+  return (sql, values) => {
+    const source = sourceContractResponder(sql, values);
+    return source.length ? source : responder(sql, values);
+  };
+}
+
+beforeEach(() => {
+  vi.stubEnv("MANUS_PROJECT_ID", "current-admin-app");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("source parity policy", () => {
   it("accounts for all 27 captured mobile relations with no raw protected browse fields", () => {
@@ -176,29 +212,45 @@ describe("safe source data pages", () => {
     expect(client.calls).toHaveLength(0);
   });
 
-  it("uses an escaped literal LIKE pattern and never exports user openId", async () => {
-    const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
-      if (sql.includes("SELECT u.id")) {
-        return [
-          {
-            id: 17,
-            name: "A%_User",
-            role: "user",
-            createdAt: "2026-10-01T00:00:00.000Z",
-            lastSignedIn: "2026-10-02T00:00:00.000Z",
-            profileName: "A%_User",
-            handle: "a-user",
-            avatar: "",
-            postCount: 2,
-            circleCount: 1,
-            openId: "must-never-leave-query",
-          },
-        ];
-      }
-      if (sql.includes("SELECT count(*)::int AS total")) return [{ total: 1 }];
-      return [];
+  it("requires structural source readiness before a live projection", async () => {
+    const { pool, client } = poolFor(() => []);
+    await expect(
+      loadDataPage(pool, actor, { table: "users", limit: "20" })
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "Live source data is unavailable",
     });
+    expect(client.calls.some(call => call.sql.includes("SELECT u.id"))).toBe(
+      false
+    );
+  });
+
+  it("uses an escaped literal LIKE pattern and never exports user openId", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT u.id")) {
+          return [
+            {
+              id: 17,
+              name: "A%_User",
+              role: "user",
+              createdAt: "2026-10-01T00:00:00.000Z",
+              lastSignedIn: "2026-10-02T00:00:00.000Z",
+              profileName: "A%_User",
+              handle: "a-user",
+              avatar: "",
+              postCount: 2,
+              circleCount: 1,
+              openId: "must-never-leave-query",
+            },
+          ];
+        }
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 1 }];
+        return [];
+      })
+    );
     const page = await loadDataPage(pool, actor, {
       table: "users",
       q: "%_",
@@ -212,16 +264,18 @@ describe("safe source data pages", () => {
     );
     expect(userQuery?.values).toContain("%\\%\\_%");
     expect(userQuery?.sql).toContain("ESCAPE '\\'");
+    const readerQuery = client.calls.find(call =>
+      call.sql.includes("FROM circles_admin.sessions s")
+    );
+    expect(readerQuery?.values?.at(-1)).toBe("current-admin-app");
   });
 
-  it("denies a private-circle scope without current source membership before source content projection", async () => {
-    const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.sessions s"))
-        return [readerRow({ source_user_role: "user" })];
-      if (sql.includes("SELECT privacy::text")) return [{ privacy: "private" }];
-      if (sql.includes("FROM circles_app.memberships")) return [];
-      return [];
-    });
+  it("denies a scoped source page through the helper before any projection", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql =>
+        sql.includes("scoped_read_allowed") ? [{ allowed: false }] : []
+      )
+    );
     await expect(
       loadDataPage(pool, actor, { table: "posts", scope: 44, limit: 10 })
     ).rejects.toMatchObject({ status: 403 });
@@ -230,32 +284,74 @@ describe("safe source data pages", () => {
     ).toBe(false);
   });
 
-  it("permits a current exact-circle moderator scope to select the matching private source projection only", async () => {
-    const scopedActor = { ...actor, role: "moderator" as const };
-    const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.sessions s"))
+  it("uses one transaction client from scoped helper through page and count without returning to pool.query", async () => {
+    const client = new MockClient(sql => {
+      if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
+      if (sql.includes("FROM circles_admin.sessions s")) {
         return [
           readerRow({ operator_role: "moderator", source_user_role: "user" }),
         ];
-      if (sql.includes("SELECT privacy::text")) return [{ privacy: "private" }];
-      if (sql.includes("SELECT role::text AS role"))
-        return [{ role: "moderator" }];
-      if (sql.includes('SELECT p.id, p."authorId"'))
+      }
+      if (sql.includes('SELECT p.id, p."authorId"')) {
         return [{ id: 91, text: "private scoped post" }];
-      if (sql.includes("SELECT count(*)::int AS total FROM circles_app.posts"))
+      }
+      if (
+        sql.includes("SELECT count(*)::int AS total FROM circles_app.posts")
+      ) {
         return [{ total: 1 }];
+      }
       return [];
     });
-    const page = await loadDataPage(pool, scopedActor, {
-      table: "posts",
-      scope: 44,
-      limit: 10,
-    });
-    expect(page.rows).toEqual([{ id: 91, text: "private scoped post" }]);
-    const projection = client.calls.find(call =>
-      call.sql.includes('SELECT p.id, p."authorId"')
+    let connected = false;
+    const poolCalls: string[] = [];
+    const pool = {
+      query: async (sql: string, values?: readonly unknown[]) => {
+        if (connected) throw new Error("pool query after scoped authority");
+        poolCalls.push(sql);
+        return { rows: sourceContractResponder(sql, values) };
+      },
+      connect: async () => {
+        connected = true;
+        return client;
+      },
+    } as AdminTransactionalPool;
+
+    const page = await loadDataPage(
+      pool,
+      { ...actor, role: "moderator" },
+      {
+        table: "posts",
+        scope: 44,
+        limit: 10,
+      }
     );
-    expect(projection?.values?.[1]).toBe(true);
+
+    expect(page.rows).toEqual([{ id: 91, text: "private scoped post" }]);
+    expect(poolCalls).not.toContainEqual(
+      expect.stringContaining('SELECT p.id, p."authorId"')
+    );
+    expect(client.calls[0]?.sql).toBe("BEGIN ISOLATION LEVEL READ COMMITTED");
+    const helper = client.calls.find(call =>
+      call.sql.includes("scoped_read_allowed")
+    );
+    expect(helper?.values).toEqual([
+      actor.operatorId,
+      actor.openId,
+      actor.sessionFingerprint,
+      "current-admin-app",
+      "circle",
+      44,
+      "content",
+    ]);
+    expect(
+      client.calls.some(call =>
+        call.sql.includes(
+          "SELECT count(*)::int AS total FROM circles_app.posts"
+        )
+      )
+    ).toBe(true);
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    expect(client.released).toBe(true);
   });
 });
 
@@ -347,7 +443,7 @@ describe("native actions", () => {
 });
 
 describe("source parity status", () => {
-  it("compares all captured source contract categories and named-operation grants", async () => {
+  it("compares all captured source contract categories, named operations, and scoped-read helper", async () => {
     const { pool } = poolFor(sourceContractResponder);
     const status = await sourceParityStatus(pool, actor);
     expect(status).toMatchObject({
@@ -359,6 +455,30 @@ describe("source parity status", () => {
       issues: [],
     });
     expect(status.policies).toBe(TABLE_POLICIES);
+  });
+
+  it("fails read readiness for missing helper, unsafe path, and unsafe grant without surfacing catalog detail", async () => {
+    for (const helper of [
+      [] as Row[],
+      [
+        scopedHelperRow({
+          function_config: ["search_path=pg_catalog, circles_app"],
+        }),
+      ],
+      [scopedHelperRow({ public_execute: true })],
+    ]) {
+      const { pool } = poolFor((sql, values) => {
+        if (sql.includes("p.provolatile")) return helper;
+        return sourceContractResponder(sql, values);
+      });
+      const status = await sourceParityStatus(pool, actor);
+      expect(status.ready).toBe(false);
+      expect(
+        status.issues.some((issue: string) =>
+          issue.includes("Scoped read authority")
+        )
+      ).toBe(true);
+    }
   });
 
   it("reports contract drift without surfacing raw database errors", async () => {

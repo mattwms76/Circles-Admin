@@ -26,6 +26,8 @@ const input = {
   end: "2026-10-10T00:00:00.000Z",
   cap: 1_000,
 };
+const DATABASE_AS_OF_QUERY = `SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS as_of`;
+const DEFAULT_AS_OF = "2026-10-06T12:00:00.000000Z";
 
 class MockClient implements AdminTransactionClient {
   readonly calls: Array<{
@@ -75,7 +77,10 @@ function current(role = "owner"): Row[] {
   ];
 }
 
-function auditRows(count: number): Row[] {
+function auditRows(
+  count: number,
+  createdAt = "2026-10-05T12:00:00.000000Z"
+): Row[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     actor_name: `Operator ${index + 1}`,
@@ -84,18 +89,24 @@ function auditRows(count: number): Row[] {
     target_kind: "report",
     target_id: String(index + 1),
     note: `Synthetic audit note ${index + 1}`,
-    created_at: "2026-10-05T12:00:00.000Z",
+    created_at_utc: createdAt,
+    cursor_created_at: createdAt,
   }));
 }
 
 function standardResponder(rows: Row[], role = "owner") {
   return (sql: string): Row[] => {
     if (sql.includes("FROM circles_admin.operators o")) return current(role);
-    if (sql === "SELECT now() AS as_of")
-      return [{ as_of: "2026-10-06T12:00:00.000Z" }];
+    if (sql === DATABASE_AS_OF_QUERY) return [{ as_of: DEFAULT_AS_OF }];
     if (sql.includes("FROM circles_admin.audit a")) return rows;
     return [];
   };
+}
+
+function cursorPayload(cursor: string): Record<string, unknown> {
+  return JSON.parse(
+    Buffer.from(cursor.split(".")[0]!, "base64url").toString("utf8")
+  ) as Record<string, unknown>;
 }
 
 describe("bounded audit exports", () => {
@@ -149,7 +160,7 @@ describe("bounded audit exports", () => {
     expect(auditQuery?.values).toEqual([
       input.start,
       input.end,
-      "2026-10-06T12:00:00.000Z",
+      DEFAULT_AS_OF,
       null,
       null,
       null,
@@ -173,6 +184,59 @@ describe("bounded audit exports", () => {
     expect(second.client.calls.map(call => call.sql)).toContain("ROLLBACK");
   });
 
+  it("preserves the exact six-digit SQL as-of in the response, predicate, and signed continuation", async () => {
+    const asOf = "2026-10-06T12:00:00.123789Z";
+    const createdAt = "2026-10-06T12:00:00.123788Z";
+    const firstChunk = auditRows(101, createdAt);
+    const predicateCalls: Array<readonly unknown[] | undefined> = [];
+    const { pool, client } = poolFor((sql, values) => {
+      if (sql.includes("FROM circles_admin.operators o")) return current();
+      if (sql === DATABASE_AS_OF_QUERY) return [{ as_of: asOf }];
+      if (sql.includes("FROM circles_admin.audit a")) {
+        predicateCalls.push(values);
+        return predicateCalls.length === 1 ? firstChunk : [];
+      }
+      return [];
+    });
+
+    const first = await loadAuditExport(pool, actor, { ...input, cap: 200 });
+    expect(first.asOf).toBe(asOf);
+    expect(first.entries[0]?.createdAt).toBe(createdAt);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    expect(cursorPayload(first.nextCursor!)).toMatchObject({
+      asOf,
+      createdAt,
+    });
+    expect(predicateCalls[0]).toEqual([
+      input.start,
+      input.end,
+      asOf,
+      null,
+      null,
+      null,
+      101,
+    ]);
+
+    const second = await loadAuditExport(pool, actor, {
+      ...input,
+      cap: 200,
+      cursor: first.nextCursor!,
+    });
+    expect(second.asOf).toBe(asOf);
+    expect(predicateCalls[1]).toEqual([
+      input.start,
+      input.end,
+      asOf,
+      null,
+      createdAt,
+      first.entries.at(-1)?.id,
+      101,
+    ]);
+    expect(
+      client.calls.filter(call => call.sql === DATABASE_AS_OF_QUERY)
+    ).toHaveLength(1);
+  });
+
   it("queries at most the fixed 100-record chunk plus one while preserving the 1000-row signed cap", async () => {
     const { pool, client } = poolFor(standardResponder(auditRows(101)));
     const result = await loadAuditExport(pool, actor, input);
@@ -191,8 +255,7 @@ describe("bounded audit exports", () => {
   it("rolls back the export when its immutable outcome audit insert fails", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.includes("FROM circles_admin.operators o")) return current();
-      if (sql === "SELECT now() AS as_of")
-        return [{ as_of: "2026-10-06T12:00:00.000Z" }];
+      if (sql === DATABASE_AS_OF_QUERY) return [{ as_of: DEFAULT_AS_OF }];
       if (sql.includes("FROM circles_admin.audit a")) return auditRows(1);
       if (sql.includes("INSERT INTO circles_admin.audit"))
         throw new Error("immutable audit write rejected");

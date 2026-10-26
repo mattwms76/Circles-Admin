@@ -1,5 +1,6 @@
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import type { AdminQueryClient } from "./types";
+import { runtimeBoundaryIssues } from "./runtime-boundary";
 
 type Row = Record<string, unknown>;
 
@@ -559,6 +560,7 @@ export async function nativeCapabilityIssues(
       roleEdgeResult,
       relationResult,
       policyResult,
+      runtimeBoundary,
     ] = await Promise.all([
       pool.query<Row>(
         `SELECT p.proname,
@@ -754,6 +756,7 @@ export async function nativeCapabilityIssues(
           LIMIT ${MAX_POLICY_ROWS}`,
         ["circles_app", "users", "circles_admin", ["operators", "sessions"]]
       ),
+      runtimeBoundaryIssues(pool),
     ]);
 
     const issues = [
@@ -777,6 +780,7 @@ export async function nativeCapabilityIssues(
       ...executorOwnedFunctionIssues(executorOwnedFunctionResult.rows),
       ...roleIssues(roleResult.rows[0]),
       ...roleEdgeIssues(roleEdgeResult.rows, roleResult.rows[0]),
+      ...runtimeBoundary,
       ...relationIssues(relationResult.rows),
       ...policyIssues(relationResult.rows, policyResult.rows),
     ];

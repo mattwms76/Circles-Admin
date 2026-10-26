@@ -17,9 +17,9 @@ python3 scripts/build-security-bundle.py
 psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-security-install.sql
 ```
 
-Review the regenerated bundle and its exact hash before approval or execution. The single outer transaction adds the separate control plane, dedicated runtime role, named native operations, Supabase session/RLS protection and additive executor sealing checks. Unsafe retained executor attributes, memberships or function grants must abort installation without partial commit. Source mobile policies and append-only history remain intact. Split source-script execution is for disposable rehearsal only, not production activation. The application never automatically migrates. Older bundle approvals do not authorize a changed bundle.
+Review the regenerated bundle and its exact hash before approval or execution. The single outer transaction adds the separate control plane, dedicated runtime role, named native operations, Supabase session/RLS protection and additive executor sealing checks. Unsafe retained runtime or executor attributes/membership paths or executor function grants must abort before first-install grants and without partial commit. The prepared bundle now includes runtime/initial-owner sealing (`0005`) and the transaction-bound scoped-read helper (`0006`); it intentionally excludes optional handoff storage (`0004`) and the separately prepared feature reader. New hashes require new approval. Source mobile policies and append-only history remain intact. Split source-script execution is for disposable rehearsal only, not production activation. The application never automatically migrates. Older bundle approvals do not authorize a changed bundle.
 
-Set the dedicated role’s password/rotation policy through approved secret management. Provision exactly one owner using the reviewed template in the initial grant script; use a real Manus `open_id` linked to the corresponding `circles_app.users.openId`. There is no “first login becomes admin” behavior. Do not reuse the mobile runtime credential, database owner login or Supabase service-role key.
+Set the dedicated role’s password/rotation policy through approved secret management. Provision exactly one owner only with the schema-owner-only SQL routine `circles_admin.provision_initial_owner(uuid,text,text,text)` added by `0005`, using an explicitly approved existing source `circles_app.users.openId` (maximum 64 characters). The routine is inaccessible to runtime/API/executor roles, performs no source account creation/promotion, and permanently denies a second first-owner call. Existing owner records remain immutable. Do not use an older direct runtime INSERT template. There is no “first login becomes admin” behavior. Do not reuse the mobile runtime credential, database owner login or Supabase service-role key.
 
 Configure only the dedicated database credential and the exact approved frontend origin in deployment secrets:
 
@@ -32,7 +32,7 @@ Manus hosting supplies the standalone app’s identity, JWT signing and OAuth se
 
 ## Native operations versus prototype desired states
 
-`CIRCLES_ADMIN_ENFORCEMENT_READY` controls unsupported mobile desired states only; ordinary team/settings/review persistence in the administrator control plane does not require that consumer flag. Keep it unset/false unless a separately reviewed mobile adapter actually consumes those states. The current mobile tables have no suspension, verification, circle pause, post visibility or soft-delete/restore columns. Prototype buttons are disabled in live mode, and native stream/source statuses must not be overridden by admin requests.
+Unsupported live `user.status`, `user.verify`, `circle.status`, `post.status` and `stream.end` are permanently retired with HTTP 410 before auth/database lookup or overlay/audit writes, regardless of `CIRCLES_ADMIN_ENFORCEMENT_READY`. Their shared/client-demo contracts remain for isolated demonstrations only. Live source changes must use supported named native operations and exact current source authority. The legacy flag is not an authorization to implement guessed mobile semantics. Feature-setting edits remain separately gated until both reader and opted-in app deployment are verified.
 
 Native source operations use `POST /api/admin/native-action` and independently verified named-operation privileges. They derive the mobile user from the current session, check active operator/session authority and exact resource scope inside the transaction, and record immutable audit/idempotency evidence. Native circle administration still requires real source owner/moderator authority; a console role cannot impersonate a circle role.
 
@@ -40,7 +40,7 @@ Post removal through native moderation is irreversible and cascades related rows
 
 ## Verification endpoints
 
-Public, credential-free operational status is available at `/api/health` and `/api/admin/status`. All source data/metadata and mutation endpoints require a durable authorized operator session:
+Public, credential-free operational status is available at `/api/health` (liveness), `/api/ready` (coarse no-store configured connectivity) and `/api/admin/status`. The deployment probe uses bounded `SELECT 1`, single-flight and a 2.5-second cache; it returns only `{ready:boolean}` and is not schema, provider, role or resource authorization. Hosting configuration is not changed by this source update. All source data/metadata and mutation endpoints require a durable authorized operator session:
 
 ```text
 GET /api/admin/session
@@ -64,4 +64,8 @@ Do not drop `circles_admin` for routine rollback: it contains immutable audit an
 
 Before claiming full live parity, verify the real approved origin/account, unprovisioned-account denial, current metadata readiness, exact native circle role checks, safe isolated mutation/retry behavior and durable logout revocation. Those production activation and real-account checks remain open until actually performed.
 
-The latest local validation is 90 unit/rendering/HTTP tests, TypeScript/build, and 12 control-plane plus 13 native UTF-8 PostgreSQL checks under a non-superuser owner. Supabase still has zero admin tables and the application credential is absent. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.
+Current Phase 0/1 source and disposable-fixture validation is recorded in `docs/phase01/verification.md`; earlier historical test totals do not describe the current source. Supabase still has zero admin tables and the application credential is absent. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.
+
+## Phase 0/1 source read authorization
+
+Live Data & schema reads fail closed on source parity. Exact-circle resource pages, counts and home fields use one transaction/client with fresh current app-bound durable operator/provider authority, a parent-circle shared lock and resource membership revalidation before final projection. Structural readiness is cached for at most five seconds; actors/sessions/resource permissions are not cached. The boolean helper is schema-owner-owned, has an explicit search path and runtime-only EXECUTE; it grants no direct source UPDATE. The approved mobile removal path takes the parent lock first. Saved-view UI normalization/readiness presentation and navigation focus follow-ups remain Phase 2/3 and are documented separately.

@@ -31,6 +31,10 @@ import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
 import { isEmptySessionRevocationRequest } from "@shared/enhancements/sessions";
 import { loadReviewHandoffs, updateReviewHandoff } from "./review-handoffs";
 import { decorateSourceParity } from "./schema-drift";
+import {
+  isRetiredLiveAdminActionType,
+  retiredLiveAdminActionMessage,
+} from "./retired-actions";
 
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
@@ -78,6 +82,16 @@ function errorResponse(res: Response, error: unknown): void {
 
 async function actorFor(req: Request) {
   return sdk.authenticateAdminRequest(req);
+}
+
+function rawActionType(body: unknown): unknown {
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return undefined;
+  const root = body as Record<string, unknown>;
+  const action = root.action === undefined ? root : root.action;
+  if (!action || typeof action !== "object" || Array.isArray(action))
+    return undefined;
+  return (action as Record<string, unknown>).type;
 }
 
 /** Registers only the standalone REST surface. Parent server startup owns mounting this function. */
@@ -342,6 +356,12 @@ export function registerAdminRoutes(app: Express): void {
       return;
     }
     try {
+      const actionType = rawActionType(req.body);
+      if (isRetiredLiveAdminActionType(actionType))
+        throw new AdminServiceError(
+          410,
+          retiredLiveAdminActionMessage(actionType)
+        );
       const actor = await actorFor(req);
       const parsed = parseActionRequest(
         req.body,
