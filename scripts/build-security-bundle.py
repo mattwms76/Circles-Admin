@@ -7,11 +7,14 @@ import re
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = [
+    "integration/circles-admin-runtime-preflight.sql",
     "drizzle/migrations/0001_circles_admin_schema.sql",
     "integration/circles-admin-grants.sql",
     "integration/circles-admin-parity-grants.sql",
     "drizzle/migrations/0002_supabase_admin_security.sql",
     "drizzle/migrations/0003_native_executor_sealing.sql",
+    "drizzle/migrations/0005_admin_runtime_boundary.sql",
+    "drizzle/migrations/0006_admin_scoped_read_authority.sql",
 ]
 OUTPUT = ROOT / "integration/circles-admin-security-install.sql"
 

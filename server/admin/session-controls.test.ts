@@ -15,6 +15,7 @@ import type {
 type SessionRow = {
   fingerprint: string;
   operatorId: string;
+  appId: string;
   expiresAt: Date;
   revokedAt: Date | null;
   visible?: boolean;
@@ -35,6 +36,8 @@ const SIBLING_FINGERPRINT = "b".repeat(64);
 const ALTERNATE_FINGERPRINT = "c".repeat(64);
 const OTHER_FINGERPRINT = "d".repeat(64);
 const CURSOR_TEST_SECRET = "unit-only-cursor-signing-secret-at-least-32-chars";
+const OWN_APP_ID = "circles-admin-session-unit";
+const FOREIGN_APP_ID = "foreign-session-unit";
 
 const actor: AdminIdentity = {
   id: "source-user-id-is-not-an-operator-id",
@@ -51,9 +54,17 @@ const actor: AdminIdentity = {
 function activeSession(
   fingerprint: string,
   operatorId = OPERATOR_ID,
-  expiresAt = new Date("2099-01-01T00:00:00.000Z")
+  expiresAt = new Date("2099-01-01T00:00:00.000Z"),
+  appId = OWN_APP_ID
 ): SessionRow {
-  return { fingerprint, operatorId, expiresAt, revokedAt: null, visible: true };
+  return {
+    fingerprint,
+    operatorId,
+    appId,
+    expiresAt,
+    revokedAt: null,
+    visible: true,
+  };
 }
 
 class MemorySessionPool implements AdminTransactionalPool {
@@ -126,7 +137,7 @@ class MemorySessionPool implements AdminTransactionalPool {
       sql.includes("JOIN circles_admin.sessions s") &&
       sql.includes("s.fingerprint = $3")
     ) {
-      const [operatorId, openId, fingerprint] = values ?? [];
+      const [operatorId, openId, fingerprint, appId] = values ?? [];
       const operator = this.operators.find(
         candidate =>
           candidate.id === operatorId &&
@@ -137,6 +148,7 @@ class MemorySessionPool implements AdminTransactionalPool {
         session =>
           session.operatorId === operatorId &&
           session.fingerprint === fingerprint &&
+          session.appId === appId &&
           session.revokedAt === null &&
           session.visible !== false &&
           session.expiresAt.getTime() > Date.now()
@@ -157,11 +169,12 @@ class MemorySessionPool implements AdminTransactionalPool {
     }
 
     if (sql.includes("current_session_expires_at")) {
-      const [operatorId, fingerprint] = values ?? [];
+      const [operatorId, fingerprint, appId] = values ?? [];
       const current = this.sessions.find(
         session =>
           session.operatorId === operatorId &&
           session.fingerprint === fingerprint &&
+          session.appId === appId &&
           session.revokedAt === null &&
           session.visible !== false &&
           session.expiresAt.getTime() > Date.now()
@@ -170,6 +183,7 @@ class MemorySessionPool implements AdminTransactionalPool {
         session =>
           session.operatorId === operatorId &&
           session.fingerprint !== fingerprint &&
+          session.appId === appId &&
           session.revokedAt === null &&
           session.visible !== false &&
           session.expiresAt.getTime() > Date.now()
@@ -187,7 +201,7 @@ class MemorySessionPool implements AdminTransactionalPool {
     }
 
     if (sql.includes("LEFT JOIN circles_admin.sessions s")) {
-      const [after, limit] = values ?? [];
+      const [after, limit, appId] = values ?? [];
       const rows = this.operators
         .filter(operator => operator.active && (!after || operator.id > after))
         .sort((left, right) => left.id.localeCompare(right.id))
@@ -196,6 +210,7 @@ class MemorySessionPool implements AdminTransactionalPool {
           const active = this.sessions.filter(
             session =>
               session.operatorId === operator.id &&
+              session.appId === appId &&
               session.revokedAt === null &&
               session.visible !== false &&
               session.expiresAt.getTime() > Date.now()
@@ -216,12 +231,13 @@ class MemorySessionPool implements AdminTransactionalPool {
     }
 
     if (sql.includes("UPDATE circles_admin.sessions")) {
-      const [operatorId, fingerprint] = values ?? [];
+      const [operatorId, fingerprint, appId] = values ?? [];
       let rowCount = 0;
       for (const session of this.sessions) {
         if (
           session.operatorId === operatorId &&
           session.fingerprint !== fingerprint &&
+          session.appId === appId &&
           session.revokedAt === null &&
           session.visible !== false &&
           session.expiresAt.getTime() > Date.now()
@@ -291,6 +307,7 @@ function teamCalls(pool: MemorySessionPool) {
 describe("session controls service", () => {
   beforeEach(() => {
     vi.stubEnv("MANUS_JWT_SECRET", CURSOR_TEST_SECRET);
+    vi.stubEnv("MANUS_PROJECT_ID", OWN_APP_ID);
   });
 
   afterEach(() => {
@@ -314,6 +331,105 @@ describe("session controls service", () => {
     expect(sessionSql(pool)).not.toContain("created_at");
     expect(sessionSql(pool)).not.toContain("supabase_sessions");
     expect(pool.calls.map(call => call.sql)).toContain("COMMIT");
+  });
+
+  it("derives the app boundary server-side and excludes same-operator foreign-app sessions from self and team posture", async () => {
+    const foreignSibling = activeSession(
+      "f".repeat(64),
+      OPERATOR_ID,
+      new Date("2099-01-02T00:00:00.000Z"),
+      FOREIGN_APP_ID
+    );
+    const noOwnAppSessionOperator: OperatorRow = {
+      id: OTHER_OPERATOR_ID,
+      name: "Foreign-app-only operator",
+      openId: "foreign-app-only",
+      role: "admin",
+      active: true,
+    };
+    const foreignOnly = activeSession(
+      OTHER_FINGERPRINT,
+      OTHER_OPERATOR_ID,
+      new Date("2099-01-03T00:00:00.000Z"),
+      FOREIGN_APP_ID
+    );
+    const pool = new MemorySessionPool(
+      [
+        activeSession(CURRENT_FINGERPRINT),
+        activeSession(SIBLING_FINGERPRINT),
+        foreignSibling,
+        foreignOnly,
+      ],
+      [
+        {
+          id: OPERATOR_ID,
+          name: actor.name,
+          openId: actor.openId,
+          role: "owner",
+          active: true,
+        },
+        noOwnAppSessionOperator,
+      ]
+    );
+
+    const posture = await loadSessionPosture(pool, actor, { team: true });
+
+    expect(posture.self.otherActiveSessionCount).toBe(1);
+    expect(posture.team?.operators).toEqual([
+      {
+        operatorName: actor.name,
+        role: "owner",
+        activeSessionCount: 2,
+        nextSessionExpiryAt: "2099-01-01T00:00:00.000Z",
+      },
+      {
+        operatorName: noOwnAppSessionOperator.name,
+        role: "admin",
+        activeSessionCount: 0,
+        nextSessionExpiryAt: null,
+      },
+    ]);
+    expect(pool.calls.map(call => call.values)).toContainEqual([
+      OPERATOR_ID,
+      actor.openId,
+      CURRENT_FINGERPRINT,
+      OWN_APP_ID,
+    ]);
+    expect(pool.calls.map(call => call.values)).toContainEqual([
+      OPERATOR_ID,
+      CURRENT_FINGERPRINT,
+      OWN_APP_ID,
+    ]);
+    expect(teamCalls(pool)[0]?.values).toEqual([
+      null,
+      SESSION_TEAM_PAGE_LIMIT + 1,
+      OWN_APP_ID,
+    ]);
+    expect(sessionSql(pool)).toContain("s.app_id = $4");
+    expect(sessionSql(pool)).toContain("other_session.app_id = $3");
+    expect(sessionSql(pool)).toContain("AND s.app_id = $3");
+  });
+
+  it("fails closed without the server-side application identity before opening a transaction", async () => {
+    const pool = new MemorySessionPool();
+    vi.stubEnv("MANUS_PROJECT_ID", "");
+
+    await expect(loadSessionPosture(pool, actor)).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(pool.calls).toEqual([]);
+  });
+
+  it("rejects a caller-supplied app ID rather than selecting the app boundary from request input", async () => {
+    const pool = new MemorySessionPool();
+
+    await expect(
+      loadSessionPosture(pool, actor, {
+        team: true,
+        appId: FOREIGN_APP_ID,
+      })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(pool.calls).toEqual([]);
   });
 
   it("denies a team request after a live role downgrade while still deriving self authority from the durable session", async () => {
@@ -344,7 +460,11 @@ describe("session controls service", () => {
     );
     expect(JSON.stringify(posture)).not.toContain(OPERATOR_ID);
     const teamCall = teamCalls(pool)[0];
-    expect(teamCall?.values).toEqual([null, SESSION_TEAM_PAGE_LIMIT + 1]);
+    expect(teamCall?.values).toEqual([
+      null,
+      SESSION_TEAM_PAGE_LIMIT + 1,
+      OWN_APP_ID,
+    ]);
   });
 
   it("rejects a modified authentication tag and unsupported cursor version", async () => {
@@ -435,6 +555,7 @@ describe("session controls service", () => {
     expect(teamCalls(pool)[1]?.values).toEqual([
       sortedOperators[SESSION_TEAM_PAGE_LIMIT - 1]?.id,
       SESSION_TEAM_PAGE_LIMIT + 1,
+      OWN_APP_ID,
     ]);
   });
 
@@ -475,6 +596,40 @@ describe("session controls service", () => {
     ).toBe(false);
   });
 
+  it("rejects a same-operator foreign-app current fingerprint before any revoke update", async () => {
+    const foreignCurrent = activeSession(
+      OTHER_FINGERPRINT,
+      OPERATOR_ID,
+      new Date("2099-01-02T00:00:00.000Z"),
+      FOREIGN_APP_ID
+    );
+    const pool = new MemorySessionPool([
+      activeSession(CURRENT_FINGERPRINT),
+      activeSession(SIBLING_FINGERPRINT),
+      foreignCurrent,
+    ]);
+
+    await expect(
+      revokeOtherSessions(pool, {
+        ...actor,
+        sessionFingerprint: OTHER_FINGERPRINT,
+      })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(
+      pool.calls.some(call =>
+        call.sql.includes("UPDATE circles_admin.sessions")
+      )
+    ).toBe(false);
+    expect(
+      pool.sessions.find(session => session.fingerprint === SIBLING_FINGERPRINT)
+        ?.revokedAt
+    ).toBeNull();
+    expect(
+      pool.sessions.find(session => session.fingerprint === OTHER_FINGERPRINT)
+        ?.revokedAt
+    ).toBeNull();
+  });
+
   it("revokes only other active sessions for the mapped operator, preserves current and provider bindings, and records only a count", async () => {
     const expired = activeSession(
       "c".repeat(64),
@@ -485,13 +640,20 @@ describe("session controls service", () => {
       ...activeSession("d".repeat(64)),
       revokedAt: new Date("2026-01-01"),
     };
-    const foreign = activeSession("e".repeat(64), OTHER_OPERATOR_ID);
+    const foreignOperator = activeSession("e".repeat(64), OTHER_OPERATOR_ID);
+    const foreignAppSibling = activeSession(
+      "f".repeat(64),
+      OPERATOR_ID,
+      new Date("2099-01-02T00:00:00.000Z"),
+      FOREIGN_APP_ID
+    );
     const pool = new MemorySessionPool([
       activeSession(CURRENT_FINGERPRINT),
       activeSession(SIBLING_FINGERPRINT),
       expired,
       revoked,
-      foreign,
+      foreignOperator,
+      foreignAppSibling,
     ]);
 
     const result = await revokeOtherSessions(pool, actor);
@@ -514,8 +676,14 @@ describe("session controls service", () => {
         ?.revokedAt
     ).toBeNull();
     expect(
-      pool.sessions.find(session => session.fingerprint === foreign.fingerprint)
-        ?.revokedAt
+      pool.sessions.find(
+        session => session.fingerprint === foreignOperator.fingerprint
+      )?.revokedAt
+    ).toBeNull();
+    expect(
+      pool.sessions.find(
+        session => session.fingerprint === foreignAppSibling.fingerprint
+      )?.revokedAt
     ).toBeNull();
     expect(pool.providerBindings.get(SIBLING_FINGERPRINT)).toBe(
       "provider-binding-retained"
@@ -533,9 +701,14 @@ describe("session controls service", () => {
     const update = pool.calls.find(call =>
       call.sql.includes("UPDATE circles_admin.sessions")
     );
-    expect(update?.values).toEqual([OPERATOR_ID, CURRENT_FINGERPRINT]);
+    expect(update?.values).toEqual([
+      OPERATOR_ID,
+      CURRENT_FINGERPRINT,
+      OWN_APP_ID,
+    ]);
     expect(update?.values).not.toContain(actor.id);
     expect(update?.sql).toContain("fingerprint <> $2");
+    expect(update?.sql).toContain("app_id = $3");
     expect(sessionSql(pool)).not.toContain("created_at");
     expect(pool.calls.map(call => call.sql).join("\n")).not.toContain(
       "supabase_sessions"

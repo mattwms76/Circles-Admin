@@ -6,6 +6,12 @@ import { publicPlatformScript } from "./publicConfig";
 import { serveStatic, setupVite } from "./vite";
 import { registerAdminRoutes } from "../admin/routes";
 import { registerRequestBodyMiddleware } from "./request-body";
+import {
+  createDeploymentReadinessProbe,
+  registerDeploymentReadinessRoute,
+} from "../admin/deployment-readiness";
+import { getAdminPool } from "../db";
+import { getAdminConfigurationStatus } from "../admin/config";
 
 async function startServer() {
   const app = express();
@@ -18,6 +24,17 @@ async function startServer() {
   });
   app.get("/api/health", (_req, res) =>
     res.json({ status: "ok", service: "circles-admin" })
+  );
+  registerDeploymentReadinessRoute(
+    app,
+    createDeploymentReadinessProbe({
+      configuration: getAdminConfigurationStatus,
+      pool: getAdminPool,
+      emit: event => {
+        if (event.result !== "ready")
+          console.warn("Circles admin readiness:", JSON.stringify(event));
+      },
+    })
   );
   app.get("/api/platform/config.js", (_req, res) => {
     res

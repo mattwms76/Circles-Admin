@@ -16,6 +16,10 @@ import type {
 } from "@shared/admin";
 import { canAct } from "@shared/admin";
 import { isAdminEnforcementReady } from "./config";
+import {
+  isRetiredLiveAdminActionType,
+  retiredLiveAdminActionMessage,
+} from "./retired-actions";
 import type {
   AdminActionResult,
   AdminIdentity,
@@ -492,62 +496,6 @@ async function requireTarget(
   actor: AdminIdentity
 ): Promise<void> {
   switch (action.type) {
-    case "user.status":
-    case "user.verify": {
-      const result = await rows(
-        client,
-        `SELECT u.id::text, u."openId" AS open_id, u.role::text AS platform_role, EXISTS (SELECT 1 FROM circles_admin.operators o WHERE o.open_id = u."openId" AND o.status = 'active') AS is_operator FROM circles_app.users u WHERE u.id = $1::int`,
-        [action.id]
-      );
-      if (!result[0]) throw new AdminServiceError(404, "User not found");
-      if (result[0].open_id === actor.openId)
-        throw new AdminServiceError(
-          403,
-          "Administrators cannot change their own account state"
-        );
-      if (
-        action.type === "user.status" &&
-        (result[0].platform_role === "admin" || result[0].is_operator === true)
-      ) {
-        throw new AdminServiceError(
-          403,
-          "Administrator accounts are protected from account suspension"
-        );
-      }
-      return;
-    }
-    case "circle.status": {
-      const result = await rows(
-        client,
-        `SELECT id FROM circles_app.circles WHERE id = $1::int`,
-        [action.id]
-      );
-      if (!result[0]) throw new AdminServiceError(404, "Circle not found");
-      return;
-    }
-    case "post.status": {
-      const result = await rows(
-        client,
-        `SELECT p.id, u."openId" AS open_id FROM circles_app.posts p JOIN circles_app.users u ON u.id = p."authorId" WHERE p.id = $1::int`,
-        [action.id]
-      );
-      if (!result[0]) throw new AdminServiceError(404, "Post not found");
-      if (result[0].open_id === actor.openId)
-        throw new AdminServiceError(
-          403,
-          "Administrators cannot review their own post"
-        );
-      return;
-    }
-    case "stream.end": {
-      const result = await rows(
-        client,
-        `SELECT id FROM circles_app.streams WHERE id = $1::int`,
-        [action.id]
-      );
-      if (!result[0]) throw new AdminServiceError(404, "Stream not found");
-      return;
-    }
     case "report.resolve": {
       const authorization = await rows(
         client,
@@ -578,45 +526,6 @@ async function requireTarget(
   }
 }
 
-function entityState(
-  action: AdminAction
-): { kind: string; id: string; key: string; value: string | boolean } | null {
-  switch (action.type) {
-    case "user.status":
-      return {
-        kind: "user",
-        id: action.id,
-        key: "status",
-        value: action.value,
-      };
-    case "user.verify":
-      return {
-        kind: "user",
-        id: action.id,
-        key: "verified",
-        value: action.value,
-      };
-    case "circle.status":
-      return {
-        kind: "circle",
-        id: action.id,
-        key: "status",
-        value: action.value,
-      };
-    case "post.status":
-      return {
-        kind: "post",
-        id: action.id,
-        key: "status",
-        value: action.value,
-      };
-    case "stream.end":
-      return { kind: "stream", id: action.id, key: "status", value: "ended" };
-    default:
-      return null;
-  }
-}
-
 export async function executeAdminAction(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
@@ -624,14 +533,10 @@ export async function executeAdminAction(
   requestId: string,
   enforcementReady = isAdminEnforcementReady()
 ): Promise<AdminActionResult> {
-  // The legacy desired-state overlay can never safely end a source broadcast.
-  // Reject before opening a database connection so it cannot write an audit row
-  // or leave another overlay mutation behind. The supported path is the sealed
-  // native stream.forceEnd operation.
-  if (action.type === "stream.end") {
+  if (isRetiredLiveAdminActionType(action.type)) {
     throw new AdminServiceError(
       410,
-      "Legacy stream ending is unavailable; use the native stream force-end operation"
+      retiredLiveAdminActionMessage(action.type)
     );
   }
   const client = await pool.connect();
@@ -840,20 +745,7 @@ export async function executeAdminAction(
         [randomUUID(), action.id, actor.operatorId, action.value, action.note]
       );
     } else {
-      const state = entityState(action);
-      if (!state)
-        throw new AdminServiceError(400, "Unsupported administrative action");
-      await client.query(
-        `INSERT INTO circles_admin.entity_state (entity_kind, entity_id, state, enforcement_requested, enforced_at, updated_by, updated_at) VALUES ($1, $2, jsonb_build_object($3::text, $4::jsonb), $5, NULL, $6::uuid, now()) ON CONFLICT (entity_kind, entity_id) DO UPDATE SET state = circles_admin.entity_state.state || EXCLUDED.state, enforcement_requested = EXCLUDED.enforcement_requested, enforced_at = NULL, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-        [
-          state.kind,
-          state.id,
-          state.key,
-          JSON.stringify(state.value),
-          enforcementReady,
-          actor.operatorId,
-        ]
-      );
+      throw new AdminServiceError(400, "Unsupported administrative action");
     }
     await client.query(
       `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)`,

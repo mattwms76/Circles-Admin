@@ -77,7 +77,7 @@ describe("admin REST route contract", () => {
         },
         body: JSON.stringify({ type: "stream.end", id: "1", note: "Stop" }),
       });
-      expect(acceptedGate.status).toBe(401);
+      expect(acceptedGate.status).toBe(410);
       expect(acceptedGate.headers.get("access-control-allow-origin")).toBe(
         "https://admin.example.test"
       );

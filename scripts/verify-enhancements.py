@@ -16,11 +16,13 @@ env['CI'] = '1'
 env['REHEARSE_SECURITY_BUNDLE'] = '1'
 env['REHEARSE_FEATURE_READER'] = '1'
 env['REHEARSE_ADMIN_ENHANCEMENTS'] = '1'
+env['REHEARSE_PHASE01'] = '1'
 commands = [
     ('typescript', ['pnpm', 'check']),
     ('tests', ['pnpm', 'test']),
     ('build', ['pnpm', 'build']),
     ('postgres', ['bash', 'scripts/rehearse-admin.sh']),
+    ('runtime-boundary', ['bash', 'scripts/rehearse-runtime-boundary.sh']),
     ('executor-sealing', ['bash', 'scripts/rehearse-executor-sealing.sh']),
     ('whitespace', ['git', 'diff', '--check']),
 ]

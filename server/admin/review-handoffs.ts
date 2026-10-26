@@ -152,14 +152,34 @@ export async function checkReviewHandoffStorage(
            )
          )
          AND (SELECT count(*) FROM pg_catalog.pg_policy policy WHERE policy.polrelid = relation.oid) = 3
-         AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy policy WHERE policy.polrelid = relation.oid
-           AND (NOT policy.polpermissive OR policy.polroles <> ARRAY['circles_admin_runtime'::regrole::oid] OR policy.polcmd NOT IN ('r','a','d')))
+         AND NOT EXISTS (
+           SELECT 1
+           FROM (
+             VALUES
+               ('circles_admin_review_handoffs_runtime_select', 'r'::"char", 'true'::text, NULL::text),
+               ('circles_admin_review_handoffs_runtime_insert', 'a'::"char", NULL::text, 'true'::text),
+               ('circles_admin_review_handoffs_runtime_delete', 'd'::"char", 'true'::text, NULL::text)
+           ) expected(policy_name, policy_command, using_expression, check_expression)
+           LEFT JOIN pg_catalog.pg_policy policy
+             ON policy.polrelid = relation.oid
+            AND policy.polname = expected.policy_name
+           WHERE policy.oid IS NULL
+              OR policy.polcmd <> expected.policy_command
+              OR policy.polpermissive IS DISTINCT FROM true
+              OR policy.polroles IS DISTINCT FROM ARRAY['circles_admin_runtime'::regrole::oid]
+              OR (expected.using_expression IS NULL AND policy.polqual IS NOT NULL)
+              OR (expected.using_expression IS NOT NULL
+                  AND pg_catalog.pg_get_expr(policy.polqual, relation.oid) IS DISTINCT FROM expected.using_expression)
+              OR (expected.check_expression IS NULL AND policy.polwithcheck IS NOT NULL)
+              OR (expected.check_expression IS NOT NULL
+                  AND pg_catalog.pg_get_expr(policy.polwithcheck, relation.oid) IS DISTINCT FROM expected.check_expression)
+         )
          AND NOT has_table_privilege('circles_admin_native_executor', relation.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
          AND relation.relrowsecurity AND relation.relforcerowsecurity
          AND has_table_privilege('circles_admin_runtime', relation.oid, 'SELECT')
          AND has_table_privilege('circles_admin_runtime', relation.oid, 'INSERT')
          AND has_table_privilege('circles_admin_runtime', relation.oid, 'DELETE')
-         AND NOT has_table_privilege('circles_admin_runtime', relation.oid, 'UPDATE')
+         AND NOT has_table_privilege('circles_admin_runtime', relation.oid, 'UPDATE,TRUNCATE,REFERENCES,TRIGGER')
          AND NOT has_table_privilege('anon', relation.oid, 'SELECT')
          AND NOT has_table_privilege('authenticated', relation.oid, 'SELECT')
          AND NOT has_table_privilege('service_role', relation.oid, 'SELECT')

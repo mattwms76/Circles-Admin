@@ -65,6 +65,14 @@ function poolFor(
   };
 }
 
+async function storageCatalogQuery(ready: boolean): Promise<string> {
+  const { pool, client } = poolFor(sql =>
+    sql.includes("FROM pg_catalog.pg_class relation") ? [{ ready }] : []
+  );
+  expect(await checkReviewHandoffStorage(pool)).toBe(ready);
+  return client.calls[0]?.sql ?? "";
+}
+
 function activeOperator(role: AdminIdentity["role"] = "moderator"): Row[] {
   return [
     {
@@ -170,6 +178,76 @@ describe("review handoff contracts", () => {
     expect(
       client.calls.some(call => call.sql.includes("circles_app.memberships"))
     ).toBe(false);
+  });
+});
+
+describe("review handoff prepared-policy catalog", () => {
+  it("rejects runtime UPDATE, TRUNCATE, REFERENCES and TRIGGER ACL drift", async () => {
+    const query = await storageCatalogQuery(false);
+    expect(query).toContain(
+      "NOT has_table_privilege('circles_admin_runtime', relation.oid, 'UPDATE,TRUNCATE,REFERENCES,TRIGGER')"
+    );
+  });
+
+  it("requires only the exact permissive runtime SELECT, INSERT, and DELETE policies", async () => {
+    const query = await storageCatalogQuery(true);
+
+    expect(query).toContain(
+      "('circles_admin_review_handoffs_runtime_select', 'r'::\"char\", 'true'::text, NULL::text)"
+    );
+    expect(query).toContain(
+      "('circles_admin_review_handoffs_runtime_insert', 'a'::\"char\", NULL::text, 'true'::text)"
+    );
+    expect(query).toContain(
+      "('circles_admin_review_handoffs_runtime_delete', 'd'::\"char\", 'true'::text, NULL::text)"
+    );
+    expect(query).toContain(
+      "(SELECT count(*) FROM pg_catalog.pg_policy policy WHERE policy.polrelid = relation.oid) = 3"
+    );
+    expect(query).toContain("policy.polcmd <> expected.policy_command");
+    expect(query).toContain("policy.polpermissive IS DISTINCT FROM true");
+    expect(query).toContain(
+      "policy.polroles IS DISTINCT FROM ARRAY['circles_admin_runtime'::regrole::oid]"
+    );
+    expect(query).toContain(
+      "expected.using_expression IS NULL AND policy.polqual IS NOT NULL"
+    );
+    expect(query).toContain(
+      "expected.check_expression IS NULL AND policy.polwithcheck IS NOT NULL"
+    );
+    expect(query).toContain(
+      "pg_catalog.pg_get_expr(policy.polqual, relation.oid) IS DISTINCT FROM expected.using_expression"
+    );
+    expect(query).toContain(
+      "pg_catalog.pg_get_expr(policy.polwithcheck, relation.oid) IS DISTINCT FROM expected.check_expression"
+    );
+  });
+
+  it.each([
+    [
+      "an INSERT policy with WITH CHECK(false)",
+      "pg_catalog.pg_get_expr(policy.polwithcheck, relation.oid) IS DISTINCT FROM expected.check_expression",
+    ],
+    [
+      "a duplicate SELECT with no INSERT policy",
+      "('circles_admin_review_handoffs_runtime_insert', 'a'::\"char\", NULL::text, 'true'::text)",
+    ],
+    [
+      "an extra policy",
+      "(SELECT count(*) FROM pg_catalog.pg_policy policy WHERE policy.polrelid = relation.oid) = 3",
+    ],
+    [
+      "a policy for a foreign role",
+      "policy.polroles IS DISTINCT FROM ARRAY['circles_admin_runtime'::regrole::oid]",
+    ],
+    [
+      "a policy with the wrong command",
+      "policy.polcmd <> expected.policy_command",
+    ],
+    ["a nonpermissive policy", "policy.polpermissive IS DISTINCT FROM true"],
+  ])("fails closed when catalog metadata reports %s", async (_case, guard) => {
+    const query = await storageCatalogQuery(false);
+    expect(query).toContain(guard);
   });
 });
 
