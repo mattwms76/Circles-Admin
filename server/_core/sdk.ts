@@ -457,16 +457,15 @@ class SDKServer {
     return this.authenticateAdminToken(tokens[0]);
   }
 
-  /** Preview bootstrap exchanges a provider-signed identity for a new, 12-hour durable admin session. */
+  /**
+   * Restores only an already-authorized durable application session. Preview
+   * identity assertions do not have an independently verified issuer/audience/
+   * purpose contract here, so they must not be converted into application
+   * sessions. Fresh credentials continue through the OAuth or Supabase flows.
+   */
   async bootstrapAdminSession(
-    previewBearer: string
+    token: string
   ): Promise<{ token: string; actor: AdminIdentity }> {
-    const signed = await this.verifySignedSession(previewBearer);
-    if (!signed) throw new AdminAuthenticationError("Invalid Preview session");
-    const token = await this.createSessionToken(signed.openId, {
-      name: signed.name,
-      expiresInMs: ADMIN_SESSION_TTL_MS,
-    });
     const actor = await this.authenticateAdminToken(token);
     return { token, actor };
   }

@@ -39,7 +39,7 @@ Private messages/conversations, auth fingerprints, signaling payloads, post/uplo
 
 Read `docs/mobile-schema-parity.md` and `docs/production-activation.md`. Migrations are not automatically applied. The runtime credential is currently absent and production still has zero `circles_admin` tables. No production records were inspected or modified. Source mobile repository `3992f685ecf3863de1e2c589a12cd32de5cad282` was read-only.
 
-TypeScript, **134 unit/rendering/HTTP tests** and the production build pass. With PostgreSQL 16 tooling, `bash scripts/rehearse-admin.sh` runs **12 control-plane, 14 native and 11 Auth/RLS checks** in a UTF-8 disposable Unix-socket cluster, under the verified non-superuser owner capability shape. It includes all selected structures, inspected message authorization and synthetic rows only, then cleans up. The optional separately prepared reader adds three checks. This is not real-account/Supabase PostgreSQL 17 or mobile-device validation.
+TypeScript, **149 unit/rendering/HTTP tests** and the production build pass. With PostgreSQL 16 tooling, `bash scripts/rehearse-admin.sh` runs **12 control-plane, 14 native and 11 Auth/RLS checks** in a UTF-8 disposable Unix-socket cluster, under the verified non-superuser owner capability shape. It includes all selected structures, inspected message authorization and synthetic rows only, then cleans up. The optional separately prepared reader adds three checks. This is not real-account/Supabase PostgreSQL 17 or mobile-device validation.
 
 The source explorer supports bounded historical paging/search. Overview snapshots remain at most 100 records per directory, 20 memberships per circle and 200 audit entries; 90-day analytics and platform totals are separate aggregates. Protected/system tables are not CRUD consoles. Full live parity remains pending approved production activation and real-account verification.
 
@@ -54,3 +54,7 @@ The panel prepares separate Supabase password/TOTP sign-in with server-verified 
 Snapshot directories are role-projected; named force-ending follows the mobile lease-before-stream lock order. Live Team/Audit directories use bounded server pagination. Analytics describe retained records, not event history or DAU. Branding settings remain editable, but five feature controls stay read-only until a separately approved app consumer is verified ready; `reportThreshold` is unimplemented.
 
 The separately prepared [mobile reader contract](docs/mobile-feature-reader-contract.md) contains exactly five validated keys and a shared settings-row lock. Its SQL is excluded from the security installation. Source preparation and offline tests are not live provisioning or application activation.
+
+## High-priority audit fixes
+
+The focused [remediation review](docs/high-priority-remediation.md) explains the original token-renewal/executor-role reproductions, same-token durable restoration, strict executor sealing and patched non-inflating request parsing. All 18 audited formatting failures are corrected. Prepared SQL is not applied automatically, and older installation approvals do not authorize the regenerated bundle. Other audit findings are outside this focused fix.

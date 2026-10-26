@@ -49,13 +49,11 @@ The publishable key is browser-safe, not a database password. Do not substitute 
 Review and rehearse the exact scripts first. Production currently has no `circles_admin` tables, so the existing base/control-plane and native installation scripts are prerequisites:
 
 ```sh
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f drizzle/migrations/0001_circles_admin_schema.sql
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-grants.sql
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-parity-grants.sql
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f drizzle/migrations/0002_supabase_admin_security.sql
+python3 scripts/build-security-bundle.py
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-security-install.sql
 ```
 
-These commands are documentation only. The application does not auto-migrate. Applying the reviewed bundle to live Supabase requires explicit approval; real-account provisioning is a separate approved action. Runtime database credentials, actual MFA sign-in, correct browser origin/cookie handling and authenticated mobile/provider checks remain open until performed. No changes are made to alternate `public`/`private` models, storage, mobile auth secrets or real user roles by preparing this update.
+These commands are documentation only. Review the exact regenerated bundle hash and obtain new production-change approval before executing it. Split source scripts are disposable-rehearsal inputs, not the production installation path. The bundle includes the additive executor sealing check and must reject unsafe retained memberships, role attributes or function grants atomically. The application does not auto-migrate. Real-account provisioning remains separately approved; runtime credentials, actual MFA, browser cookies and authenticated provider checks remain open. This preparation changes no alternate model, storage, mobile secret or real user role.
 
 ## References
 
@@ -71,4 +69,4 @@ Supabase MFA is mandatory for **Supabase-bound** admin sessions. Existing Manus 
 
 ### Reviewed deployment bundle
 
-`integration/circles-admin-security-install.sql` combines the four prerequisite/security scripts in one outer transaction. `scripts/build-security-bundle.py` produces it and `docs/supabase-security-bundle.json` records the exact source and bundle hashes. The bundle installs administrator structures and policies, but provisions **no real account, source role promotion or database password**. The optional five-key reader is deliberately excluded from this bundle and remains preparation-only.
+`integration/circles-admin-security-install.sql` combines prerequisite/security scripts and the additive native-executor sealing guard in one outer transaction. `scripts/build-security-bundle.py` produces it and `docs/supabase-security-bundle.json` records the exact source and bundle hashes. The bundle installs administrator structures and policies, but provisions **no real account, source role promotion or database password**. The optional five-key reader is deliberately excluded and remains preparation-only.

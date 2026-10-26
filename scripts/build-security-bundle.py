@@ -11,6 +11,7 @@ FILES = [
     "integration/circles-admin-grants.sql",
     "integration/circles-admin-parity-grants.sql",
     "drizzle/migrations/0002_supabase_admin_security.sql",
+    "drizzle/migrations/0003_native_executor_sealing.sql",
 ]
 OUTPUT = ROOT / "integration/circles-admin-security-install.sql"
 
