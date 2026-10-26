@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import SessionControls from "@/admin/SessionControls";
+import * as React from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import {
   LayoutDashboard,
@@ -43,6 +45,7 @@ const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
 const Operations = lazy(() => import("@/pages/admin/Operations"));
 const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
 import { useAdmin } from "@/admin/useAdmin";
+import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
@@ -73,21 +76,140 @@ function Brand() {
     </div>
   );
 }
-function Console() {
+type SearchResult = {
+  label: string;
+  sub: string;
+  route: string;
+  term: string;
+};
+
+export function GlobalSearch({
+  query,
+  setQuery,
+  results,
+  onSelect,
+}: {
+  query: string;
+  setQuery: (query: string) => void;
+  results: SearchResult[];
+  onSelect: (result: SearchResult) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const resultsId = `${id}-results`;
+  const showResults = open && Boolean(query.trim());
+
+  useEffect(() => setActiveIndex(-1), [query]);
+
+  const select = (result: SearchResult) => {
+    onSelect(result);
+    setOpen(false);
+    setActiveIndex(-1);
+  };
+
+  return (
+    <div
+      className="global-search"
+      ref={searchRef}
+      onBlur={event => {
+        const next = event.relatedTarget as Node | null;
+        if (!next || !searchRef.current?.contains(next)) {
+          setOpen(false);
+          setActiveIndex(-1);
+        }
+      }}
+    >
+      <Search size={16} aria-hidden="true" />
+      <input
+        ref={inputRef}
+        data-global-search-input
+        value={query}
+        onChange={event => setQuery(event.target.value)}
+        onFocus={() => setOpen(true)}
+        onKeyDown={event => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setOpen(false);
+            setActiveIndex(-1);
+            return;
+          }
+          if (!results.length) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setOpen(true);
+            setActiveIndex(index => (index + 1) % results.length);
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setOpen(true);
+            setActiveIndex(index =>
+              index <= 0 ? results.length - 1 : index - 1
+            );
+          } else if (event.key === "Enter" && activeIndex >= 0) {
+            event.preventDefault();
+            select(results[activeIndex]);
+          }
+        }}
+        placeholder="Search your workspace…"
+        role="combobox"
+        aria-label="Search your workspace"
+        aria-autocomplete="list"
+        aria-controls={resultsId}
+        aria-expanded={showResults}
+        aria-activedescendant={
+          activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined
+        }
+      />
+      <kbd>⌘ K</kbd>
+      {showResults && (
+        <div className="search-results" id={resultsId} role="listbox">
+          <div className="eyebrow">WORKSPACE RESULTS</div>
+          {results.length ? (
+            results.map((result, index) => (
+              <button
+                type="button"
+                id={`${id}-option-${index}`}
+                role="option"
+                aria-selected={activeIndex === index}
+                key={`${result.route}-${index}`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => select(result)}
+              >
+                <Search size={15} aria-hidden="true" />
+                <span>
+                  <strong>{result.label}</strong>
+                  <small>{result.sub}</small>
+                </span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </button>
+            ))
+          ) : (
+            <p role="status">
+              No matches. Try a name, circle or report number.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Console() {
   const admin = useAdmin();
   const { data } = admin;
   const [location, navigate] = useLocation();
   const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
   const page = navigation.some(([p]) => p === key) ? key : "overview";
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [connection, setConnection] = useState(false);
   const [help, setHelp] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [connectionError, setConnectionError] = useState("");
   const [resetConfirm, setResetConfirm] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const mobileNavigationTrigger = useRef<HTMLButtonElement>(null);
   const pending = data.reports.filter(r =>
     ["open", "reviewing"].includes(r.status)
   );
@@ -95,10 +217,10 @@ function Console() {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        input.current?.focus();
-      }
-      if (e.key === "Escape") {
-        setFocused(false);
+        document
+          .querySelector<HTMLInputElement>("[data-global-search-input]")
+          ?.focus();
+      } else if (e.key === "Escape") {
         setMobile(false);
       }
     };
@@ -146,19 +268,15 @@ function Console() {
     : [];
   const go = (target: string) => {
     setQuery("");
-    setFocused(false);
     navigate(target);
   };
   return (
     <div className="admin-app">
-      {mobile && (
-        <button
-          className="mobile-scrim"
-          aria-label="Close navigation"
-          onClick={() => setMobile(false)}
-        />
-      )}
-      <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
+      <AccessibleNavigation
+        open={mobile}
+        onOpenChange={setMobile}
+        triggerRef={mobileNavigationTrigger}
+      >
         <Link
           href="/"
           className="brand-link"
@@ -246,13 +364,16 @@ function Console() {
             <ChevronDown size={15} />
           </button>
         </div>
-      </aside>
+      </AccessibleNavigation>
       <div className="main-shell">
         <header className="topbar">
           <div className="topbar-left">
             <button
+              ref={mobileNavigationTrigger}
               className="icon-button mobile-menu"
               aria-label="Open navigation"
+              aria-expanded={mobile}
+              aria-controls="main-navigation"
               onClick={() => setMobile(true)}
             >
               <Menu size={20} />
@@ -263,45 +384,15 @@ function Console() {
             </span>
           </div>
           <div className="topbar-right">
-            <div className="global-search">
-              <Search size={16} />
-              <input
-                ref={input}
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setTimeout(() => setFocused(false), 150)}
-                placeholder="Search your workspace…"
-                aria-label="Search your workspace"
-              />
-              <kbd>⌘ K</kbd>
-              {focused && query && (
-                <div className="search-results">
-                  <div className="eyebrow">WORKSPACE RESULTS</div>
-                  {results.length ? (
-                    results.map((r, i) => (
-                      <button
-                        key={`${r.route}-${i}`}
-                        onClick={() => {
-                          navigate(r.route);
-                          setQuery(r.term);
-                          setFocused(false);
-                        }}
-                      >
-                        <Search size={15} />
-                        <span>
-                          <strong>{r.label}</strong>
-                          <small>{r.sub}</small>
-                        </span>
-                        <ArrowUpRight size={14} />
-                      </button>
-                    ))
-                  ) : (
-                    <p>No matches. Try a name, circle or report number.</p>
-                  )}
-                </div>
-              )}
-            </div>
+            <GlobalSearch
+              query={query}
+              setQuery={setQuery}
+              results={results}
+              onSelect={result => {
+                navigate(result.route);
+                setQuery(result.term);
+              }}
+            />
             <span className="topbar-divider" />
             <button
               className="environment-badge"
@@ -364,7 +455,7 @@ function Console() {
             <ArrowUpRight size={13} />
           </button>
         </div>
-        <main className="workspace-content" id="main-content">
+        <main className="workspace-content" id="main-content" tabIndex={-1}>
           <Suspense
             fallback={
               <div className="empty-state" role="status">
@@ -382,7 +473,7 @@ function Console() {
               </Route>
               <Route path="/data">
                 <DataWorkspace
-                  key={`${data.actor.id}-${data.actor.role}-${data.connection.mode}`}
+                  key={`${data.actor.operatorId ?? data.actor.id}-${data.actor.role}-${data.connection.mode}`}
                   data={data}
                   search={query}
                 />
@@ -396,7 +487,7 @@ function Console() {
                       p
                     ) ? (
                       <DataWorkspace
-                        key={`${data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
+                        key={`${data.actor.operatorId ?? data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
                         data={data}
                         search={query}
                         initialTable={
@@ -420,7 +511,7 @@ function Console() {
                       />
                     ) : (
                       <Operations
-                        key={`${data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
+                        key={`${data.actor.operatorId ?? data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
                         page={p}
                         data={data}
                         onAction={admin.onAction}
@@ -553,6 +644,12 @@ function Console() {
               </Suspense>
             )}
           </div>
+          {connection && data.connection.mode === "live" ? (
+            <SessionControls
+              key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}
+              data={data}
+            />
+          ) : null}
           <div className="dialog-footer-row">
             {data.connection.mode === "demo" ? (
               <button
@@ -719,7 +816,16 @@ function Console() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={event => {
+          event.preventDefault();
+          const main = document.getElementById("main-content");
+          main?.focus();
+          window.location.hash = "main-content";
+        }}
+      >
         Skip to content
       </a>
       <Toaster position="bottom-right" richColors />

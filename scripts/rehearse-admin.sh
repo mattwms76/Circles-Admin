@@ -42,3 +42,8 @@ if [[ "${REHEARSE_FEATURE_READER:-0}" == "1" ]]; then
   "${PSQL[@]}" -q -f "$ROOT/integration/circles-mobile-feature-reader.sql" >/dev/null
   REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-feature-reader.ts
 fi
+if [[ "${REHEARSE_ADMIN_ENHANCEMENTS:-0}" == "1" ]]; then
+  "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0004_admin_review_handoffs.sql" >/dev/null
+  REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-review-handoffs.ts
+  REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-admin-enhancements.ts
+fi

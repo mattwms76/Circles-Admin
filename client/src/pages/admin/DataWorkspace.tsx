@@ -1,3 +1,11 @@
+import SavedViewsPanel from "@/admin/SavedViewsPanel";
+import SchemaDriftPanel from "@/admin/SchemaDriftPanel";
+import { ReviewHandoffsPanel } from "@/admin/ReviewHandoffsPanel";
+import {
+  canLoadSavedView,
+  validateSavedView,
+  type SavedView,
+} from "@shared/enhancements/saved-views";
 import * as React from "react";
 import {
   AlertTriangle,
@@ -31,7 +39,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useDataWorkspace } from "@/admin/useData";
+import { AdminDataError, useDataWorkspace } from "@/admin/useData";
 
 export interface DataWorkspaceProps {
   data: AdminSnapshot;
@@ -42,6 +50,13 @@ export interface DataWorkspaceProps {
 type CapturedTable = (typeof MOBILE_SCHEMA.tables)[number];
 type NativeActionType = NativeAction["type"];
 type Row = Record<string, unknown>;
+
+interface PendingSavedLoad {
+  view: SavedView;
+  identity: string;
+  resolve: () => void;
+  reject: (reason: unknown) => void;
+}
 
 const MAX_PAGE_SIZE = 50;
 const DEFAULT_PAGE_SIZE = 25;
@@ -366,6 +381,12 @@ function pageRequestKey({
   scope: string;
 }) {
   return JSON.stringify({ table, q, offset, limit, scope });
+}
+
+function savedLoadContextError() {
+  return new AdminDataError(
+    "The saved view could not be loaded because the active operator, role, or connection changed."
+  );
 }
 
 function SchemaField({
@@ -993,6 +1014,14 @@ export function DataWorkspace({
   search,
   initialTable = "circles",
 }: DataWorkspaceProps) {
+  const actorIdentity = `${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`;
+  const workspaceIdentity = `${data.connection.mode}:${actorIdentity}`;
+  const workspaceIdentityRef = React.useRef(workspaceIdentity);
+  const priorWorkspaceIdentityRef = React.useRef(workspaceIdentity);
+  const pendingSavedLoadRef = React.useRef<PendingSavedLoad | null>(null);
+  // Keep this current during render so late responses cannot populate a newly
+  // selected mode, operator, or role before its cleanup effects run.
+  workspaceIdentityRef.current = workspaceIdentity;
   const {
     schema,
     schemaState,
@@ -1004,8 +1033,14 @@ export function DataWorkspace({
     requestPage,
     clearPage,
     runNativeAction,
-  } = useDataWorkspace({ mode: data.connection.mode, actorId: data.actor.id });
+  } = useDataWorkspace({
+    mode: data.connection.mode,
+    actorId: actorIdentity,
+  });
 
+  const [savedLoad, setSavedLoad] = React.useState<PendingSavedLoad | null>(
+    null
+  );
   const [selectedTable, setSelectedTable] =
     React.useState<MobileTable>(initialTable);
   const [query, setQuery] = React.useState(search);
@@ -1072,6 +1107,20 @@ export function DataWorkspace({
   const viewContextRef = React.useRef(viewContext);
   viewContextRef.current = viewContext;
 
+  const rejectPendingSavedLoad = React.useCallback((error: Error) => {
+    const pending = pendingSavedLoadRef.current;
+    if (!pending) return;
+    pendingSavedLoadRef.current = null;
+    pending.reject(error);
+  }, []);
+
+  React.useEffect(() => {
+    if (priorWorkspaceIdentityRef.current === workspaceIdentity) return;
+    priorWorkspaceIdentityRef.current = workspaceIdentity;
+    rejectPendingSavedLoad(savedLoadContextError());
+    setSavedLoad(null);
+  }, [workspaceIdentity, rejectPendingSavedLoad]);
+
   React.useEffect(() => {
     setQuery(search);
     clearPage();
@@ -1079,6 +1128,12 @@ export function DataWorkspace({
 
   React.useEffect(() => {
     setQuery(search);
+    rejectPendingSavedLoad(
+      new AdminDataError(
+        "The saved view could not be loaded because the workspace search context changed."
+      )
+    );
+    setSavedLoad(null);
     setScope("");
     setSelectedRow(null);
     setDetailOpen(false);
@@ -1087,7 +1142,7 @@ export function DataWorkspace({
     setActionError("");
     setActionSuccess("");
     clearPage();
-  }, [data.actor.id, data.connection.mode, clearPage, search]);
+  }, [workspaceIdentity, clearPage, rejectPendingSavedLoad, search]);
 
   React.useEffect(() => {
     // A typed query/scope is a new source context. Abort the old request and
@@ -1102,6 +1157,103 @@ export function DataWorkspace({
     setRequestedPageKey(null);
     clearPage();
   }, [selectedTable, query, scope, limit, clearPage]);
+
+  React.useEffect(() => {
+    if (!savedLoad) return;
+    if (savedLoad.identity !== workspaceIdentity) {
+      if (pendingSavedLoadRef.current === savedLoad)
+        rejectPendingSavedLoad(savedLoadContextError());
+      setSavedLoad(current => (current === savedLoad ? null : current));
+      return;
+    }
+    if (
+      selectedTable !== savedLoad.view.table ||
+      query !== savedLoad.view.q ||
+      scope !== savedLoad.view.scope ||
+      limit !== savedLoad.view.limit
+    )
+      return;
+    const request = {
+      table: savedLoad.view.table,
+      q: savedLoad.view.q,
+      scope: savedLoad.view.scope,
+      limit: savedLoad.view.limit,
+      offset: 0,
+    };
+    // This effect deliberately runs after the typed-context cleanup above.
+    // Starting the source request earlier would let that cleanup abort it.
+    setSavedLoad(current => (current === savedLoad ? null : current));
+    setRequestedPageKey(pageRequestKey(request));
+    void requestPage(request, { throwOnError: true })
+      .then(next => {
+        if (
+          pendingSavedLoadRef.current !== savedLoad ||
+          workspaceIdentityRef.current !== savedLoad.identity ||
+          !next
+        ) {
+          throw savedLoadContextError();
+        }
+        pendingSavedLoadRef.current = null;
+        savedLoad.resolve();
+      })
+      .catch(error => {
+        if (pendingSavedLoadRef.current !== savedLoad) return;
+        pendingSavedLoadRef.current = null;
+        savedLoad.reject(error);
+      });
+  }, [
+    savedLoad,
+    selectedTable,
+    query,
+    scope,
+    limit,
+    requestPage,
+    workspaceIdentity,
+    rejectPendingSavedLoad,
+  ]);
+
+  function loadSavedView(view: SavedView): Promise<void> {
+    const validated = validateSavedView(view);
+    if (!validated.ok)
+      return Promise.reject(new AdminDataError(validated.error));
+    if (!canLoadSavedView(validated.value, data.actor.role, schema.policies)) {
+      return Promise.reject(
+        new AdminDataError(
+          "This saved view is unavailable with the current role. Its saved scope does not grant source access."
+        )
+      );
+    }
+
+    rejectPendingSavedLoad(
+      new AdminDataError(
+        "A newer saved-view load replaced this pending request."
+      )
+    );
+    clearPage();
+    setRequestedPageKey(null);
+    setSelectedTable(validated.value.table);
+    setQuery(validated.value.q);
+    setScope(validated.value.scope);
+    setLimit(validated.value.limit);
+    if (data.connection.mode !== "live") {
+      return Promise.reject(
+        new AdminDataError(
+          "Saved view preference was restored. Demo is metadata-only, so no live source API request was made and no rows were loaded."
+        )
+      );
+    }
+
+    return new Promise<void>((resolve, reject) => {
+      const pending: PendingSavedLoad = {
+        view: validated.value,
+        identity: workspaceIdentity,
+        resolve,
+        reject,
+      };
+      pendingSavedLoadRef.current = pending;
+      setSavedLoad(pending);
+    });
+  }
 
   function selectTable(table: MobileTable) {
     setSelectedTable(table);
@@ -1239,13 +1391,6 @@ export function DataWorkspace({
           rows. Live row browsing and source-backed controls require an
           authorized, ready source connection.
         </p>
-        {schema.issues.length ? (
-          <ul className="parity-issues">
-            {schema.issues.map(issue => (
-              <li key={issue}>{issue}</li>
-            ))}
-          </ul>
-        ) : null}
         {schemaState === "error" ? (
           <div className="page-note page-note-error" role="alert">
             <strong>Live source status is unavailable.</strong> {schemaError}
@@ -1260,6 +1405,26 @@ export function DataWorkspace({
         ) : null}
       </section>
 
+      <SchemaDriftPanel status={schema} diagnostics={schema.diagnostics} />
+      <SavedViewsPanel
+        key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}
+        identity={{
+          mode: data.connection.mode,
+          operatorId: data.actor.operatorId ?? data.actor.id,
+          role: data.actor.role,
+        }}
+        current={{ table: selectedTable, q: query, scope: scope.trim(), limit }}
+        policies={schema.policies}
+        onLoad={loadSavedView}
+      />
+      {selectedTable === "moderationCases" && scope.trim() ? (
+        <ReviewHandoffsPanel
+          key={`${data.actor.operatorId ?? data.actor.id}:${data.actor.role}:${data.connection.mode}:${scope.trim()}`}
+          data={data}
+          circleId={scope.trim()}
+          onResolved={() => browse(0)}
+        />
+      ) : null}
       <div className="parity-workspace-grid">
         <aside
           className="panel parity-table-selector"
