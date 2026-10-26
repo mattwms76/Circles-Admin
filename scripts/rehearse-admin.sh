@@ -33,6 +33,7 @@ else
   "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-grants.sql" >/dev/null
   "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-parity-grants.sql" >/dev/null
   "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0002_supabase_admin_security.sql" >/dev/null
+  "${PSQL[@]}" -q -f "$ROOT/drizzle/migrations/0003_native_executor_sealing.sql" >/dev/null
 fi
 REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-admin.ts
 REHEARSAL_SOCKET="$CLUSTER" pnpm exec tsx scripts/rehearse-parity.ts

@@ -7,12 +7,19 @@ type Row = Record<string, unknown>;
 
 type Metadata = {
   functions: Row[];
+  executorOwnedFunctions: Row[];
   role: Row;
+  roleEdges: Row[];
   relations: Row[];
   policies: Row[];
 };
 
 const functionContracts = [
+  ["native_require_actor", "uuid, text, text"],
+  [
+    "native_append_audit",
+    "uuid, text, text, integer, uuid, text, text, text, text, text, jsonb",
+  ],
   [
     "native_profile_correct",
     "uuid, text, text, uuid, text, text, integer, text, text, text",
@@ -103,11 +110,17 @@ class MockCatalogClient implements AdminQueryClient {
     values?: readonly unknown[]
   ): Promise<QueryResult<R>> {
     this.calls.push({ sql, values });
+    if (sql.includes("owner.rolname = $1")) {
+      return { rows: this.metadata.executorOwnedFunctions as R[] };
+    }
     if (sql.includes("oidvectortypes(p.proargtypes)")) {
       return { rows: this.metadata.functions as R[] };
     }
     if (sql.includes("executor.rolcanlogin")) {
       return { rows: [this.metadata.role] as R[] };
+    }
+    if (sql.includes("WITH RECURSIVE incoming")) {
+      return { rows: this.metadata.roleEdges as R[] };
     }
     if (sql.includes("a.attname AS column_name")) {
       return { rows: this.metadata.relations as R[] };
@@ -177,25 +190,44 @@ function relationRows(): Row[] {
 
 function acceptedMetadata(): Metadata {
   return {
-    functions: functionContracts.map(([proname, argtypes]) => ({
+    functions: functionContracts.map(([proname, argtypes], index) => ({
       proname,
       argtypes,
       prokind: "f",
       prosecdef: true,
       owner_name: "circles_admin_native_executor",
       function_config: ["search_path=pg_catalog, circles_admin, circles_app"],
-      runtime_execute: true,
+      runtime_execute: index >= 2,
       public_execute: false,
+      named_execute_grantees: index >= 2 ? ["circles_admin_runtime"] : [],
+    })),
+    executorOwnedFunctions: functionContracts.map(([proname, argtypes]) => ({
+      schema_name: "circles_admin",
+      proname,
+      argtypes,
     })),
     role: {
       executor_can_login: false,
       executor_is_superuser: false,
+      executor_can_create_role: false,
       executor_bypasses_rls: false,
       executor_inherits: false,
       runtime_exists: true,
       runtime_can_set_executor: false,
       runtime_is_executor_member: false,
+      admin_schema_owner: "postgres",
     },
+    roleEdges: [
+      {
+        direction: "incoming",
+        depth: 1,
+        member_name: "postgres",
+        role_name: "circles_admin_native_executor",
+        admin_option: true,
+        inherit_option: false,
+        set_option: false,
+      },
+    ],
     relations: relationRows(),
     policies: [
       {
@@ -237,7 +269,7 @@ describe("native capability catalogue readiness", () => {
     const client = new MockCatalogClient(acceptedMetadata());
 
     await expect(nativeCapabilityIssues(client)).resolves.toEqual([]);
-    expect(client.calls).toHaveLength(4);
+    expect(client.calls).toHaveLength(6);
     for (const call of client.calls) {
       expect(call.sql).toContain("pg_catalog");
       expect(call.sql).toMatch(/LIMIT\s+\d+/);
@@ -252,8 +284,8 @@ describe("native capability catalogue readiness", () => {
 
   it("rejects a same-name native operation without the exact oidvectortypes signature", async () => {
     const metadata = acceptedMetadata();
-    metadata.functions[0] = {
-      ...metadata.functions[0],
+    metadata.functions[2] = {
+      ...metadata.functions[2],
       argtypes: "uuid, text, text, integer",
     };
 
@@ -267,6 +299,7 @@ describe("native capability catalogue readiness", () => {
   it("rejects an executor role with unsafe attributes", async () => {
     const metadata = acceptedMetadata();
     metadata.role.executor_can_login = true;
+    metadata.role.executor_can_create_role = true;
     metadata.role.executor_bypasses_rls = true;
 
     await expect(
@@ -274,6 +307,7 @@ describe("native capability catalogue readiness", () => {
     ).resolves.toEqual(
       expect.arrayContaining([
         "Native executor must be NOLOGIN",
+        "Native executor must be NOCREATEROLE",
         "Native executor must be NOBYPASSRLS",
       ])
     );
@@ -292,6 +326,53 @@ describe("native capability catalogue readiness", () => {
         "Admin runtime may not be a native executor member",
       ])
     );
+  });
+
+  it("rejects a creator edge that retains SET or INHERIT capability", async () => {
+    const metadata = acceptedMetadata();
+    metadata.roleEdges[0] = {
+      ...metadata.roleEdges[0],
+      set_option: true,
+    };
+
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toContain(
+      "Native executor has an unapproved incoming membership edge"
+    );
+  });
+
+  it("rejects unexpected named EXECUTE grantees and executor-owned helpers", async () => {
+    const metadata = acceptedMetadata();
+    metadata.functions[2] = {
+      ...metadata.functions[2],
+      named_execute_grantees: ["circles_admin_runtime", "stale_sql_role"],
+    };
+    metadata.executorOwnedFunctions.push({
+      proname: "native_stale_public_helper",
+      argtypes: "",
+    });
+
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toEqual(
+      expect.arrayContaining([
+        "native_profile_correct: named EXECUTE grantees differ from the reviewed contract",
+        "Native executor owns an unexpected callable helper",
+      ])
+    );
+  });
+
+  it("rejects a same-name executor-owned helper in a foreign schema", async () => {
+    const metadata = acceptedMetadata();
+    metadata.executorOwnedFunctions.push({
+      schema_name: "public",
+      proname: "native_circle_home",
+      argtypes: "uuid, text, text, uuid, text, text, integer, text, jsonb",
+    });
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toContain("Native executor owns an unexpected callable helper");
   });
 
   it("redacts database failures behind a fixed safe issue", async () => {

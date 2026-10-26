@@ -13,12 +13,11 @@ First run `bash scripts/rehearse-admin.sh` against its disposable local cluster.
 As an authorized PostgreSQL owner, after backup/change approval:
 
 ```sh
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f drizzle/migrations/0001_circles_admin_schema.sql
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-grants.sql
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-parity-grants.sql
+python3 scripts/build-security-bundle.py
+psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-security-install.sql
 ```
 
-The first script adds only the separate `circles_admin` control plane. The second creates the dedicated `circles_admin_runtime` role and initial read-only access. The third adds the reviewed parity projections and named source operations, not blanket `circles_app` CRUD. It creates routines directly under the sealed non-login executor using temporary SET/schema-CREATE authority, then restores the non-superuser owner and revokes those temporary capabilities inside one transaction. It must preserve native mobile policies and append-only moderation/audit history. It is not automatically executed by the application.
+Review the regenerated bundle and its exact hash before approval or execution. The single outer transaction adds the separate control plane, dedicated runtime role, named native operations, Supabase session/RLS protection and additive executor sealing checks. Unsafe retained executor attributes, memberships or function grants must abort installation without partial commit. Source mobile policies and append-only history remain intact. Split source-script execution is for disposable rehearsal only, not production activation. The application never automatically migrates. Older bundle approvals do not authorize a changed bundle.
 
 Set the dedicated role’s password/rotation policy through approved secret management. Provision exactly one owner using the reviewed template in the initial grant script; use a real Manus `open_id` linked to the corresponding `circles_app.users.openId`. There is no “first login becomes admin” behavior. Do not reuse the mobile runtime credential, database owner login or Supabase service-role key.
 

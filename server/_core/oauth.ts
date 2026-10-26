@@ -24,10 +24,15 @@ function clearSession(req: Request, res: Response): void {
   res.clearCookie(COOKIE_NAME, { ...getSessionCookieOptions(req), maxAge: -1 });
 }
 
-function setSession(req: Request, res: Response, token: string): void {
+function setSession(
+  req: Request,
+  res: Response,
+  token: string,
+  maxAge = ADMIN_SESSION_TTL_MS
+): void {
   res.cookie(COOKIE_NAME, token, {
     ...getSessionCookieOptions(req),
-    maxAge: ADMIN_SESSION_TTL_MS,
+    maxAge,
   });
 }
 
@@ -122,11 +127,13 @@ export function registerOAuthRoutes(app: Express) {
     }
   });
 
-  // Preview sends a valid Manus bearer here; it receives a fresh durable,
-  // same-app admin cookie only after its openId matches a provisioned operator.
+  // This endpoint only restores an already-valid durable application session.
+  // It must not convert an unverified Preview identity assertion into one.
   app.post("/api/auth/session", async (req, res) => {
-    if (!hasAllowedOrigin(req)) {
-      res.status(403).json({ error: "Request origin is not allowed" });
+    if (!hasAllowedOrigin(req) || req.get("x-circles-admin") !== "1") {
+      res
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
       return;
     }
     const token = bearer(req);
@@ -136,7 +143,13 @@ export function registerOAuthRoutes(app: Express) {
     }
     try {
       const bootstrapped = await sdk.bootstrapAdminSession(token);
-      setSession(req, res, bootstrapped.token);
+      const maxAge = Math.min(
+        ADMIN_SESSION_TTL_MS,
+        bootstrapped.actor.expiresAt.getTime() - Date.now()
+      );
+      if (!Number.isFinite(maxAge) || maxAge <= 0)
+        throw new AdminAuthenticationError();
+      setSession(req, res, bootstrapped.token, maxAge);
       res.set("Cache-Control", "no-store").json({
         success: true,
         user: {
@@ -147,7 +160,6 @@ export function registerOAuthRoutes(app: Express) {
         },
       });
     } catch {
-      clearSession(req, res);
       res
         .status(401)
         .json({ error: "Administrative session was not accepted" });
