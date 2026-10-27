@@ -1,5 +1,7 @@
 # Circles app / admin / database parity
 
+> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md). Runtime credentials, operator/real-session proof, ordinary identity, optional handoff/reader and deployment remain unapproved/unconfigured.
+
 ## Result and scope
 
 The standalone admin now has a complete, reviewed classification of the accepted app API and the selected `circles_app` database model. The confirmed admin-side semantic and permission mismatches were corrected. **This is not a claim of live operational 100% parity:** the production admin installation, database credential, operator enrollment and real-session/provider/deployment checks remain pending.

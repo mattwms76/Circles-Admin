@@ -2,6 +2,10 @@
 
 A standalone React/TypeScript console for the Circles mobile app, with separate web origin, server, operator identity and MFA. It retains the coral/porcelain ring brand and does not impersonate consumers or alter the mobile application.
 
+## Approved SQL installation milestone
+
+On 27 October at 09:03 UTC, the owner-approved exact admin security bundle was installed into Supabase. Eight private tables have forced RLS; the actual native/runtime catalog checker reports zero issues. See the [installation receipt and approved policy deltas](docs/approved-admin-installation-20261027.md). **The console is not yet connected:** runtime credentials, first owner and real-session checks remain pending; identity, handoff and feature-reader additions remain uninstalled.
+
 ## Run
 
 Use Node.js 22 and pinned pnpm 10.18.0:
@@ -52,7 +56,7 @@ node scripts/generate-app-parity-manifest.mjs --app <clean-pinned-app-checkout> 
 python3 scripts/verify-app-parity.py --app <clean-pinned-app-checkout> --output <private-results-dir>
 ```
 
-Read [production activation](docs/production-activation.md) and [Supabase security](docs/supabase-admin-security.md). The [atomic security bundle](integration/circles-admin-security-install.sql) is prepared, not installed, and older approval hashes are superseded. The runtime credential and production `circles_admin` schema/roles are absent. First owner requires explicit schema-owner provisioning against an existing source identity. Optional handoff, ordinary email and [mobile five-key reader](docs/mobile-feature-reader-contract.md) installations/opt-ins remain separate. No production rows, roles/grants, providers/accounts, application deployment or publication changed in this task.
+Read [production activation](docs/production-activation.md) and [Supabase security](docs/supabase-admin-security.md). The [atomic security bundle](integration/circles-admin-security-install.sql) was installed once for approved hash `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`. Its runtime credential is still absent; administrator enrollment remains pending. First owner requires explicit schema-owner provisioning against an existing source identity. Optional handoff, ordinary email and [mobile five-key reader](docs/mobile-feature-reader-contract.md) installations/opt-ins remain separate. Only the explicitly approved admin SQL/defaults/RLS/role installation was performed. No source application records, providers/accounts, application opt-ins/deployment or publication changed.
 
 The [high-priority remediation](docs/high-priority-remediation.md) preserves durable token revocation, executor sealing and patched non-inflating request parsing. Current SQL guards also protect retained runtime roles and owner bootstrap. All proof categories distinguish source changes, local fixtures, catalog-only inspection and actual deployment.
 
