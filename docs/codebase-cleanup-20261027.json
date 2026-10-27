@@ -186,5 +186,11 @@
   "production_operations": [],
   "notes": "Source cleanup only; no DB/provider/account/opt-in/deployment/publication changes or claim of operational parity.",
   "independent_review": "passed; no blocker",
-  "final_formatter_guard": "physical path rejects leaf and ancestor symlinks; affected seven cases rechecked"
+  "final_formatter_guard": "physical path rejects leaf and ancestor symlinks; affected seven cases rechecked",
+  "accepted_cleanup_commit": "19ecd65646974948a37833ec58c78806616d216f",
+  "frozen_lockfile_install": "passed",
+  "final_formatter_tests": {
+    "passed": 7,
+    "failed": 0
+  }
 }
