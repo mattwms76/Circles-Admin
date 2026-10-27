@@ -67,3 +67,7 @@ Static source coverage is complete; operational parity must be established throu
 ### Source-version freshness gate
 
 A newer app candidate was reported at 08:56 UTC as unsaved and still awaiting full tests/interleavings. The 332-test admin result and catalog checks above are against the latest **accepted** `8b0197e` target, not that WIP candidate. No candidate hash is guessed. Accepted future app modules require manifest re-pin plus relevant cross-contract verification; this gate remains open independently of production installation approval.
+
+## Saved accepted-target implementation
+
+Implementation commit [`ff85236289a3645b4aa00061444553eff7784eae`](https://github.com/mattwms76/Circles-Admin/commit/ff85236289a3645b4aa00061444553eff7784eae) was pushed to the existing standalone `Circles-Admin/main`. Saving source did not publish or install SQL. The prepared bundle SHA256 is `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`; older approval payloads do not authorize it.
