@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { COOKIE_NAME } from "@shared/const";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { applyDemoAction, createDemo } from "./demo";
+
 const STORAGE_KEY = "circles-admin-demo-v1";
+const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
+export const LOGOUT_REVOCATION_TIMEOUT_MS = 5_000;
+
 function loadDemo(): AdminSnapshot {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -32,18 +35,32 @@ function loadDemo(): AdminSnapshot {
   }
   return createDemo();
 }
-export function authHeaders(): Record<string, string> {
+
+function removeLegacyAuthStorage() {
   try {
-    const raw = sessionStorage.getItem("manus-cookie");
-    const prefix = `${COOKIE_NAME}=`;
-    const pair = raw?.split(";").find(s => s.trim().startsWith(prefix));
-    const token = pair?.trim().slice(prefix.length);
-    if (token) return { Authorization: `Bearer ${token}` };
+    sessionStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
   } catch {
-    /* Normal cookie authentication remains available. */
+    /* Cookie authentication remains available when browser storage is blocked. */
   }
+}
+
+function clearLocalAdminWorkspace() {
+  removeLegacyAuthStorage();
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* A fresh in-memory demo remains available when browser storage is blocked. */
+  }
+}
+
+/**
+ * Retained for compatibility with data-workspace callers. Privileged requests
+ * are authorized by the HttpOnly application cookie, never browser storage.
+ */
+export function authHeaders(): Record<string, string> {
   return {};
 }
+
 export async function api<T>(
   path: string,
   options: RequestInit = {}
@@ -51,7 +68,7 @@ export async function api<T>(
   const res = await fetch(path, {
     ...options,
     credentials: "include",
-    headers: { ...authHeaders(), ...options.headers },
+    headers: options.headers,
   });
   const result = await res
     .json()
@@ -62,28 +79,66 @@ export async function api<T>(
     );
   return result;
 }
+
 export function useAdmin() {
   const [data, setData] = useState<AdminSnapshot>(loadDemo);
   const current = useRef(data);
   current.current = data;
   const epoch = useRef(0);
+  const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
     enforcementReady?: boolean;
   }>({ configured: false, message: "Checking live connection…" });
-  useEffect(() => {
-    void api<typeof status>("/api/admin/status")
-      .then(setStatus)
-      .catch(() =>
-        setStatus({
-          configured: false,
-          message:
-            "Live API is not available. The isolated demo remains available.",
-        })
-      );
+
+  const beginRequest = useCallback(() => {
+    const controller = new AbortController();
+    pendingRequests.current.add(controller);
+    return controller;
   }, []);
+
+  const finishRequest = useCallback((controller: AbortController) => {
+    pendingRequests.current.delete(controller);
+  }, []);
+
+  const abortPendingRequests = useCallback(() => {
+    for (const controller of pendingRequests.current) controller.abort();
+    pendingRequests.current.clear();
+  }, []);
+
+  useEffect(() => {
+    // Remove the retired Preview compatibility marker before any admin traffic.
+    removeLegacyAuthStorage();
+    const controller = beginRequest();
+    void api<typeof status>("/api/admin/status", { signal: controller.signal })
+      .then(next => {
+        if (!controller.signal.aborted) setStatus(next);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setStatus({
+            configured: false,
+            message:
+              "Live API is not available. The isolated demo remains available.",
+          });
+      })
+      .finally(() => finishRequest(controller));
+    return () => {
+      controller.abort();
+      finishRequest(controller);
+    };
+  }, [beginRequest, finishRequest]);
+
+  useEffect(
+    () => () => {
+      epoch.current++;
+      abortPendingRequests();
+    },
+    [abortPendingRequests]
+  );
+
   const persist = (next: AdminSnapshot) => {
     current.current = next;
     setData(next);
@@ -95,45 +150,61 @@ export function useAdmin() {
       );
     }
   };
-  const onAction = useCallback(async (action: AdminAction) => {
-    if (current.current.connection.mode === "demo") {
+
+  const onAction = useCallback(
+    async (action: AdminAction) => {
+      if (current.current.connection.mode === "demo") {
+        try {
+          persist(applyDemoAction(current.current, action));
+          toast.success("Saved to demo workspace");
+        } catch (error) {
+          toast.error((error as Error).message);
+          throw error;
+        }
+        return;
+      }
+      const activeEpoch = epoch.current;
+      const controller = beginRequest();
       try {
-        persist(applyDemoAction(current.current, action));
-        toast.success("Saved to demo workspace");
+        await api("/api/admin/action", {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "x-circles-admin": "1",
+            "x-request-id": crypto.randomUUID(),
+          },
+          body: JSON.stringify(action),
+        });
+        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+          signal: controller.signal,
+        });
+        if (activeEpoch === epoch.current) {
+          current.current = next;
+          setData(next);
+          toast.success("Administrator action recorded");
+        }
       } catch (error) {
+        if (activeEpoch !== epoch.current || controller.signal.aborted) return;
         toast.error((error as Error).message);
         throw error;
+      } finally {
+        finishRequest(controller);
       }
-      return;
-    }
-    const activeEpoch = epoch.current;
-    try {
-      await api("/api/admin/action", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-circles-admin": "1",
-          "x-request-id": crypto.randomUUID(),
-        },
-        body: JSON.stringify(action),
-      });
-      const next = await api<AdminSnapshot>("/api/admin/snapshot");
-      if (activeEpoch === epoch.current) {
-        current.current = next;
-        setData(next);
-        toast.success("Administrator action recorded");
-      }
-    } catch (error) {
-      if (activeEpoch === epoch.current) toast.error((error as Error).message);
-      throw error;
-    }
-  }, []);
-  const connectLive = async () => {
+    },
+    [beginRequest, finishRequest]
+  );
+
+  const connectLive = useCallback(async () => {
     const activeEpoch = ++epoch.current;
+    abortPendingRequests();
+    const controller = beginRequest();
     setBusy(true);
     try {
-      await api("/api/admin/session");
-      const next = await api<AdminSnapshot>("/api/admin/snapshot");
+      await api("/api/admin/session", { signal: controller.signal });
+      const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+        signal: controller.signal,
+      });
       if (activeEpoch === epoch.current) {
         current.current = next;
         setData(next);
@@ -143,22 +214,31 @@ export function useAdmin() {
             : "Connected to Circles"
         );
       }
+    } catch (error) {
+      if (activeEpoch !== epoch.current || controller.signal.aborted) return;
+      throw error;
     } finally {
+      finishRequest(controller);
       if (activeEpoch === epoch.current) setBusy(false);
     }
-  };
-  const switchDemo = () => {
+  }, [abortPendingRequests, beginRequest, finishRequest]);
+
+  const switchDemo = useCallback(() => {
     epoch.current++;
+    abortPendingRequests();
     setBusy(false);
     const next = loadDemo();
     current.current = next;
     setData(next);
-  };
-  const resetDemo = () => {
+  }, [abortPendingRequests]);
+
+  const resetDemo = useCallback(() => {
     epoch.current++;
+    abortPendingRequests();
     persist(createDemo());
     toast.success("Sample workspace reset");
-  };
+  }, [abortPendingRequests]);
+
   const setDemoRole = (role: AdminRole) => {
     if (current.current.connection.mode === "demo")
       persist({
@@ -166,6 +246,7 @@ export function useAdmin() {
         actor: { ...current.current.actor, role },
       });
   };
+
   const refresh = async () => {
     if (current.current.connection.mode === "demo") {
       toast.success("Demo workspace is up to date");
@@ -173,28 +254,44 @@ export function useAdmin() {
     }
     await connectLive();
   };
-  const logout = async () => {
-    let error: unknown;
+
+  const logout = useCallback(async () => {
+    const logoutEpoch = ++epoch.current;
+    abortPendingRequests();
+    setBusy(false);
+    clearLocalAdminWorkspace();
+    const next = createDemo();
+    current.current = next;
+    setData(next);
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      LOGOUT_REVOCATION_TIMEOUT_MS
+    );
+    let revocationConfirmed = true;
     try {
       await api("/api/admin/logout", {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
         body: "{}",
       });
-    } catch (e) {
-      error = e;
+    } catch {
+      revocationConfirmed = false;
     } finally {
-      try {
-        sessionStorage.removeItem("manus-cookie");
-      } catch {}
-      switchDemo();
+      window.clearTimeout(timeout);
     }
-    if (error)
+
+    // A later login owns the next epoch; an old logout cannot alter its UI.
+    if (logoutEpoch !== epoch.current) return;
+    if (revocationConfirmed) toast.success("Signed out of live workspace");
+    else
       toast.error(
         "Local session cleared, but server revocation could not be confirmed."
       );
-    else toast.success("Signed out of live workspace");
-  };
+  }, [abortPendingRequests]);
+
   return {
     data,
     onAction,

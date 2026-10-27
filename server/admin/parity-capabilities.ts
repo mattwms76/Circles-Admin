@@ -23,7 +23,7 @@ const MAX_ROLE_EDGE_ROWS = 64;
 const FUNCTION_CONTRACTS: readonly FunctionContract[] = [
   {
     name: "native_require_actor",
-    argtypes: "uuid, text, text",
+    argtypes: "uuid, text, text, text",
     runtimeCallable: false,
   },
   {
@@ -34,52 +34,55 @@ const FUNCTION_CONTRACTS: readonly FunctionContract[] = [
   },
   {
     name: "native_profile_correct",
-    argtypes: "uuid, text, text, uuid, text, text, integer, text, text, text",
+    argtypes:
+      "uuid, text, text, text, uuid, text, text, integer, text, text, text",
     runtimeCallable: true,
   },
   {
     name: "native_circle_home",
-    argtypes: "uuid, text, text, uuid, text, text, integer, text, jsonb",
+    argtypes: "uuid, text, text, text, uuid, text, text, integer, text, jsonb",
     runtimeCallable: true,
   },
   {
     name: "native_circle_pin",
-    argtypes: "uuid, text, text, uuid, text, text, integer, integer",
+    argtypes: "uuid, text, text, text, uuid, text, text, integer, integer",
     runtimeCallable: true,
   },
   {
     name: "native_membership_approve",
-    argtypes: "uuid, text, text, uuid, text, text, integer, integer",
+    argtypes: "uuid, text, text, text, uuid, text, text, integer, integer",
     runtimeCallable: true,
   },
   {
     name: "native_membership_role",
-    argtypes: "uuid, text, text, uuid, text, text, integer, integer, text",
+    argtypes:
+      "uuid, text, text, text, uuid, text, text, integer, integer, text",
     runtimeCallable: true,
   },
   {
     name: "native_membership_remove",
-    argtypes: "uuid, text, text, uuid, text, text, integer, integer",
+    argtypes: "uuid, text, text, text, uuid, text, text, integer, integer",
     runtimeCallable: true,
   },
   {
     name: "native_moderation_resolve",
-    argtypes: "uuid, text, text, uuid, text, text, integer, integer, text",
+    argtypes:
+      "uuid, text, text, text, uuid, text, text, integer, integer, text",
     runtimeCallable: true,
   },
   {
     name: "native_stream_force_end",
-    argtypes: "uuid, text, text, uuid, text, text, integer",
+    argtypes: "uuid, text, text, text, uuid, text, text, integer",
     runtimeCallable: true,
   },
   {
     name: "native_circle_home_read",
-    argtypes: "uuid, text, text, integer",
+    argtypes: "uuid, text, text, text, integer",
     runtimeCallable: true,
   },
   {
     name: "native_assert_replay",
-    argtypes: "uuid, text, text, text, integer, integer",
+    argtypes: "uuid, text, text, text, text, integer, integer",
     runtimeCallable: true,
   },
 ] as const;

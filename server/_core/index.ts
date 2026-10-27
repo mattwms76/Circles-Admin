@@ -12,11 +12,19 @@ import {
 } from "../admin/deployment-readiness";
 import { getAdminPool } from "../db";
 import { getAdminConfigurationStatus } from "../admin/config";
+import { createAuthAdmissionGate } from "./rate-limit";
+import { createHttpSecurityHeaders } from "./http-security";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
+  app.use(createHttpSecurityHeaders());
+  const authAdmission = createAuthAdmissionGate();
+  // Mount before body parsing and route-level validation so malformed or
+  // cross-origin requests cannot force unbounded concurrent auth work.
+  app.use("/api/admin/supabase/session", authAdmission.middleware);
+  app.use("/api/oauth/callback", authAdmission.middleware);
   registerRequestBodyMiddleware(app);
   app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "no-store");

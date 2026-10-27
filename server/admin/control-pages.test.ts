@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAuditControlPage, loadTeamControlPage } from "./control-pages";
 import type {
   AdminIdentity,
@@ -8,6 +8,16 @@ import type {
 } from "./types";
 
 type Row = Record<string, unknown>;
+
+const CONTROL_PAGE_APP_ID = "circles-admin-control-page-unit";
+
+beforeEach(() => {
+  vi.stubEnv("MANUS_PROJECT_ID", CONTROL_PAGE_APP_ID);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const actor: AdminIdentity = {
   id: "17",
@@ -63,7 +73,7 @@ describe("admin control pages", () => {
   it("denies the team reader to moderator and analyst sessions after its durable-session recheck", async () => {
     for (const role of ["moderator", "analyst"] as const) {
       const { pool, client } = poolFor(sql =>
-        sql.includes("FROM circles_admin.sessions s")
+        sql.includes("JOIN circles_admin.sessions s")
           ? currentOperator(role)
           : []
       );
@@ -72,7 +82,7 @@ describe("admin control pages", () => {
       ).rejects.toMatchObject({ status: 403 });
       expect(
         client.calls.some(call =>
-          call.sql.includes("FROM circles_admin.operators o")
+          call.sql.includes("WHERE ($1::text IS NULL OR o.role = $1)")
         )
       ).toBe(false);
     }
@@ -126,9 +136,9 @@ describe("admin control pages", () => {
       },
     ];
     const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.sessions s"))
+      if (sql.includes("JOIN circles_admin.sessions s"))
         return currentOperator();
-      if (sql.includes("FROM circles_admin.operators o")) return rows;
+      if (sql.includes("WHERE ($1::text IS NULL OR o.role = $1)")) return rows;
       return [];
     });
     const page = await loadTeamControlPage(pool, actor, {
@@ -142,16 +152,29 @@ describe("admin control pages", () => {
       items: [{ name: "Five" }, { name: "Four" }],
     });
     const dataQuery = client.calls.find(call =>
-      call.sql.includes("FROM circles_admin.operators o")
+      call.sql.includes("WHERE ($1::text IS NULL OR o.role = $1)")
     );
     expect(dataQuery?.sql).toContain("ORDER BY o.created_at DESC, o.id DESC");
     expect(dataQuery?.values).toEqual([null, null, 3, 2]);
+    const authority = client.calls.find(call =>
+      call.sql.includes("JOIN circles_admin.sessions s")
+    );
+    expect(authority?.sql).toContain("s.app_id = $4");
+    expect(authority?.sql).toContain("FOR UPDATE OF o, s");
+    expect(authority?.values).toEqual([
+      actor.operatorId,
+      actor.openId,
+      actor.sessionFingerprint,
+      CONTROL_PAGE_APP_ID,
+    ]);
+    expect(client.calls[0]?.sql).toBe("BEGIN ISOLATION LEVEL READ COMMITTED");
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
   });
 
   it("denies analysts before any raw audit query after its durable-session recheck", async () => {
     const analyst = { ...actor, role: "analyst" as const };
     const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.sessions s"))
+      if (sql.includes("JOIN circles_admin.sessions s"))
         return currentOperator("analyst");
       return [];
     });
@@ -166,7 +189,7 @@ describe("admin control pages", () => {
   it("gives moderators SQL-projected audit event summaries without identities, target IDs, or notes", async () => {
     const moderator = { ...actor, role: "moderator" as const };
     const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_admin.sessions s"))
+      if (sql.includes("JOIN circles_admin.sessions s"))
         return currentOperator("moderator");
       if (sql.includes("FROM circles_admin.audit a")) {
         return [
@@ -200,5 +223,39 @@ describe("admin control pages", () => {
     expect(auditQuery?.sql).not.toContain("a.actor_name");
     expect(auditQuery?.sql).not.toContain("a.target_id");
     expect(auditQuery?.sql).not.toContain("a.note");
+  });
+
+  it("rejects a durable session revoked before the team projection", async () => {
+    const { pool, client } = poolFor(() => []);
+
+    await expect(
+      loadTeamControlPage(pool, actor, { page: "1" })
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("WHERE ($1::text IS NULL OR o.role = $1)")
+      )
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  });
+
+  it("uses the freshly demoted role instead of a stale owner role before team projection", async () => {
+    const staleOwner = { ...actor, role: "owner" as const };
+    const { pool, client } = poolFor(sql =>
+      sql.includes("JOIN circles_admin.sessions s")
+        ? currentOperator("analyst")
+        : []
+    );
+
+    await expect(
+      loadTeamControlPage(pool, staleOwner, { page: "1" })
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("WHERE ($1::text IS NULL OR o.role = $1)")
+      )
+    ).toBe(false);
   });
 });

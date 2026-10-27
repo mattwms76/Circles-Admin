@@ -20,6 +20,12 @@ import type { AdminIdentity } from "../server/admin/types";
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only an isolated rehearsal Unix socket is accepted.");
+const appId = process.env.MANUS_PROJECT_ID;
+if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
+  throw new Error(
+    "The current admin rehearsal requires the app-bound PostgreSQL 17 fixture."
+  );
+}
 const owner = new Pool({
   host: socket,
   port: 55439,
@@ -36,6 +42,7 @@ const runtime = new Pool({
 });
 const ownerId = randomUUID();
 const analystId = randomUUID();
+const snapshotFingerprint = fingerprintSessionId(randomUUID());
 let passed = 0;
 const check = async (label: string, fn: () => Promise<void>) => {
   await fn();
@@ -62,31 +69,53 @@ try {
     openId: "rehearsal-owner",
     role: "owner",
     isPlatformAdmin: true,
+    sessionFingerprint: snapshotFingerprint,
+    expiresAt: new Date(Date.now() + 3600000),
+  };
+  await createDurableAdminSession(runtime, {
+    fingerprint: snapshotFingerprint,
+    operatorId: ownerId,
+    appId,
+    expiresAt: actor.expiresAt,
+  });
+  const analyst: AdminIdentity = {
+    id: "3",
+    operatorId: analystId,
+    name: "Rehearsal Analyst",
+    email: "analyst@example.com",
+    openId: "rehearsal-analyst",
+    role: "analyst",
+    isPlatformAdmin: false,
     sessionFingerprint: fingerprintSessionId(randomUUID()),
     expiresAt: new Date(Date.now() + 3600000),
   };
   await createDurableAdminSession(runtime, {
-    fingerprint: actor.sessionFingerprint,
-    operatorId: ownerId,
-    appId: "circles-admin-rehearsal",
-    expiresAt: actor.expiresAt,
+    fingerprint: analyst.sessionFingerprint,
+    operatorId: analystId,
+    appId,
+    expiresAt: analyst.expiresAt,
   });
+  await check(
+    "snapshot fixture owns an exact-app durable fingerprint",
+    async () => {
+      const current = await owner.query(
+        `SELECT fingerprint,app_id FROM circles_admin.sessions
+         WHERE fingerprint=$1 AND operator_id=$2::uuid LIMIT 1`,
+        [snapshotFingerprint, ownerId]
+      );
+      assert.deepEqual(current.rows[0], {
+        fingerprint: snapshotFingerprint,
+        app_id: appId,
+      });
+    }
+  );
   await check("actual schema readiness", async () => {
     assert.equal((await sourceParityStatus(runtime, actor)).ready, true);
   });
   await check(
     "admin-local snapshot has no source rows or global analytics",
     async () => {
-      for (const current of [
-        actor,
-        {
-          ...actor,
-          id: "3",
-          openId: "rehearsal-analyst",
-          role: "analyst" as const,
-          isPlatformAdmin: false,
-        },
-      ]) {
+      for (const current of [actor, analyst]) {
         const snapshot = await loadAdminSnapshot(runtime, current);
         assert.equal(snapshot.users.length, 0);
         assert.equal(snapshot.circles.length, 0);
@@ -213,13 +242,13 @@ try {
     await createDurableAdminSession(runtime, {
       fingerprint,
       operatorId: ownerId,
-      appId: "rehearsal-app",
+      appId,
       expiresAt: new Date(Date.now() + 3600000),
     });
     const input = {
       fingerprint,
       openId: "rehearsal-owner",
-      appId: "rehearsal-app",
+      appId,
       now: new Date(),
     };
     assert(await findDurableAdminSession(runtime, input));

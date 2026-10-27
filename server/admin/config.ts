@@ -170,11 +170,23 @@ export function getAdminConfigurationStatus(env: Environment = process.env): {
   }
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]"
+  );
+}
+
 function exactOrigin(value: string): string | null {
   try {
     const url = new URL(value);
+    const allowedProtocol =
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && isLoopbackHostname(url.hostname));
     if (
-      (url.protocol !== "https:" && url.protocol !== "http:") ||
+      !allowedProtocol ||
       url.username ||
       url.password ||
       url.pathname !== "/" ||
@@ -211,6 +223,23 @@ export function isAllowedAdminOrigin(
   env: Environment = process.env
 ): boolean {
   return !!origin && configuredAdminOrigins(env).has(origin);
+}
+
+/**
+ * HSTS is an explicit public deployment decision. It is never inferred from a
+ * proxy-facing request, a forwarding header, NODE_ENV, or an internal socket.
+ * Requiring membership in the origin allowlist prevents a stray unrelated URL
+ * from enabling a persistent browser policy.
+ */
+export function trustedAdminPublicHttpsOrigin(
+  env: Environment = process.env
+): string | null {
+  const configured = env.CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN;
+  const origin = configured ? exactOrigin(configured.trim()) : null;
+  return origin?.startsWith("https://") &&
+    configuredAdminOrigins(env).has(origin)
+    ? origin
+    : null;
 }
 
 /** This flag records an operator’s explicit rollout intent; it does not install a mobile adapter. */

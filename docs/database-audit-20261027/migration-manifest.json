@@ -5,31 +5,31 @@
   "files": [
     {
       "file": "001_admin_trigger_search_paths.sql",
-      "bytes": 11320,
-      "sha256": "aaea0a111292fc209c45c8db6b64d2546603f05365d4e2c93d2f58fcd5a11516",
+      "bytes": 11926,
+      "sha256": "da0e0817ff65738c7665da5fe2ce0248cd5014848cfcbe3a77b4126079f3d201",
       "production_applied": false,
       "repository_path": "integration/prepared-maintenance-20261027/001_admin_trigger_search_paths.sql"
     },
     {
       "file": "002_high_priority_fk_indexes.sql",
-      "bytes": 12082,
-      "sha256": "3bc4632b55dc8ad122485034da78ea75bc72610d27067c8b9629a685e543b0cd",
+      "bytes": 12774,
+      "sha256": "44c63070a9aea7954b2e4f9215eef3083111d9c0104a86fb200fed6d2c11e33b",
       "production_applied": false,
       "repository_path": "integration/prepared-maintenance-20261027/002_high_priority_fk_indexes.sql"
     },
     {
       "file": "003_consolidate_duplicate_rls.sql",
-      "bytes": 28231,
-      "sha256": "26a717215fdbf3f62c7e1ae32c107b7ad42ee5eb7d23cdf30060f5ef1d17fb02",
+      "bytes": 29395,
+      "sha256": "80a849d4ccfe875f79925c921fb0de38ba4b5ec58f3a097fee47cef14498caf5",
       "production_applied": false,
       "repository_path": "integration/prepared-maintenance-20261027/003_consolidate_duplicate_rls.sql"
     }
   ],
   "validation": {
     "status": "passed",
-    "postgres_version": "psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "postgres_version": "postgres (PostgreSQL) 17.11 (Ubuntu 17.11-1.pgdg24.04+2)",
     "production_postgres_version": "17.11 (prior audit)",
-    "version_mismatch_disclosed": true,
+    "version_mismatch_disclosed": false,
     "executed_assertions": 39,
     "checks": [
       "fixture has no TCP listener",
@@ -70,13 +70,17 @@
       "index rerun fails safely rather than accepting arbitrary existing names",
       "all table/column ACLs and RLS flags unchanged",
       "all policies unchanged by index creation",
-      "native/runtime catalog checks pass and exactly four new-index readiness gates are documented"
+      "legacy native seal is exact, uninstalled successor staging is fail-closed, and exactly four new-index readiness gates are documented"
     ],
     "production_connections": false,
     "production_changes": false,
     "synthetic_fixture_only": true,
     "real_http_session_or_provider_tested": false,
-    "cleanup_complete": true
+    "cleanup_complete": true,
+    "postgres_server_version": "17.11 (Ubuntu 17.11-1.pgdg24.04+2)",
+    "psql_client_version": "psql (PostgreSQL) 17.11 (Ubuntu 17.11-1.pgdg24.04+2)",
+    "postgres_server_bin": "/home/ubuntu/.cache/circles-pg17/root/usr/lib/postgresql/17/bin",
+    "psql_client_bin": "/home/ubuntu/.cache/circles-pg17/root/usr/lib/postgresql/17/bin/psql"
   },
   "deployment_gates": [
     "Separate exact-payload owner approval",

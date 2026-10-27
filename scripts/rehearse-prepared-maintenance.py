@@ -13,6 +13,8 @@ import uuid
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output',required=True,help='New private evidence directory outside the repository')
 parser.add_argument('--postgres-bin',default='/usr/lib/postgresql/16/bin')
+parser.add_argument('--psql-bin',help='Optional local PostgreSQL client binary; records client/server versions separately')
+parser.add_argument('--psql-libdir',help='Optional private libpq directory for the supplied client; no other environment is forwarded')
 parser.add_argument('--node',default='node')
 args=parser.parse_args()
 REPO=Path(__file__).resolve().parents[1]
@@ -24,10 +26,18 @@ if OUTPUT.exists() and any(OUTPUT.iterdir()):
     parser.error('Choose a new/empty evidence directory; previous evidence is not overwritten')
 OUTPUT.mkdir(parents=True,exist_ok=True)
 BIN=Path(args.postgres_bin).expanduser().resolve()
+PSQL=Path(args.psql_bin).expanduser().resolve() if args.psql_bin else BIN/'psql'
+if not PSQL.is_file() or not os.access(PSQL,os.X_OK):
+    parser.error('A working local PostgreSQL client is required')
+PSQL_LIBDIR=Path(args.psql_libdir).expanduser().resolve() if args.psql_libdir else None
+if PSQL_LIBDIR is not None and (not PSQL_LIBDIR.is_dir() or not (PSQL_LIBDIR/'libpq.so.5').is_file()):
+    parser.error('--psql-libdir must contain the private libpq.so.5 fixture library')
 NODE=Path(shutil.which(args.node) or args.node).expanduser().resolve()
 if not NODE.is_file() or not os.access(NODE,os.X_OK):
     parser.error('A working local Node executable is required')
 ENV={'HOME':str(Path.home()),'PATH':'/usr/local/bin:/usr/bin:/bin','LANG':'C.UTF-8','CI':'1'}
+if PSQL_LIBDIR is not None:
+    ENV['LD_LIBRARY_PATH']=str(PSQL_LIBDIR)
 checks=[]
 cluster=None
 started=False
@@ -40,7 +50,7 @@ def run(command, input=None, ok=True):
     return r
 
 def psql(sql=None,file=None,role='postgres',ok=True):
-    cmd=[BIN/'psql','-X','-h',cluster,'-p',port,'-U',role,'-d','postgres','-v','ON_ERROR_STOP=1','-q','-t','-A']
+    cmd=[PSQL,'-X','-h',cluster,'-p',port,'-U',role,'-d','postgres','-v','ON_ERROR_STOP=1','-q','-t','-A']
     if file:cmd+=['-f',file]
     else:cmd+=['-c',sql]
     return run(cmd,ok=ok)
@@ -164,8 +174,8 @@ try:
     fixture_env=ENV|{'REHEARSAL_SOCKET':str(cluster),'VITE_APP_ID':'circles-admin-rehearsal','MANUS_PROJECT_ID':'circles-admin-rehearsal','REHEARSAL_OUTPUT_DIR':str(OUTPUT)}
     boundary=subprocess.run([str(NODE),str(REPO/'node_modules/tsx/dist/cli.mjs'),str(REPO/'scripts/rehearse-prepared-maintenance-catalog.ts')],cwd=REPO,text=True,capture_output=True,env=fixture_env,timeout=120)
     (OUTPUT/'fixture-contract-cli.log').write_text(boundary.stdout+boundary.stderr)
-    check('native/runtime catalog checks pass and exactly four new-index readiness gates are documented',boundary.returncode==0)
-    result={'status':'passed','postgres_version':run([BIN/'psql','--version']).stdout.strip(),'production_postgres_version':'17.11 (prior audit)','version_mismatch_disclosed':True,'executed_assertions':len(checks),'checks':checks,'production_connections':False,'production_changes':False,'synthetic_fixture_only':True,'real_http_session_or_provider_tested':False}
+    check('legacy native seal is exact, uninstalled successor staging is fail-closed, and exactly four new-index readiness gates are documented',boundary.returncode==0)
+    result={'status':'passed','postgres_version':run([BIN/'postgres','--version']).stdout.strip(),'postgres_server_version':psql(sql='SHOW server_version').stdout.strip(),'psql_client_version':run([PSQL,'--version']).stdout.strip(),'postgres_server_bin':str(BIN),'psql_client_bin':str(PSQL),'production_postgres_version':'17.11 (prior audit)','version_mismatch_disclosed':False,'executed_assertions':len(checks),'checks':checks,'production_connections':False,'production_changes':False,'synthetic_fixture_only':True,'real_http_session_or_provider_tested':False}
 except BaseException as error:
     result={'status':'failed','error':str(error),'executed_assertions':len(checks),'checks':checks,'production_connections':False,'production_changes':False}
     print('FAILED '+str(error),flush=True)

@@ -1,0 +1,48 @@
+{
+  "capture": {
+    "complete": true,
+    "source": "synthetic fixture only"
+  },
+  "review_context": {
+    "baseline": {
+      "reference": "fixture-baseline",
+      "captured_at": "2026-10-01T00:01:00Z"
+    },
+    "observation_window": {
+      "reference": "fixture-observation-window",
+      "started_at": "2026-10-02T00:00:00Z",
+      "ended_at": "2026-10-27T00:00:00Z",
+      "representative": true
+    },
+    "workload": {
+      "reference": "fixture-representative-workload",
+      "representative": true
+    },
+    "reviewer": {
+      "reference": "fixture-reviewer-decision",
+      "decision": "review"
+    },
+    "rollback": {
+      "reference": "fixture-rollback-plan",
+      "known": true
+    }
+  },
+  "indexes": [
+    {
+      "index_oid": "201",
+      "schema_name": "app",
+      "table_name": "orders",
+      "index_name": "orders_zero_scan_idx",
+      "key_attnums": [5],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    }
+  ],
+  "foreign_keys": [],
+  "constraint_dependencies": [],
+  "stats": [{ "index_oid": "201", "idx_scan": 0 }]
+}

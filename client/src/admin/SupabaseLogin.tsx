@@ -3,6 +3,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./useAdmin";
 
+const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
+
 export const MEMORY_AUTH_OPTIONS = {
   persistSession: false,
   autoRefreshToken: false,
@@ -16,6 +18,14 @@ type PublicAuthConfig = {
   requireMfa: true;
 };
 type Factor = { id: string; label: string };
+
+function removeLegacyAuthStorage() {
+  try {
+    sessionStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+  } catch {
+    /* The cookie-backed session remains authoritative. */
+  }
+}
 
 export default function SupabaseLogin({
   onSuccess,
@@ -38,6 +48,8 @@ export default function SupabaseLogin({
 
   useEffect(() => {
     mounted.current = true;
+    // Scrub the retired entry before config or sign-in traffic; it is never read.
+    removeLegacyAuthStorage();
     const controller = new AbortController();
     void api<PublicAuthConfig>("/api/admin/supabase/config", {
       signal: controller.signal,
@@ -52,6 +64,7 @@ export default function SupabaseLogin({
     return () => {
       mounted.current = false;
       epoch.current++;
+      controller.abort();
       client.current?.auth.stopAutoRefresh();
       // Do not sign the provider out here: that would invalidate a just-issued
       // admin session. No token/refresh token is written to browser storage.
@@ -68,12 +81,6 @@ export default function SupabaseLogin({
     });
     accessToken = "";
     if (!mounted.current || activeEpoch !== epoch.current) return;
-    // A stale Preview bearer must not take precedence over the newly issued cookie.
-    try {
-      sessionStorage.removeItem("manus-cookie");
-    } catch {
-      /* Cookies remain authoritative. */
-    }
     client.current?.auth.stopAutoRefresh();
     // The supported local signOut scope also revokes the current provider
     // session remotely; do not call it on successful exchange. Remove all

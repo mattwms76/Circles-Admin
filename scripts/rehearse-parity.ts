@@ -16,10 +16,87 @@ import type { NativeAction } from "../shared/parity";
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only a disposable rehearsal socket is accepted.");
+const appId = process.env.MANUS_PROJECT_ID ?? "";
+if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
+  throw new Error(
+    "The native source-parity rehearsal requires the app-bound PostgreSQL 17 fixture."
+  );
+}
 const options = { host: socket, port: 55439, database: "postgres", max: 2 };
 const owner = new Pool({ ...options, user: "postgres" });
 const runtime = new Pool({ ...options, user: "circles_admin_runtime" });
 let passed = 0;
+const appBoundNativeContracts = [
+  {
+    name: "native_require_actor",
+    successor: "uuid, text, text, text",
+    legacy: "uuid, text, text",
+    runtimeCallable: false,
+  },
+  {
+    name: "native_profile_correct",
+    successor:
+      "uuid, text, text, text, uuid, text, text, integer, text, text, text",
+    legacy: "uuid, text, text, uuid, text, text, integer, text, text, text",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_circle_home",
+    successor: "uuid, text, text, text, uuid, text, text, integer, text, jsonb",
+    legacy: "uuid, text, text, uuid, text, text, integer, text, jsonb",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_circle_pin",
+    successor: "uuid, text, text, text, uuid, text, text, integer, integer",
+    legacy: "uuid, text, text, uuid, text, text, integer, integer",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_membership_approve",
+    successor: "uuid, text, text, text, uuid, text, text, integer, integer",
+    legacy: "uuid, text, text, uuid, text, text, integer, integer",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_membership_role",
+    successor:
+      "uuid, text, text, text, uuid, text, text, integer, integer, text",
+    legacy: "uuid, text, text, uuid, text, text, integer, integer, text",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_membership_remove",
+    successor: "uuid, text, text, text, uuid, text, text, integer, integer",
+    legacy: "uuid, text, text, uuid, text, text, integer, integer",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_moderation_resolve",
+    successor:
+      "uuid, text, text, text, uuid, text, text, integer, integer, text",
+    legacy: "uuid, text, text, uuid, text, text, integer, integer, text",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_stream_force_end",
+    successor: "uuid, text, text, text, uuid, text, text, integer",
+    legacy: "uuid, text, text, uuid, text, text, integer",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_circle_home_read",
+    successor: "uuid, text, text, text, integer",
+    legacy: "uuid, text, text, integer",
+    runtimeCallable: true,
+  },
+  {
+    name: "native_assert_replay",
+    successor: "uuid, text, text, text, text, integer, integer",
+    legacy: "uuid, text, text, text, integer, integer",
+    runtimeCallable: true,
+  },
+] as const;
 async function check(label: string, fn: () => Promise<void>) {
   await fn();
   passed++;
@@ -38,7 +115,7 @@ async function actorFor(openId: string): Promise<AdminIdentity> {
   await createDurableAdminSession(runtime, {
     fingerprint,
     operatorId: row.operator_id,
-    appId: process.env.VITE_APP_ID || "rehearsal-app",
+    appId,
     expiresAt,
   });
   return {
@@ -121,6 +198,86 @@ try {
     ).rows[0].id
   );
 
+  await check(
+    "004 installs only exact app-bound native successors and removes each legacy input signature",
+    async () => {
+      for (const contract of appBoundNativeContracts) {
+        const result = await owner.query(
+          `SELECT to_regprocedure($1)::text AS successor,
+                  to_regprocedure($2)::text AS legacy,
+                  (SELECT count(*)::int
+                     FROM pg_catalog.pg_proc p
+                     JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+                    WHERE n.nspname='circles_admin' AND p.proname=$3) AS overload_count,
+                  has_function_privilege('circles_admin_runtime',to_regprocedure($1),'EXECUTE') AS runtime_execute,
+                  has_function_privilege('public',to_regprocedure($1),'EXECUTE') AS public_execute`,
+          [
+            `circles_admin.${contract.name}(${contract.successor})`,
+            `circles_admin.${contract.name}(${contract.legacy})`,
+            contract.name,
+          ]
+        );
+        const row = result.rows[0];
+        assert(row?.successor, `${contract.name} successor must exist`);
+        assert.equal(
+          Number(row?.overload_count),
+          1,
+          `${contract.name} may not retain an overload`
+        );
+        assert.equal(
+          row?.legacy,
+          null,
+          `${contract.name} legacy input signature must be absent`
+        );
+        assert.equal(
+          row?.runtime_execute,
+          contract.runtimeCallable,
+          `${contract.name} runtime EXECUTE contract differs`
+        );
+        assert.equal(
+          row?.public_execute,
+          false,
+          `${contract.name} must not be PUBLIC callable`
+        );
+      }
+    }
+  );
+  await check(
+    "foreign application IDs fail before native source or audit effects",
+    async () => {
+      const before = await owner.query(
+        `SELECT c."welcomeMessage",count(a.id)::int AS audit_count
+           FROM circles_app.circles c
+           LEFT JOIN circles_admin.audit a ON true
+          WHERE c.id=10
+          GROUP BY c."welcomeMessage"`
+      );
+      await assert.rejects(
+        runtime.query(
+          `SELECT circles_admin.native_circle_home($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,10,$8::text,$9::jsonb)`,
+          [
+            actor.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+            `foreign-${appId}`,
+            randomUUID(),
+            "a".repeat(64),
+            "Foreign application must not write fixture state",
+            "Unsafe foreign application home",
+            JSON.stringify(["Unsafe foreign application rule"]),
+          ]
+        )
+      );
+      const after = await owner.query(
+        `SELECT c."welcomeMessage",count(a.id)::int AS audit_count
+           FROM circles_app.circles c
+           LEFT JOIN circles_admin.audit a ON true
+          WHERE c.id=10
+          GROUP BY c."welcomeMessage"`
+      );
+      assert.deepEqual(after.rows[0], before.rows[0]);
+    }
+  );
   await check(
     "27-table source readiness and least-privilege native grants",
     async () => {
@@ -270,11 +427,12 @@ try {
         requestId = randomUUID()
       ) =>
         runtime.query(
-          `SELECT circles_admin.native_profile_correct($1::uuid,$2,$3,$4::uuid,$5,$6,4,$7,$8,$9)`,
+          `SELECT circles_admin.native_profile_correct($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,4,$8::text,$9::text,$10::text)`,
           [
             actor.operatorId,
             actor.openId,
             actor.sessionFingerprint,
+            appId,
             requestId,
             "f".repeat(64),
             "Direct native profile boundary fixture",
@@ -384,11 +542,12 @@ try {
     async () => {
       const directHome = (welcome: string, rules: string[]) =>
         runtime.query(
-          "SELECT circles_admin.native_circle_home($1::uuid,$2,$3,$4::uuid,$5,$6,10,$7,$8::jsonb)",
+          "SELECT circles_admin.native_circle_home($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,10,$8::text,$9::jsonb)",
           [
             actor.operatorId,
             actor.openId,
             actor.sessionFingerprint,
+            appId,
             randomUUID(),
             "e".repeat(64),
             "Direct Home normalization fixture",
@@ -546,7 +705,7 @@ try {
       await createDurableAdminSession(runtime, {
         fingerprint: outsider.sessionFingerprint,
         operatorId: outsiderId,
-        appId: "circles-admin-rehearsal",
+        appId,
         expiresAt: outsider.expiresAt,
       });
       await assert.rejects(
@@ -823,11 +982,12 @@ try {
       );
       await assert.rejects(
         runtime.query(
-          `SELECT circles_admin.native_moderation_resolve($1::uuid,$2,$3,$4::uuid,$5,$6,10,102,'keep')`,
+          `SELECT circles_admin.native_moderation_resolve($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,10,102,'keep')`,
           [
             actor.operatorId,
             actor.openId,
             actor.sessionFingerprint,
+            appId,
             randomUUID(),
             "f".repeat(64),
             "x".repeat(501),
@@ -1123,11 +1283,12 @@ try {
           (await stopper.query("SELECT pg_backend_pid() AS pid")).rows[0].pid
         );
         const pendingEnd = stopper.query(
-          `SELECT circles_admin.native_stream_force_end($1::uuid,$2,$3,$4::uuid,$5,$6,1)`,
+          `SELECT circles_admin.native_stream_force_end($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,1)`,
           [
             actor.operatorId,
             actor.openId,
             actor.sessionFingerprint,
+            appId,
             randomUUID(),
             "f".repeat(64),
             "Concurrent native lifecycle rehearsal",

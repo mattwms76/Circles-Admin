@@ -463,7 +463,7 @@ export async function loadDataPage(
         "Your role cannot browse this source relation"
       );
     }
-    return loadDataPageForReader(client, actor, page, reader);
+    return loadDataPageForReader(client, actor, page, reader, appId);
   };
   const context = scopedPageContext(page);
   if (context) {
@@ -484,7 +484,8 @@ async function loadDataPageForReader(
   client: AdminQueryClient,
   actor: AdminIdentity,
   page: ParsedPageQuery,
-  reader: LiveReader
+  reader: LiveReader,
+  appId: string
 ): Promise<DataPage> {
   const like = escapeLike(page.q);
 
@@ -573,8 +574,14 @@ async function loadDataPageForReader(
       ) {
         const home = await safeRows(
           client,
-          `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::int) AS home`,
-          [actor.operatorId, actor.openId, actor.sessionFingerprint, page.scope]
+          `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int) AS home`,
+          [
+            actor.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+            appId,
+            page.scope,
+          ]
         );
         if (isRecord(home[0]?.home)) {
           response.fields = [
@@ -1128,6 +1135,7 @@ function targetId(action: ParsedNativeAction): string {
 
 function nativeContextValues(
   actor: AdminIdentity,
+  appId: string,
   requestId: string,
   digest: string,
   note: string
@@ -1136,6 +1144,7 @@ function nativeContextValues(
     actor.operatorId,
     actor.openId,
     actor.sessionFingerprint,
+    appId,
     requestId,
     digest,
     note,
@@ -1145,16 +1154,23 @@ function nativeContextValues(
 async function callNativeOperation(
   client: AdminTransactionClient,
   actor: AdminIdentity,
+  appId: string,
   action: ParsedNativeAction,
   requestId: string,
   digest: string
 ): Promise<void> {
-  const context = nativeContextValues(actor, requestId, digest, action.note);
+  const context = nativeContextValues(
+    actor,
+    appId,
+    requestId,
+    digest,
+    action.note
+  );
   switch (action.type) {
     case "profile.correct":
       await safeRows(
         client,
-        `SELECT circles_admin.native_profile_correct($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::text, $9::text, $10::text)`,
+        `SELECT circles_admin.native_profile_correct($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::text, $10::text, $11::text)`,
         [
           ...context,
           positiveId(action.id, "profile user identifier"),
@@ -1172,7 +1188,7 @@ async function callNativeOperation(
     case "circle.home":
       await safeRows(
         client,
-        `SELECT circles_admin.native_circle_home($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::text, $9::jsonb)`,
+        `SELECT circles_admin.native_circle_home($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::text, $10::jsonb)`,
         [
           ...context,
           positiveId(action.circleId, "circle identifier"),
@@ -1184,7 +1200,7 @@ async function callNativeOperation(
     case "circle.pin":
       await safeRows(
         client,
-        `SELECT circles_admin.native_circle_pin($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int)`,
+        `SELECT circles_admin.native_circle_pin($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
         [
           ...context,
           positiveId(action.circleId, "circle identifier"),
@@ -1197,7 +1213,7 @@ async function callNativeOperation(
     case "membership.approve":
       await safeRows(
         client,
-        `SELECT circles_admin.native_membership_approve($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int)`,
+        `SELECT circles_admin.native_membership_approve($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
         [
           ...context,
           positiveId(action.circleId, "circle identifier"),
@@ -1208,7 +1224,7 @@ async function callNativeOperation(
     case "membership.role":
       await safeRows(
         client,
-        `SELECT circles_admin.native_membership_role($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int, $9::text)`,
+        `SELECT circles_admin.native_membership_role($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int, $10::text)`,
         [
           ...context,
           positiveId(action.circleId, "circle identifier"),
@@ -1220,7 +1236,7 @@ async function callNativeOperation(
     case "membership.remove":
       await safeRows(
         client,
-        `SELECT circles_admin.native_membership_remove($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int)`,
+        `SELECT circles_admin.native_membership_remove($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
         [
           ...context,
           positiveId(action.circleId, "circle identifier"),
@@ -1231,7 +1247,7 @@ async function callNativeOperation(
     case "moderation.resolve":
       await safeRows(
         client,
-        `SELECT circles_admin.native_moderation_resolve($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int, $8::int, $9::text)`,
+        `SELECT circles_admin.native_moderation_resolve($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int, $10::text)`,
         [
           ...context,
           positiveId(action.circleId, "circle identifier"),
@@ -1243,7 +1259,7 @@ async function callNativeOperation(
     case "stream.forceEnd":
       await safeRows(
         client,
-        `SELECT circles_admin.native_stream_force_end($1::uuid, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::int)`,
+        `SELECT circles_admin.native_stream_force_end($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
         [...context, positiveId(action.id, "stream identifier")]
       );
       return;
@@ -1264,6 +1280,7 @@ export async function executeNativeAction(
   const action = parseNativeAction(body);
   const normalizedRequestId = assertUuid(requestId);
   const digest = requestDigest(action);
+  const appId = currentAppId();
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
@@ -1276,10 +1293,11 @@ export async function executeNativeAction(
        FROM circles_admin.operators o
        JOIN circles_admin.sessions s ON s.operator_id = o.id
        WHERE o.id = $1::uuid AND o.open_id = $2
-         AND s.fingerprint = $3 AND s.revoked_at IS NULL AND s.expires_at > now()
+         AND s.fingerprint = $3 AND s.app_id = $4::text
+         AND s.revoked_at IS NULL AND s.expires_at > now()
          AND o.status = 'active'
        FOR UPDATE OF o, s`,
-      [actor.operatorId, actor.openId, actor.sessionFingerprint]
+      [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
     );
     if (!active[0]) {
       throw new AdminServiceError(
@@ -1307,11 +1325,12 @@ export async function executeNativeAction(
       }
       await safeRows(
         client,
-        `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::int,$6::int)`,
+        `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::int,$7::int)`,
         [
           actor.operatorId,
           actor.openId,
           actor.sessionFingerprint,
+          appId,
           action.type,
           Number(targetId(action)),
           "circleId" in action ? Number(action.circleId) : null,
@@ -1329,6 +1348,7 @@ export async function executeNativeAction(
     await callNativeOperation(
       client,
       actor,
+      appId,
       action,
       normalizedRequestId,
       digest

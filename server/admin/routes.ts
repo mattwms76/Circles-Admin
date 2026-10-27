@@ -8,6 +8,7 @@ import {
 import { isAdminEnforcementReady, isAllowedAdminOrigin } from "./config";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { getSessionCookieOptions } from "../_core/cookies";
+import { withAuthAdmissionWork } from "../_core/rate-limit";
 import {
   exchangeSupabaseAccessToken,
   getSupabaseBrowserConfiguration,
@@ -140,7 +141,9 @@ export function registerAdminRoutes(app: Express): void {
       return;
     }
     try {
-      const exchange = await exchangeSupabaseAccessToken(req.body?.accessToken);
+      const exchange = await withAuthAdmissionWork(res, () =>
+        exchangeSupabaseAccessToken(req.body?.accessToken)
+      );
       const maxAge = exchange.actor.expiresAt.getTime() - Date.now();
       if (!Number.isFinite(maxAge) || maxAge <= 0)
         throw new SupabaseAdminAuthenticationError();
@@ -192,6 +195,7 @@ export function registerAdminRoutes(app: Express): void {
         openId: actor.openId,
         operatorId: actor.operatorId,
         isPlatformAdmin: actor.isPlatformAdmin,
+        sessionFingerprint: actor.sessionFingerprint,
       });
       noStore(res).json(snapshot);
     } catch (error) {
@@ -392,16 +396,8 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       await sdk.revokeRequestSessions(req);
-      res.clearCookie(COOKIE_NAME, {
-        ...getSessionCookieOptions(req),
-        maxAge: -1,
-      });
       noStore(res).json({ success: true });
     } catch (error) {
-      res.clearCookie(COOKIE_NAME, {
-        ...getSessionCookieOptions(req),
-        maxAge: -1,
-      });
       errorResponse(noStore(res), error);
     }
   });

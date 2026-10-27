@@ -1,0 +1,170 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = relativePath => readFileSync(resolve(root, relativePath), "utf8");
+const failures = [];
+
+function expect(condition, message) {
+  if (!condition) failures.push(message);
+}
+
+function expectIncludes(value, fragment, message) {
+  expect(value.includes(fragment), message);
+}
+
+const packageJson = JSON.parse(read("package.json"));
+const dockerfile = read("Dockerfile");
+const dockerignore = read(".dockerignore");
+const workflow = read(".github/workflows/security.yml");
+const packageManager = packageJson.packageManager;
+const pnpmVersion = packageManager?.match(/^pnpm@(\d+\.\d+\.\d+)$/)?.[1];
+const baseImage =
+  "node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d";
+
+expect(
+  Boolean(pnpmVersion),
+  "package.json must pin packageManager to pnpm@<version>"
+);
+const fromLines = dockerfile
+  .split("\n")
+  .filter(line => line.trimStart().toLowerCase().startsWith("from "));
+expect(fromLines.length === 4, "Dockerfile must retain four explicit stages");
+for (const line of fromLines) {
+  expect(
+    line.startsWith(`FROM ${baseImage} AS `),
+    "Every Dockerfile stage must use the same official digest-pinned Node base"
+  );
+}
+expectIncludes(
+  dockerfile,
+  `corepack prepare pnpm@${pnpmVersion} --activate`,
+  "Dockerfile must use the package.json-pinned pnpm version"
+);
+expectIncludes(
+  dockerfile,
+  "CI=1 pnpm install --frozen-lockfile",
+  "Dockerfile build dependencies must use frozen lockfile installation"
+);
+expectIncludes(
+  dockerfile,
+  "CI=1 pnpm install --frozen-lockfile --prod",
+  "Dockerfile production dependencies must use frozen lockfile installation"
+);
+expectIncludes(
+  dockerfile,
+  "groupadd --gid 10001 circles",
+  "Dockerfile must create the fixed non-root runtime group"
+);
+expectIncludes(
+  dockerfile,
+  "useradd --uid 10001 --gid circles",
+  "Dockerfile must create the fixed non-root runtime user"
+);
+expectIncludes(
+  dockerfile,
+  "COPY --from=production-deps --chown=10001:10001 /app/node_modules ./node_modules",
+  "Runtime production dependencies must be copied with non-root ownership"
+);
+expectIncludes(
+  dockerfile,
+  "COPY --from=build --chown=10001:10001 /app/dist ./dist",
+  "Runtime dist artifacts must be copied with non-root ownership"
+);
+expectIncludes(
+  dockerfile,
+  "USER 10001:10001",
+  "Runtime must select the non-root user"
+);
+expectIncludes(
+  dockerfile,
+  "ENV PORT=3000",
+  "Runtime must retain port 3000 default"
+);
+expectIncludes(dockerfile, "EXPOSE 3000", "Runtime must expose port 3000");
+expectIncludes(
+  dockerfile,
+  "/api/health",
+  "Runtime health check must use the unauthenticated health route"
+);
+expectIncludes(
+  dockerfile,
+  'CMD ["node", "dist/index.js"]',
+  "Runtime command must preserve the production server entrypoint"
+);
+expect(
+  !/(?:DATABASE_URL|POSTGRES(?:_|\b)|SUPABASE(?:_|\b))/.test(dockerfile),
+  "Dockerfile must not consume database configuration during the image build"
+);
+expectIncludes(
+  packageJson.scripts?.build ?? "",
+  "dist/certificates",
+  "Build contract must retain certificate copying into dist"
+);
+for (const ignoredPath of ["node_modules", "dist", ".git", ".env", ".env.*"]) {
+  expect(
+    dockerignore.split("\n").includes(ignoredPath),
+    `.dockerignore must exclude ${ignoredPath}`
+  );
+}
+
+expect(
+  /^permissions:\n  contents: read$/m.test(workflow),
+  "Workflow must set repository-default permissions to contents: read"
+);
+expectIncludes(
+  workflow,
+  "workflow_dispatch:",
+  "Workflow must support an explicit manual validation run"
+);
+expect(
+  !/\b(?:secrets\.|deploy(?:ment)?|publish)\b/i.test(workflow),
+  "Workflow must not reference secrets, deployment, or publication"
+);
+for (const [action, sha] of [
+  ["actions/checkout", "11bd71901bbe5b1630ceea73d27597364c9af683"],
+  ["actions/setup-node", "49933ea5288caeca8642d1e84afbd3f7d6820020"],
+  ["actions/upload-artifact", "ea165f8d65b6e75b540449e92b4886f43607fa02"],
+]) {
+  expectIncludes(
+    workflow,
+    `${action}@${sha}`,
+    `Workflow must pin ${action} to its reviewed full commit SHA`
+  );
+}
+for (const match of workflow.matchAll(/^\s*uses:\s*([^\s#]+)\s*(?:#.*)?$/gm)) {
+  expect(
+    /@[0-9a-f]{40}$/.test(match[1]),
+    `Workflow action must be pinned to a 40-character commit SHA: ${match[1]}`
+  );
+}
+for (const command of [
+  "pnpm install --frozen-lockfile",
+  "pnpm check",
+  "pnpm test",
+  "pnpm format:check",
+  "pnpm build",
+  "pnpm audit --prod=false --json > pnpm-audit.json",
+]) {
+  expectIncludes(workflow, command, `Workflow must run ${command}`);
+}
+for (const fragment of [
+  "docker buildx build",
+  "--sbom=true",
+  "--provenance=mode=max",
+  "--output=type=oci,dest=circles-admin.oci.tar",
+  "attestation-manifest",
+  "spdx",
+  "slsa.dev/provenance",
+]) {
+  expectIncludes(workflow, fragment, `Workflow must assert image ${fragment}`);
+}
+
+if (failures.length > 0) {
+  console.error("Release security configuration check failed:");
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log("Release security configuration check passed.");
+}

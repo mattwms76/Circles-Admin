@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformSettings } from "@shared/admin";
 import {
   executeAdminAction,
@@ -35,6 +35,16 @@ const settings: PlatformSettings = {
   maxUploadMb: 20,
   reportThreshold: 3,
 };
+
+const SNAPSHOT_APP_ID = "circles-admin-snapshot-unit";
+
+beforeEach(() => {
+  vi.stubEnv("MANUS_PROJECT_ID", SNAPSHOT_APP_ID);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 class MockClient implements AdminTransactionClient {
   calls: Array<{ sql: string; values: readonly unknown[] | undefined }> = [];
@@ -353,6 +363,16 @@ describe("admin action transactions", () => {
 describe("admin-local snapshot projection", () => {
   it("returns only bounded control-plane records, explicit source-private flags, and the authenticated operator UUID", async () => {
     const { pool, client } = poolFor(sql => {
+      if (sql.includes("JOIN circles_admin.sessions s")) {
+        return [
+          {
+            operator_id: actor.operatorId,
+            name: "Admin",
+            open_id: actor.openId,
+            role: "admin",
+          },
+        ];
+      }
       if (sql.includes("FROM circles_admin.operators")) {
         return [
           {
@@ -400,6 +420,19 @@ describe("admin-local snapshot projection", () => {
       },
     });
     expect(snapshot.team).toHaveLength(1);
+    const authority = client.calls.find(call =>
+      call.sql.includes("JOIN circles_admin.sessions s")
+    );
+    expect(authority?.sql).toContain("s.app_id = $4");
+    expect(authority?.sql).toContain("FOR UPDATE OF o, s");
+    expect(authority?.values).toEqual([
+      actor.operatorId,
+      actor.openId,
+      actor.sessionFingerprint,
+      SNAPSHOT_APP_ID,
+    ]);
+    expect(client.calls[0]?.sql).toBe("BEGIN ISOLATION LEVEL READ COMMITTED");
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
     expect(client.calls.some(call => call.sql.includes("circles_app"))).toBe(
       false
     );
@@ -414,6 +447,7 @@ describe("admin-local snapshot projection", () => {
 
   it("keeps local control-plane readiness distinct from source availability for a non-writing analyst", async () => {
     const analyst = {
+      ...actor,
       id: "3",
       operatorId: "84c7c3e4-1b50-4b15-9cc7-9d55b1db4b7b",
       name: "Analyst",
@@ -421,7 +455,18 @@ describe("admin-local snapshot projection", () => {
       openId: "analyst-open-id",
       isPlatformAdmin: false,
     };
-    const { pool, client } = poolFor(() => []);
+    const { pool, client } = poolFor(sql =>
+      sql.includes("JOIN circles_admin.sessions s")
+        ? [
+            {
+              operator_id: analyst.operatorId,
+              name: analyst.name,
+              open_id: analyst.openId,
+              role: "analyst",
+            },
+          ]
+        : []
+    );
     const snapshot = await loadAdminSnapshot(pool, analyst);
     expect(snapshot.team).toEqual([]);
     expect(snapshot.audit).toEqual([]);
@@ -441,6 +486,7 @@ describe("admin-local snapshot projection", () => {
 
   it("returns moderator audit summaries with identity, target ID, and note redacted in SQL", async () => {
     const moderator = {
+      ...actor,
       id: "8",
       name: "Moderator",
       role: "moderator" as const,
@@ -448,6 +494,16 @@ describe("admin-local snapshot projection", () => {
       isPlatformAdmin: false,
     };
     const { pool, client } = poolFor(sql => {
+      if (sql.includes("JOIN circles_admin.sessions s")) {
+        return [
+          {
+            operator_id: moderator.operatorId,
+            name: moderator.name,
+            open_id: moderator.openId,
+            role: "moderator",
+          },
+        ];
+      }
       if (sql.includes("FROM circles_admin.audit")) {
         return [
           {
@@ -480,6 +536,70 @@ describe("admin-local snapshot projection", () => {
     expect(auditQuery?.sql).toContain("''::text AS actor_name");
     expect(auditQuery?.sql).toContain("''::text AS target_id");
     expect(auditQuery?.sql).toContain("'Audit details are redacted'::text");
+  });
+
+  it("rejects a revoked durable session before team, audit, or settings projection", async () => {
+    const { pool, client } = poolFor(sql =>
+      sql.includes("JOIN circles_admin.sessions s") ? [] : []
+    );
+
+    await expect(loadAdminSnapshot(pool, actor)).rejects.toMatchObject({
+      status: 403,
+    });
+
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("FROM circles_admin.operators ORDER BY")
+      )
+    ).toBe(false);
+    expect(
+      client.calls.some(call => call.sql.includes("FROM circles_admin.audit"))
+    ).toBe(false);
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("FROM circles_admin.settings")
+      )
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  });
+
+  it("projects only the fresh analyst role after an outer owner session is demoted", async () => {
+    const staleOwner = { ...actor, role: "owner" as const };
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("JOIN circles_admin.sessions s")) {
+        return [
+          {
+            operator_id: staleOwner.operatorId,
+            name: "Current analyst",
+            open_id: staleOwner.openId,
+            role: "analyst",
+          },
+        ];
+      }
+      if (sql.includes("FROM circles_admin.settings"))
+        return [{ value: settings }];
+      return [];
+    });
+
+    const snapshot = await loadAdminSnapshot(pool, staleOwner);
+
+    expect(snapshot.actor).toMatchObject({
+      name: "Current analyst",
+      role: "analyst",
+      operatorId: staleOwner.operatorId,
+    });
+    expect(snapshot.team).toEqual([]);
+    expect(snapshot.audit).toEqual([]);
+    expect(snapshot.settings.supportEmail).toBe("");
+    expect(snapshot.connection.writesReady).toBe(false);
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("FROM circles_admin.operators ORDER BY")
+      )
+    ).toBe(false);
+    expect(
+      client.calls.some(call => call.sql.includes("FROM circles_admin.audit"))
+    ).toBe(false);
   });
 });
 

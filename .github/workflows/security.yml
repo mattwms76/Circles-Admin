@@ -1,0 +1,173 @@
+name: Security validation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate source and container policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.13.0
+
+      - name: Enable the package-manager version declared by the repository
+        run: corepack enable && corepack prepare pnpm@10.34.5 --activate
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check release-security configuration
+        run: node scripts/check-release-security.mjs
+
+      - name: Type check
+        run: pnpm check
+
+      - name: Run credential-free test suite
+        run: pnpm test
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Build application
+        run: pnpm build
+
+      - name: Verify production-only dependency runtime without database configuration
+        run: python3 scripts/verify-production-runtime.py --output "$RUNNER_TEMP/circles-production-smoke"
+
+      - name: Run full dependency audit
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --prod=false --json > pnpm-audit.json
+          audit_status=$?
+          node - <<'NODE'
+          const fs = require("fs");
+          const report = JSON.parse(fs.readFileSync("pnpm-audit.json", "utf8"));
+          const vulnerabilities = report.metadata?.vulnerabilities;
+          if (!vulnerabilities) {
+            throw new Error("pnpm audit output did not contain vulnerability metadata");
+          }
+          const total = Object.values(vulnerabilities).reduce(
+            (sum, count) => sum + Number(count || 0),
+            0
+          );
+          if (total !== 0) {
+            throw new Error(`pnpm audit reported ${total} vulnerabilities`);
+          }
+          NODE
+          if [ "$audit_status" -ne 0 ]; then
+            echo "pnpm audit exited with status $audit_status" >&2
+            exit "$audit_status"
+          fi
+
+      - name: Build OCI image with SBOM and provenance
+        run: |
+          docker buildx version
+          docker buildx create --name circles-security --driver docker-container --use
+          docker buildx inspect --bootstrap
+          docker buildx build \
+            --sbom=true \
+            --provenance=mode=max \
+            --output=type=oci,dest=circles-admin.oci.tar \
+            .
+
+      - name: Assert OCI SBOM and provenance attestations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir oci-layout
+          tar -xf circles-admin.oci.tar -C oci-layout
+          node - <<'NODE'
+          const fs = require("fs");
+          const path = require("path");
+          const root = "oci-layout";
+          const index = JSON.parse(fs.readFileSync(path.join(root, "index.json"), "utf8"));
+          const attestations = [];
+          const visited = new Set();
+          function visit(descriptor) {
+            if (!/^sha256:[a-f0-9]{64}$/.test(descriptor.digest)) {
+              throw new Error("Unexpected OCI descriptor digest");
+            }
+            if (visited.has(descriptor.digest)) return;
+            visited.add(descriptor.digest);
+            const digest = descriptor.digest.slice("sha256:".length);
+            const raw = fs.readFileSync(path.join(root, "blobs", "sha256", digest));
+            if (require("crypto").createHash("sha256").update(raw).digest("hex") !== digest) {
+              throw new Error("OCI descriptor content digest mismatch");
+            }
+            const manifest = JSON.parse(raw);
+            if (descriptor.annotations?.["vnd.docker.reference.type"] === "attestation-manifest") {
+              attestations.push(manifest);
+            }
+            for (const child of manifest.manifests || []) visit(child);
+          }
+          for (const descriptor of index.manifests || []) visit(descriptor);
+          if (attestations.length === 0) {
+            throw new Error("OCI layout has no attestation manifest");
+          }
+          const predicateTypes = new Set();
+          for (const manifest of attestations) {
+            for (const layer of manifest.layers || []) {
+              const predicateType = layer.annotations?.["in-toto.io/predicate-type"];
+              if (predicateType) predicateTypes.add(predicateType);
+            }
+          }
+          if (![...predicateTypes].some(type => type.includes("spdx"))) {
+            throw new Error("OCI layout lacks an SPDX SBOM attestation");
+          }
+          if (![...predicateTypes].some(type => type.includes("slsa.dev/provenance"))) {
+            throw new Error("OCI layout lacks a SLSA provenance attestation");
+          }
+          NODE
+
+      - name: Verify non-root runtime and liveness without network access
+        run: |
+          docker buildx build --load --tag circles-admin:security .
+          test "$(docker image inspect circles-admin:security --format '{{.Config.User}}')" = '10001:10001'
+          test "$(docker run --rm --network none --entrypoint id circles-admin:security -u)" = '10001'
+          docker run --detach --name circles-security-check --network none --read-only --tmpfs /tmp circles-admin:security
+          node - <<'NODE'
+          const { execFileSync } = require('child_process');
+          const attempts = 30;
+          const pause = new Int32Array(new SharedArrayBuffer(4));
+          for (let n = 0; n < attempts; n++) {
+            try {
+              const result = execFileSync('docker', ['exec', 'circles-security-check', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then(async r=>{if(r.status!==200)process.exit(1);const b=await r.json();if(b.service!=='circles-admin')process.exit(1)}).catch(()=>process.exit(1))"], { timeout: 5000 });
+              process.exit(0);
+            } catch { Atomics.wait(pause, 0, 0, 1000); }
+          }
+          throw new Error('Container did not reach liveness');
+          NODE
+
+      - name: Clean up isolated image checks
+        if: always()
+        run: |
+          docker rm --force circles-security-check 2>/dev/null || true
+          docker buildx rm circles-security 2>/dev/null || true
+
+      - name: Upload audit and OCI evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: security-validation-evidence
+          path: |
+            pnpm-audit.json
+            circles-admin.oci.tar
+          if-no-files-found: warn
+          retention-days: 14

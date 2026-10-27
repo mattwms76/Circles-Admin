@@ -18,13 +18,21 @@ env['REHEARSE_FEATURE_READER'] = '1'
 env['REHEARSE_ADMIN_ENHANCEMENTS'] = '1'
 env['REHEARSE_PHASE01'] = '1'
 env['REHEARSE_LEGACY_REPORT_RETIREMENT'] = '1'
+env['REHEARSE_APP_BOUND_NATIVE'] = '1'
+env['POSTGRES_BIN'] = os.environ.get('POSTGRES_BIN', '/usr/lib/postgresql/17/bin')
 commands = [
+    ('frozen-install', ['pnpm', 'install', '--frozen-lockfile']),
     ('typescript', ['pnpm', 'check']),
     ('tests', ['pnpm', 'test']),
+    ('format', ['pnpm', 'format:check']),
+    ('release-policy', ['node', 'scripts/check-release-security.mjs']),
     ('build', ['pnpm', 'build']),
+    ('production-runtime', ['python3', 'scripts/verify-production-runtime.py', '--output', str(OUTPUT / 'production-runtime')]),
     ('postgres', ['bash', 'scripts/rehearse-admin.sh']),
     ('runtime-boundary', ['bash', 'scripts/rehearse-runtime-boundary.sh']),
     ('executor-sealing', ['bash', 'scripts/rehearse-executor-sealing.sh']),
+    ('dependency-audit-full', ['pnpm', 'audit', '--json']),
+    ('dependency-audit-production', ['pnpm', 'audit', '--prod', '--json']),
     ('whitespace', ['git', 'diff', '--check']),
 ]
 results = []
