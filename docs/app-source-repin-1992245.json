@@ -41,8 +41,17 @@
     "commit": "878b8af4ed917f9b19f6e967fe21b1e9eb65c259",
     "tree": "827777a0a5f1d4a75d44bbf142f8acb4d519af74",
     "production_schema_dependencies_unchanged": true,
-    "successor_ci": "pending",
-    "managed_checkpoint": "not_verified"
+    "successor_ci": "reported_verified_success",
+    "managed_checkpoint": "not_verified",
+    "ci_run": "40480138024",
+    "reported_junit": {
+      "tests": 840,
+      "files": 167,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "evidence_source": "coordinating app task; no independent admin rerun"
   },
   "changed_procedure_declaration_count": 12,
   "changed_live_declaration_count": 11
