@@ -160,3 +160,11 @@ Verified source/captured-current database checks: 332 tests / 45 files, full bui
 - [x] Save/push accepted re-pin manifest, test and receipt without publishing; keep reported fixture-only CI failure/successor pending and real operational gates separate.
 
 Accepted re-pin implementation21d63d85cc9e1b05315084b0882d09b3499a40af pushed to Circles-Admin/main. Fixture-only app878b8af leaves production1992245 contract unchanged; successorCI remains pending, no new activation.
+
+## Standalone admin codebase cleanup — 27 October 2026
+
+- [x] Remove only proven unreachable frontend/backend starter files and unnecessary imports, retaining every mounted admin feature, live/demo distinction, session/bootstrap/CSRF/role/resource/privacy guard, platform hook and meaningful test. Do not delete prepared SQL, certificates, fixtures or audit receipts; do not modify the app repository or installed db5ba7c SQL.
+- [x] Prune package declarations only after import/config/test/script evidence shows no consumer; preserve pinned package-manager lifecycle permissions, patched parser override and required build/test/runtime dependencies. Add repeatable tracked-file format/check and strict unused-symbol checks; prevent generated caches/backups/runtime output from being reformatted or committed.
+- [x] Verify full admin tests, strict TypeScript/unused symbols, formatting, production build, clean source manifest and preserved84/27/8 mappings; inspect cleanup integration, run actual local PostgreSQL regression only if relevant server behavior changes. 347tests/46files, strict types, formatting/build, complete local PostgreSQL and boundary drills pass; independent review no blocker. Keep all operational credentials/owner/account/provider/optional-integration gates open.
+
+- [ ] Save accepted cleanup and complete receipt to the separate GitHub repository without deployment/publication; final source manifest/installed SQL/authority mappings must remain byte-identical.

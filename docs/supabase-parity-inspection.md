@@ -4,12 +4,12 @@
 
 Authorized project **Circles**, reference `vvclcsqletcxzoaayqzq`, region `eu-west-1`, PostgreSQL 17. Inspection used only bounded catalog metadata queries: table/column types, defaults, constraints, enums, indexes, policies, trigger/function definitions and database-role capabilities. No production application rows were read or altered, and no schemas/permissions were changed.
 
-| Schema | Tables | Scope |
-| --- | ---: | --- |
-| `circles_app` | 27 | **Selected** current mobile integer/Manus model |
-| `public` | 54 | Unselected alternate UUID/Supabase Auth model |
-| `private` | 5 | Unselected supporting model |
-| `circles_admin` | 0 | Proposed separate administrator control plane, not yet installed |
+| Schema          | Tables | Scope                                                            |
+| --------------- | -----: | ---------------------------------------------------------------- |
+| `circles_app`   |     27 | **Selected** current mobile integer/Manus model                  |
+| `public`        |     54 | Unselected alternate UUID/Supabase Auth model                    |
+| `private`       |      5 | Unselected supporting model                                      |
+| `circles_admin` |      0 | Proposed separate administrator control plane, not yet installed |
 
 The current mobile source explicitly selects `circles_app`, `circles_app_runtime` and this project reference in `server/_core/postgres-config.mjs`. The user selected that model only. This source evidence does not prove every deployed native client is running the inspected revision.
 

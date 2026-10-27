@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/admin/ui";
-import { AdminDataError, adminDataFetch } from "@/admin/useData";
+import { adminDataFetch } from "@/admin/useData";
 
 type SessionControlsData = Pick<AdminSnapshot, "actor" | "connection">;
 

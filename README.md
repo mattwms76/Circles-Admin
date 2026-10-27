@@ -1,12 +1,8 @@
 # Circles Admin
 
-A standalone React/TypeScript console for the Circles mobile app, with separate web origin, server, operator identity and MFA. It retains the coral/porcelain ring brand and does not impersonate consumers or alter the mobile application.
+A standalone React/TypeScript console for the Circles mobile app, with a separate web origin, server, provisioned operator identity and MFA. It retains the coral/porcelain brand and never impersonates consumers or changes the mobile application.
 
-## Approved SQL installation milestone
-
-On 27 October at 09:03 UTC, the owner-approved exact admin security bundle was installed into Supabase. Eight private tables have forced RLS; the actual native/runtime catalog checker reports zero issues. See the [installation receipt and approved policy deltas](docs/approved-admin-installation-20261027.md). **The console is not yet connected:** runtime credentials, first owner and real-session checks remain pending; identity, handoff and feature-reader additions remain uninstalled.
-
-## Run
+## Setup and maintenance
 
 Use Node.js 22 and pinned pnpm 10.18.0:
 
@@ -15,55 +11,57 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Frontend and Express share port 3000. `pnpm check`, `pnpm test` and `pnpm build` need no production credential. Production uses `pnpm start` after building; Docker honors `PORT`. `client/public/manus-routes.json` declares the 11 page routes.
+Frontend and Express share port 3000. Production uses `pnpm build` followed by `pnpm start`; Docker honors `PORT`. The static route manifest declares 11 page routes.
 
-## Selected data model and parity
+```bash
+pnpm check         # Strict TypeScript, including unused locals and parameters
+pnpm test          # Unit, HTTP and DOM regression coverage
+pnpm format:check  # Supported Git-tracked and non-ignored new files
+pnpm format        # Format that same safe file set
+pnpm build         # Production frontend and server build
+```
 
-Only the current **`circles_app`** model in Supabase project `vvclcsqletcxzoaayqzq` is targeted: 27 tables, 183 columns, eight enums, 95 constraints and 70 indexes. The alternate UUID `public` model is excluded. Identities are never merged by email or inferred from roles.
+Formatting excludes dependencies/build output, environment files, symlinks, platform-generated files and immutable SQL/captured schema evidence. The [cleanup receipt](docs/codebase-cleanup-20261027.md) records the removed unreachable starters and unused packages; intentional platform/auth compatibility helpers and all meaningful regression tests remain.
 
-The [app/admin/database parity report](docs/app-admin-parity.md), [reviewed capability matrix](docs/app-capability-matrix.md) and [executed verification](docs/parity-verification.md) record complete classification of 84 app API/transports, 27 table policies and eight approved native actions. All current selected field definitions and 227 enum/constraint/index/RLS definitions match captured metadata. This is not live operational 100% certification: administrator installation, credentials, enrollment and real-session/provider checks are pending.
+## Current app and database contracts
 
-`shared/mobile-schema.generated.ts` and `shared/parity-policy.ts` define fields, roles, scoped projections, aggregates and protected boundaries. The source manifest pins app `8b0197e` / code `85a84a8` and rejects unreviewed source/hash/mapping changes. Future video duration/resolution/transcoder proposals are not falsely treated as installed app limits.
+The production inventory targets accepted app **`199224560485407047832dea0d0a873cbabcd78e`**, tree **`26e8ea529beda7701ea9b8ccab84e1bf5b58f061`**. Fixture-only successor `878b8af` has the same 66 production-module and 15 source-SQL hashes. The [source re-pin receipt](docs/app-repin-1992245-20261027.md) distinguishes local tests, reported remote CI and operational gates.
 
-## Demo and live workspaces
+The [app/admin parity report](docs/app-admin-parity.md) and [reviewed capability matrix](docs/app-capability-matrix.md) classify all **84 app capabilities, 27 table policies and eight approved native actions**. The selected Supabase `circles_app` model has 183 columns, eight enums, 95 constraints and 70 indexes. The alternative UUID `public` model is excluded. Ordinary identities are never linked by email or merged with operators.
 
-Demo is browser-local sample state, never a backend login bypass. Suspension, verification, pause and reversible content actions are demonstrations: those statuses are not authoritative fields in the selected source model.
+`shared/mobile-schema.generated.ts`, `shared/parity-policy.ts` and the frozen source manifest define fields, roles, scoped projections, aggregates and protected boundaries. Structural metadata and explicitly approved RLS extensions are documented separately; intentional installed policy changes are not hidden as unexplained drift. Video duration/resolution/transcoding proposals are not enforced source limits.
 
-Live sign-in validates an application-bound durable session and explicitly provisioned operator role. Supabase password/TOTP is a separate verified admin enrollment path; original Manus access and ordinary app identities remain distinct. Runtime uses a dedicated restricted PostgreSQL credential, not the database owner/mobile secret/client API key.
+## Demo and live operation
 
-Live Overview/Analytics are source-free admin-local summaries; unavailable source metrics are not replaced with global user/reaction/report totals. Users, Circles, Content, Reports and Live use readiness-gated Data Workspace projections and server-bounded historical search/pagination. Source-private preferences, graph records, conversations/messages/receipts, identity/session payloads, uploads/provenance and signaling are denied or narrowly aggregate-only.
+Demo is browser-local sample state, not a backend login bypass. Suspension, verification, pause and reversible content statuses are demonstrations, not authoritative fields in the selected source model.
 
-## Source operations and operator tools
+Live sign-in validates an application-bound durable session and an explicitly provisioned operator role. Supabase password/TOTP administration remains distinct from original Manus access and ordinary consumer identities. The runtime requires its own restricted PostgreSQL credential, never the schema-owner/mobile DSN or a client API key.
 
-Eight named operations provide public profile correction; circle welcome/rules; pin/clear; pending member approval; member/moderator transition; protected membership removal; exact keep/remove moderation; and source-platform-authorized force-end. They retain current session/provider/role/source membership authority, numeric targets, parent containment, lock order, source text semantics and immutable audit/replay. An operator is not automatically a source circle moderator or platform administrator.
+Live Overview/Analytics are source-free admin-local summaries. Users, Circles, Content, Reports and Live use readiness-gated Data Workspace projections and bounded historical search/pagination. Unscoped private-circle metadata and counts are excluded; selected-circle authority and membership-gated Home fields remain separate. Private direct messages/preferences, identity/session payloads, provenance and signaling stay denied or narrowly aggregate-only.
 
-Profile corrections do not edit media, onboarding or auth data. Moderation notes match optional 0–500 source code-point semantics; other native reasons remain nonblank. Removed posts are not restored. Legacy live report overlays and other invented status actions return 410 before auth/database/write; the obsolete reporter helper and grants are removed. Native live control preserves lease-first order even when the host lease is absent.
+Eight named operations cover public profile correction, circle welcome/rules, pin/clear, pending member approval, member/moderator transition, protected membership removal, exact keep/remove moderation and source-platform-authorized force-end. They preserve current authority, numeric targets, parent containment, lock order, text semantics and immutable auditing. Operators are not automatically source moderators or platform administrators. Retired fabricated live statuses/report overlays return 410 without database writes.
 
-Team/Audit use bounded server pagination and immutable history. Team provisions existing source identities, not invitations or account creation. Features persist separately from app enforcement; the five live feature controls remain gated until a separately approved reader and opted-in deployment are ready. `reportThreshold` is unimplemented.
+Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. Five live feature settings remain gated until a separately approved reader and opted-in app deployment are verified; `reportThreshold` is unimplemented.
 
-## Enhancements and phased fixes
+## Enhancements and roadmap
 
-The [six operator enhancements](docs/admin-enhancements.md) add bounded audit export, role/account-scoped browser saved views, sanitized schema diagnostics, self-session revocation/privileged aggregate team posture, exact-circle advisory handoffs, and keyboard/focus/chart-data accessibility. [Review follow-up](docs/enhancements/review-resolution.md) and [enhancement verification](docs/enhancements/verification.md) preserve their boundaries.
+The [six enhancements](docs/admin-enhancements.md) add bounded audit exports, account/role-scoped local saved views, sanitized schema diagnostics, self-session revocation and aggregate team posture, advisory exact-circle handoffs, and keyboard/focus/chart-data accessibility. Handoff storage and its boolean helper require separate approval; assignment never grants moderation authority.
 
-Handoffs need separately approved `0004_admin_review_handoffs.sql` storage and its boolean-only case predicate. No general case-subject access or native-executor callable is added. Current [Phase 0/1 verification](docs/phase01/verification.md), [edge-case results](docs/phase01/edge-case-results.md) and [Phase 2/3 backlog](docs/phase2-phase3-detailed-backlog.md) remain documented. Latest parity repairs supersede the saved-query semantic issues where explicitly stated; unrelated roadmap work is not silently complete.
+[Phase 0/1 verification](docs/phase01/verification.md), [edge-case evidence](docs/phase01/edge-case-results.md) and the [Phase 2/3 backlog](docs/phase2-phase3-detailed-backlog.md) retain their respective scope and unresolved items. Maintenance does not silently implement deferred product/security work.
 
-## Verification and activation
+## Verification and production gates
 
-Latest complete checks: **332 tests in 45 files**, TypeScript and production build pass. The combined local fixture has 79 executed checks, plus the standalone 12-assertion runtime boundary and executor sealing drills. These use PostgreSQL 16, synthetic data and a fresh Unix-socket cluster, not real accounts, Supabase production DML or mobile/native validation.
+Post-cleanup checks passed **347 tests across 46 files**, strict TypeScript/unused symbols, formatting and production build. The credential-stripped verifier also passed all disposable PostgreSQL security/native/runtime/executor boundary drills. This does not validate real provider accounts, native behavior or deployment.
 
 ```bash
 node scripts/generate-app-parity-manifest.mjs --app <clean-pinned-app-checkout> --verify
 python3 scripts/verify-app-parity.py --app <clean-pinned-app-checkout> --output <private-results-dir>
 ```
 
-Read [production activation](docs/production-activation.md) and [Supabase security](docs/supabase-admin-security.md). The [atomic security bundle](integration/circles-admin-security-install.sql) was installed once for approved hash `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`. Its runtime credential is still absent; administrator enrollment remains pending. First owner requires explicit schema-owner provisioning against an existing source identity. Optional handoff, ordinary email and [mobile five-key reader](docs/mobile-feature-reader-contract.md) installations/opt-ins remain separate. Only the explicitly approved admin SQL/defaults/RLS/role installation was performed. No source application records, providers/accounts, application opt-ins/deployment or publication changed.
+The owner-approved exact security bundle SHA256 **`db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`** was installed once on 27 October. See the [installation receipt](docs/approved-admin-installation-20261027.md), [production runbook](docs/production-activation.md) and [Supabase security guide](docs/supabase-admin-security.md). The bundle remains byte-identical after cleanup.
 
-The [high-priority remediation](docs/high-priority-remediation.md) preserves durable token revocation, executor sealing and patched non-inflating request parsing. Current SQL guards also protect retained runtime roles and owner bootstrap. All proof categories distinguish source changes, local fixtures, catalog-only inspection and actual deployment.
+**The console is not yet connected:** its dedicated credential, first owner and real-session checks remain pending. Ordinary identity, optional handoff and the [mobile feature reader](docs/mobile-feature-reader-contract.md) remain separately uninstalled/unactivated. No production records, provider settings, account enrollment, app opt-ins, deployment or publication were changed by cleanup. Source coverage is not a live operational 100% claim.
 
 ## Structure
 
-`client/src/admin/` owns requests and permission-safe UI; `client/src/pages/admin/` owns console workspaces. `shared/` defines DTOs, source schema/policies and capability mappings. `server/admin/` owns verified sessions, scoped authorization, data, readiness and native operations. `integration/` contains prepared SQL; `fixtures/` and `scripts/` contain isolated/reproducible verification, never production test fixtures.
-
-## Current accepted app contract
-
-The source inventory is re-pinned to app199224560485407047832dea0d0a873cbabcd78e/tree26e8ea529beda7701ea9b8ccab84e1bf5b58f061, with84 reviewed capabilities,66 production-module hashes and15 unchanged sourceSQL hashes. [Accepted-source re-pin receipt](docs/app-repin-1992245-20261027.md) records340admin/19focusedapp passing tests and CI/activation boundaries. [Circle-directory privacy correction](docs/circle-directory-privacy-20261027.md) restricts unscoped metadata/counts to public circles without widening other approved exceptions. The installed db5ba7c SQL remains unchanged; runtime credential/owner/real-session checks are still pending.
+`client/src/admin/` owns REST requests and permission-safe UI; `client/src/pages/admin/` contains the three console workspaces. Minimal reusable components remain in `client/src/components/`. `shared/` defines DTOs, source schema/policies and capability mappings. `server/admin/` owns verified sessions, scoped authorization, data and native operations; `server/_core/` keeps active infrastructure and explicitly tested compatibility helpers. `integration/` contains reviewed SQL; `fixtures/` and `scripts/` provide local-only reproducible verification, never production test fixtures.
