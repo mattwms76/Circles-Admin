@@ -84,6 +84,12 @@ describe("admin action transactions", () => {
     { type: "user.verify", id: "42", value: true, note: "Policy" },
     { type: "circle.status", id: "9", value: "paused", note: "Policy" },
     { type: "post.status", id: "11", value: "removed", note: "Policy" },
+    {
+      type: "report.resolve",
+      id: "11",
+      value: "resolved",
+      note: "Legacy overlay retirement",
+    },
     { type: "stream.end", id: "7", note: "Policy" },
   ] as const)(
     "retires %s before connecting, auditing, or writing an overlay even when enforcement is true",
@@ -344,70 +350,93 @@ describe("admin action transactions", () => {
   });
 });
 
-describe("snapshot source projections", () => {
-  it("keeps moderator and analyst user/team arrays empty and makes analyst stream host SQL join-free", async () => {
+describe("admin-local snapshot projection", () => {
+  it("returns only bounded control-plane records, explicit source-private flags, and the authenticated operator UUID", async () => {
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators")) {
+        return [
+          {
+            id: actor.operatorId,
+            name: "Admin",
+            email: "admin@example.test",
+            open_id: "operator-open-id",
+            role: "admin",
+            status: "active",
+            last_active_at: "2026-10-24T10:00:00.000Z",
+          },
+        ];
+      }
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("FROM circles_admin.settings"))
+        return [{ value: settings }];
+      return [];
+    });
+    const snapshot = await loadAdminSnapshot(pool, actor);
+
+    expect(snapshot).toMatchObject({
+      actor: {
+        id: actor.id,
+        openId: actor.openId,
+        operatorId: actor.operatorId,
+      },
+      users: [],
+      circles: [],
+      posts: [],
+      reports: [],
+      streams: [],
+      analytics: [],
+      totals: null,
+      source: {
+        status: "unavailable",
+        projection: "private-projection",
+        readReady: false,
+        writesReady: false,
+        workspacePath: "/data",
+      },
+      connection: {
+        mode: "live",
+        ready: true,
+        writesReady: true,
+      },
+    });
+    expect(snapshot.team).toHaveLength(1);
+    expect(client.calls.some(call => call.sql.includes("circles_app"))).toBe(
+      false
+    );
+    expect(
+      client.calls.some(
+        call =>
+          call.sql.includes("circles_admin.report_reviews") ||
+          call.sql.includes("native_report_review_allowed")
+      )
+    ).toBe(false);
+  });
+
+  it("keeps local control-plane readiness distinct from source availability for a non-writing analyst", async () => {
     const analyst = {
       id: "3",
+      operatorId: "84c7c3e4-1b50-4b15-9cc7-9d55b1db4b7b",
       name: "Analyst",
       role: "analyst" as const,
       openId: "analyst-open-id",
       isPlatformAdmin: false,
     };
-    const { pool, client } = poolFor(sql => {
-      if (sql.includes("FROM circles_app.streams s")) {
-        return [
-          {
-            id: "1",
-            title: "Public stream",
-            host: "",
-            circle: "Public circle",
-            image: "",
-            status: "live",
-            started_at: "2026-10-24T10:00:00.000Z",
-            viewers: 1,
-            live_now: true,
-          },
-        ];
-      }
-      return [];
-    });
-    const snapshot = await loadAdminSnapshot(pool, analyst);
-    expect(snapshot.users).toEqual([]);
-    expect(snapshot.team).toEqual([]);
-    expect(snapshot.streams).toMatchObject([
-      { host: "", status: "live", liveNow: true },
-    ]);
-    const streamQuery = client.calls.find(call =>
-      call.sql.includes("FROM circles_app.streams s")
-    );
-    expect(streamQuery?.sql).toContain('s."readyAt" IS NOT NULL');
-    expect(streamQuery?.sql).toContain('host_lease."hostId" = s."hostId"');
-    expect(streamQuery?.sql).toContain('host_lease."streamId" = s.id');
-    expect(streamQuery?.sql).toContain("interval '45 seconds'");
-    expect(streamQuery?.sql).not.toContain("circles_app.users host");
-    expect(streamQuery?.sql).not.toContain("circles_app.profiles profile");
-    expect(
-      client.calls.some(call => call.sql.includes("SELECT u.id::text"))
-    ).toBe(false);
-  });
-
-  it("counts only non-pending memberships in the owner/admin source projections", async () => {
     const { pool, client } = poolFor(() => []);
-    await loadAdminSnapshot(pool, {
-      id: actor.id,
-      name: actor.name,
-      role: actor.role,
-      openId: actor.openId,
-      isPlatformAdmin: true,
+    const snapshot = await loadAdminSnapshot(pool, analyst);
+    expect(snapshot.team).toEqual([]);
+    expect(snapshot.audit).toEqual([]);
+    expect(snapshot.connection).toMatchObject({
+      ready: true,
+      writesReady: false,
     });
-    const usersQuery = client.calls.find(call =>
-      call.sql.includes("FROM circles_app.users u")
+    expect(snapshot.source).toMatchObject({
+      status: "unavailable",
+      readReady: false,
+      writesReady: false,
+    });
+    expect(client.calls.some(call => call.sql.includes("circles_app"))).toBe(
+      false
     );
-    const circlesQuery = client.calls.find(call =>
-      call.sql.includes("FROM circles_app.circles c")
-    );
-    expect(usersQuery?.sql).toContain("m.role <> 'pending'");
-    expect(circlesQuery?.sql).toContain("m.role <> 'pending'");
   });
 
   it("returns moderator audit summaries with identity, target ID, and note redacted in SQL", async () => {

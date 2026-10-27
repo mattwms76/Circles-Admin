@@ -11,6 +11,7 @@ export const RETIRED_LIVE_ADMIN_ACTION_TYPES = [
   "user.verify",
   "circle.status",
   "post.status",
+  "report.resolve",
   "stream.end",
 ] as const satisfies readonly AdminAction["type"][];
 
@@ -29,6 +30,8 @@ const RETIRED_LIVE_ADMIN_ACTION_MESSAGES: Record<
     "Legacy circle state actions are unavailable; use named source operations",
   "post.status":
     "Legacy post state actions are unavailable; use named source operations",
+  "report.resolve":
+    "Legacy report resolution is unavailable; use the scoped moderation.resolve operation in the Mobile data workspace",
   "stream.end":
     "Legacy stream ending is unavailable; use the native stream force-end operation",
 };

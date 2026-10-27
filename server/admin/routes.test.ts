@@ -81,6 +81,26 @@ describe("admin REST route contract", () => {
       expect(acceptedGate.headers.get("access-control-allow-origin")).toBe(
         "https://admin.example.test"
       );
+
+      const retiredReport = await fetch(`${origin}/api/admin/action`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://admin.example.test",
+          "x-circles-admin": "1",
+          "x-request-id": "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260",
+        },
+        body: JSON.stringify({
+          type: "report.resolve",
+          id: "1",
+          value: "resolved",
+          note: "Legacy route must retire before authentication",
+        }),
+      });
+      expect(retiredReport.status).toBe(410);
+      await expect(retiredReport.json()).resolves.toMatchObject({
+        error: expect.stringContaining("Legacy report resolution"),
+      });
     });
   });
 

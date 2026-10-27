@@ -11,7 +11,10 @@ import type {
   SavedViewIdentity,
 } from "../../shared/enhancements/saved-views";
 import { createDemo } from "../../client/src/admin/demo";
-import { writeSavedViews } from "../../client/src/admin/saved-views";
+import {
+  savedViewsStorageKey,
+  writeSavedViews,
+} from "../../client/src/admin/saved-views";
 import DataWorkspace from "../../client/src/pages/admin/DataWorkspace";
 
 const view: SavedView = {
@@ -84,6 +87,19 @@ function page(name: string) {
   };
 }
 
+function aggregatePage() {
+  return {
+    table: "activityItems" as const,
+    fields: ["kind", "total", "unread"],
+    rows: [{ kind: "comment", total: 1, unread: 1 }],
+    total: null,
+    offset: 0,
+    limit: 25,
+    scope: "global",
+    notice: "Aggregate only.",
+  };
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(nextResolve => {
@@ -92,10 +108,13 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function installLiveFetch(dataResponse: () => Promise<Response> | Response) {
+function installLiveFetch(
+  dataResponse: () => Promise<Response> | Response,
+  schemaResponse: () => Promise<Response> | Response = () =>
+    jsonResponse(liveSchema())
+) {
   const fetchStub = vi.fn((path: string) => {
-    if (path === "/api/admin/schema")
-      return Promise.resolve(jsonResponse(liveSchema()));
+    if (path === "/api/admin/schema") return schemaResponse();
     if (path.startsWith("/api/admin/data?")) return dataResponse();
     throw new Error(`Unexpected fetch path: ${path}`);
   });
@@ -115,6 +134,81 @@ afterEach(() => {
 });
 
 describe("saved-view live revalidation integration", () => {
+  it("canonicalizes legacy searchable and aggregate queries before dispatch and rendering", async () => {
+    const user = userEvent.setup();
+    const fetchStub = installLiveFetch(() =>
+      Promise.resolve(jsonResponse(page("Saved canonical circle")))
+    );
+    window.localStorage.setItem(
+      savedViewsStorageKey(liveIdentity),
+      JSON.stringify([{ ...view, q: " saved " }])
+    );
+
+    render(workspace(liveWorkspace()));
+    await user.click(screen.getByRole("button", { name: "Load" }));
+    await screen.findByText("Saved canonical circle");
+    const searchableCall = fetchStub.mock.calls.find(([path]) =>
+      String(path).startsWith("/api/admin/data?")
+    );
+    expect(
+      new URL(
+        String(searchableCall?.[0]),
+        "https://admin.test"
+      ).searchParams.get("q")
+    ).toBe("saved");
+    await screen.findByText(/Loaded “Saved circles”/);
+
+    cleanup();
+    window.localStorage.clear();
+    const aggregateView: SavedView = {
+      ...view,
+      id: "saved-activity",
+      name: "Saved activity",
+      table: "activityItems",
+      q: "   ",
+    };
+    const aggregateFetch = installLiveFetch(() =>
+      Promise.resolve(jsonResponse(aggregatePage()))
+    );
+    window.localStorage.setItem(
+      savedViewsStorageKey(liveIdentity),
+      JSON.stringify([aggregateView])
+    );
+    render(workspace(liveWorkspace()));
+    await user.click(screen.getByRole("button", { name: "Load" }));
+    await screen.findByText("comment");
+    const aggregateCall = aggregateFetch.mock.calls.find(([path]) =>
+      String(path).startsWith("/api/admin/data?")
+    );
+    expect(
+      new URL(
+        String(aggregateCall?.[0]),
+        "https://admin.test"
+      ).searchParams.get("q")
+    ).toBe("");
+    await screen.findByText(/Loaded “Saved activity”/);
+  });
+
+  it("waits for current live readiness and never dispatches a saved page when that status is unready", async () => {
+    const user = userEvent.setup();
+    const fetchStub = installLiveFetch(
+      () => Promise.resolve(jsonResponse(page("must not load"))),
+      () => Promise.resolve(jsonResponse({ ...liveSchema(), ready: false }))
+    );
+    store(liveIdentity);
+
+    render(workspace(liveWorkspace()));
+    await user.click(screen.getByRole("button", { name: "Load" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("live source readiness is unavailable");
+    expect(
+      fetchStub.mock.calls.some(([path]) =>
+        String(path).startsWith("/api/admin/data?")
+      )
+    ).toBe(false);
+    expect(screen.queryByText("must not load")).toBeNull();
+  });
+
   it("waits for the post-reset live data response before reporting a saved view loaded", async () => {
     const user = userEvent.setup();
     const sourcePage = deferred<Response>();

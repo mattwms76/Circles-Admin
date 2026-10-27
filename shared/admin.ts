@@ -130,6 +130,19 @@ export interface AnalyticsPoint {
   engagement: number;
   reports: number;
 }
+/**
+ * The legacy snapshot is a control-plane endpoint, never a source browse or
+ * source-readiness result. Live responses use this marker instead of treating
+ * absent source rows or aggregates as zero-valued observations.
+ */
+export interface AdminSourceSnapshotStatus {
+  status: "unavailable";
+  projection: "private-projection";
+  readReady: false;
+  writesReady: false;
+  message: string;
+  workspacePath: "/data";
+}
 export interface PlatformSettings {
   appName: string;
   supportEmail: string;
@@ -151,19 +164,23 @@ export interface AdminSnapshot {
   team: AdminOperator[];
   audit: AuditEntry[];
   settings: PlatformSettings;
+  /** Empty in live private projections; populated only by the isolated demo. */
   analytics: AnalyticsPoint[];
+  /** Present only for the isolated demo; live source totals are not sent. */
   totals: {
     users: number;
     circles: number;
     posts: number;
     activeUsers: number;
-  };
+  } | null;
   connection: {
     mode: "demo" | "live";
     ready: boolean;
     writesReady: boolean;
     message: string;
   };
+  /** Omitted by the isolated demo; mandatory for current live snapshots. */
+  source?: AdminSourceSnapshotStatus;
 }
 export type AdminAction =
   | {

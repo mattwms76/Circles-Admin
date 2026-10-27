@@ -51,7 +51,6 @@ const functionContracts = [
   ["native_stream_force_end", "uuid, text, text, uuid, text, text, integer"],
   ["native_circle_home_read", "uuid, text, text, integer"],
   ["native_assert_replay", "uuid, text, text, text, integer, integer"],
-  ["native_report_review_allowed", "uuid, text, text, integer"],
 ] as const;
 
 const tableSelect = new Set([
@@ -74,6 +73,9 @@ const tableInsert = new Set([
   "circles_app.activityItems",
   "circles_app.moderationActions",
 ]);
+const columnInsert = new Map<string, Set<string>>([
+  ["circles_app.activeHostLeases", new Set(["hostId"])],
+]);
 const tableDelete = new Set([
   "circles_app.memberships",
   "circles_app.posts",
@@ -83,7 +85,7 @@ const columnSelect = new Map<string, Set<string>>([
   ["circles_admin.audit", new Set(["actor_operator_id", "request_id"])],
   ["circles_app.activityItems", new Set(["recipientId", "kind", "sourceId"])],
   ["circles_app.liveSignals", new Set(["streamId"])],
-  ["circles_app.reports", new Set(["id", "postId", "reporterId"])],
+  ["circles_app.reports", new Set<string>()],
 ]);
 const columnUpdate = new Map<string, Set<string>>([
   ["circles_admin.operators", new Set(["last_active_at"])],
@@ -97,7 +99,10 @@ const columnUpdate = new Map<string, Set<string>>([
   ["circles_app.memberships", new Set(["role", "updatedAt"])],
   ["circles_app.moderationCases", new Set(["status", "resolvedAt"])],
   ["circles_app.streams", new Set(["status", "endedAt"])],
-  ["circles_app.activeHostLeases", new Set(["streamId", "lastHeartbeatAt"])],
+  [
+    "circles_app.activeHostLeases",
+    new Set(["hostId", "streamId", "lastHeartbeatAt"]),
+  ],
 ]);
 
 class MockCatalogClient implements AdminQueryClient {
@@ -194,7 +199,9 @@ function relationRows(): Row[] {
       executor_column_select:
         tableSelect.has(relation) ||
         columnSelect.get(relation)?.has(column_name),
-      executor_column_insert: tableInsert.has(relation),
+      executor_column_insert:
+        tableInsert.has(relation) ||
+        columnInsert.get(relation)?.has(column_name),
       executor_column_update: columnUpdate.get(relation)?.has(column_name),
     }));
   });
@@ -331,6 +338,142 @@ describe("native capability catalogue readiness", () => {
         /\b(?:FROM|JOIN)\s+circles_(?:app|admin)\./i
       );
     }
+  });
+
+  it("rejects runtime private-read drift while retaining only reviewed aggregate inputs", async () => {
+    const tableSelectRelations = [
+      "circles_app.conversations",
+      "circles_app.conversationParticipants",
+      "circles_app.activityPreferences",
+      "circles_app.activityCirclePreferences",
+      "circles_app.activityItems",
+      "circles_app.socialUploads",
+    ];
+    for (const relation of tableSelectRelations) {
+      const metadata = acceptedMetadata();
+      for (const row of metadata.relations) {
+        if (`${row.schema_name}.${row.table_name}` === relation) {
+          row.runtime_table_select = true;
+        }
+      }
+      await expect(
+        nativeCapabilityIssues(new MockCatalogClient(metadata))
+      ).resolves.toContain(
+        `Private read boundary: ${relation} has a runtime table SELECT grant`
+      );
+    }
+
+    const rawColumns = [
+      ["circles_app.activityItems", "id"],
+      ["circles_app.activityItems", "recipientId"],
+      ["circles_app.activityItems", "actorId"],
+      ["circles_app.activityItems", "sourceId"],
+      ["circles_app.activityItems", "circleId"],
+      ["circles_app.activityItems", "postId"],
+      ["circles_app.activityItems", "createdAt"],
+      ["circles_app.socialUploads", "id"],
+      ["circles_app.socialUploads", "userId"],
+      ["circles_app.socialUploads", "storageKey"],
+      ["circles_app.socialUploads", "url"],
+      ["circles_app.socialUploads", "createdAt"],
+    ] as const;
+    for (const [relation, column] of rawColumns) {
+      const metadata = acceptedMetadata();
+      const row = metadata.relations.find(
+        item =>
+          `${item.schema_name}.${item.table_name}` === relation &&
+          item.column_name === column
+      );
+      expect(row).toBeDefined();
+      row!.runtime_column_select = true;
+      await expect(
+        nativeCapabilityIssues(new MockCatalogClient(metadata))
+      ).resolves.toContain(
+        `Private read boundary: ${relation}.${column} has an unapproved runtime SELECT grant`
+      );
+    }
+
+    const allowed = acceptedMetadata();
+    for (const [relation, column] of [
+      ["circles_app.activityItems", "kind"],
+      ["circles_app.activityItems", "readAt"],
+      ["circles_app.socialUploads", "mimeType"],
+      ["circles_app.socialUploads", "bytes"],
+      ["circles_app.socialUploads", "claimedAt"],
+    ]) {
+      const row = allowed.relations.find(
+        item =>
+          `${item.schema_name}.${item.table_name}` === relation &&
+          item.column_name === column
+      );
+      expect(row).toBeDefined();
+      row!.runtime_column_select = true;
+    }
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(allowed))
+    ).resolves.toEqual([]);
+  });
+
+  it("allows only the force-end lease create-or-lock executor grants", async () => {
+    const missingInsert = acceptedMetadata();
+    const hostIdInsert = missingInsert.relations.find(
+      row =>
+        row.schema_name === "circles_app" &&
+        row.table_name === "activeHostLeases" &&
+        row.column_name === "hostId"
+    );
+    expect(hostIdInsert).toBeDefined();
+    hostIdInsert!.executor_column_insert = false;
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(missingInsert))
+    ).resolves.toContain(
+      "circles_app.activeHostLeases.hostId: executor lacks required INSERT privilege"
+    );
+
+    const missingHostUpdate = acceptedMetadata();
+    const hostIdUpdate = missingHostUpdate.relations.find(
+      row =>
+        row.schema_name === "circles_app" &&
+        row.table_name === "activeHostLeases" &&
+        row.column_name === "hostId"
+    );
+    expect(hostIdUpdate).toBeDefined();
+    hostIdUpdate!.executor_column_update = false;
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(missingHostUpdate))
+    ).resolves.toContain(
+      "circles_app.activeHostLeases.hostId: executor lacks required UPDATE privilege"
+    );
+
+    const broadTableInsert = acceptedMetadata();
+    for (const row of broadTableInsert.relations) {
+      if (
+        row.schema_name === "circles_app" &&
+        row.table_name === "activeHostLeases"
+      ) {
+        row.executor_table_insert = true;
+      }
+    }
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(broadTableInsert))
+    ).resolves.toContain(
+      "circles_app.activeHostLeases.hostId: executor has an unapproved INSERT privilege"
+    );
+
+    const unapprovedColumnInsert = acceptedMetadata();
+    const streamIdInsert = unapprovedColumnInsert.relations.find(
+      row =>
+        row.schema_name === "circles_app" &&
+        row.table_name === "activeHostLeases" &&
+        row.column_name === "streamId"
+    );
+    expect(streamIdInsert).toBeDefined();
+    streamIdInsert!.executor_column_insert = true;
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(unapprovedColumnInsert))
+    ).resolves.toContain(
+      "circles_app.activeHostLeases.streamId: executor has an unapproved INSERT privilege"
+    );
   });
 
   it("rejects a same-name native operation without the exact oidvectortypes signature", async () => {

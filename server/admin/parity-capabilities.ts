@@ -82,11 +82,6 @@ const FUNCTION_CONTRACTS: readonly FunctionContract[] = [
     argtypes: "uuid, text, text, text, integer, integer",
     runtimeCallable: true,
   },
-  {
-    name: "native_report_review_allowed",
-    argtypes: "uuid, text, text, integer",
-    runtimeCallable: true,
-  },
 ] as const;
 
 const EXECUTOR_TABLE_SELECT = new Set<string>([
@@ -109,13 +104,17 @@ const EXECUTOR_COLUMN_SELECT = new Map<string, ReadonlySet<string>>([
   ["circles_admin.audit", new Set(["actor_operator_id", "request_id"])],
   ["circles_app.activityItems", new Set(["recipientId", "kind", "sourceId"])],
   ["circles_app.liveSignals", new Set(["streamId"])],
-  ["circles_app.reports", new Set(["id", "postId", "reporterId"])],
+  ["circles_app.reports", new Set<string>()],
 ]);
 
 const EXECUTOR_TABLE_INSERT = new Set<string>([
   "circles_admin.audit",
   "circles_app.activityItems",
   "circles_app.moderationActions",
+]);
+
+const EXECUTOR_COLUMN_INSERT = new Map<string, ReadonlySet<string>>([
+  ["circles_app.activeHostLeases", new Set(["hostId"])],
 ]);
 
 const EXECUTOR_TABLE_DELETE = new Set<string>([
@@ -136,7 +135,10 @@ const EXECUTOR_COLUMN_UPDATE = new Map<string, ReadonlySet<string>>([
   ["circles_app.memberships", new Set(["role", "updatedAt"])],
   ["circles_app.moderationCases", new Set(["status", "resolvedAt"])],
   ["circles_app.streams", new Set(["status", "endedAt"])],
-  ["circles_app.activeHostLeases", new Set(["streamId", "lastHeartbeatAt"])],
+  [
+    "circles_app.activeHostLeases",
+    new Set(["hostId", "streamId", "lastHeartbeatAt"]),
+  ],
 ]);
 
 const REQUIRED_LOCK_POLICIES = [
@@ -164,9 +166,33 @@ const PROTECTED_RUNTIME_SELECTS = [
     relation: "circles_app.profiles",
     columns: ["interests", "onboardingStep", "onboardingCompletedAt"],
   },
-  { relation: "circles_app.socialUploads", columns: ["storageKey", "url"] },
   { relation: "circles_app.follows", columns: ["followerId", "followingId"] },
 ] as const;
+
+const PRIVATE_READ_BOUNDARY_PREFIX = "Private read boundary:";
+
+/**
+ * Runtime receives only the listed column grants for de-identified aggregate
+ * projections. The native executor's separate preference/item access remains
+ * necessary for reviewed definer operations and is deliberately not changed.
+ */
+const RUNTIME_AGGREGATE_SELECT_COLUMNS = new Map<string, ReadonlySet<string>>([
+  ["circles_app.activityItems", new Set(["kind", "readAt"])],
+  ["circles_app.socialUploads", new Set(["mimeType", "bytes", "claimedAt"])],
+]);
+
+const RUNTIME_PRIVATE_RELATIONS = new Set<string>([
+  "circles_app.conversations",
+  "circles_app.conversationParticipants",
+  "circles_app.activityPreferences",
+  "circles_app.activityCirclePreferences",
+  ...RUNTIME_AGGREGATE_SELECT_COLUMNS.keys(),
+]);
+
+/** True only for native-capability drift that must also block source reads. */
+export function isReadBoundaryCapabilityIssue(issue: string): boolean {
+  return issue.startsWith(PRIVATE_READ_BOUNDARY_PREFIX);
+}
 
 function relationKey(schema: unknown, table: unknown): string {
   return `${String(schema)}.${String(table)}`;
@@ -217,6 +243,22 @@ function issueForRequiredPrivilege(
   if (!row || !normalizedBoolean(row[`executor_${kind}`])) {
     const label = kind.replace("table_", "").toUpperCase();
     return [`${relation}: executor lacks required ${label} privilege`];
+  }
+  return [];
+}
+
+function issueForRequiredColumnInsertPrivilege(
+  rows: readonly Row[],
+  relation: string,
+  column: string
+): string[] {
+  const row = rows.find(
+    item =>
+      relationKey(item.schema_name, item.table_name) === relation &&
+      String(item.column_name) === column
+  );
+  if (!row || !normalizedBoolean(row.executor_column_insert)) {
+    return [`${relation}.${column}: executor lacks required INSERT privilege`];
   }
   return [];
 }
@@ -347,6 +389,35 @@ function executorOwnedFunctionIssues(rows: readonly Row[]): string[] {
   return [...new Set(issues)];
 }
 
+function privateRuntimeReadIssues(
+  relationRows: ReadonlyMap<string, readonly Row[]>
+): string[] {
+  const issues: string[] = [];
+  for (const relation of RUNTIME_PRIVATE_RELATIONS) {
+    const rows = relationRows.get(relation) ?? [];
+    if (rows.some(row => normalizedBoolean(row.runtime_table_select))) {
+      issues.push(
+        `${PRIVATE_READ_BOUNDARY_PREFIX} ${relation} has a runtime table SELECT grant`
+      );
+    }
+
+    const allowedAggregateInputs =
+      RUNTIME_AGGREGATE_SELECT_COLUMNS.get(relation);
+    for (const row of rows) {
+      const column = String(row.column_name);
+      if (
+        normalizedBoolean(row.runtime_column_select) &&
+        !allowedAggregateInputs?.has(column)
+      ) {
+        issues.push(
+          `${PRIVATE_READ_BOUNDARY_PREFIX} ${relation}.${column} has an unapproved runtime SELECT grant`
+        );
+      }
+    }
+  }
+  return [...new Set(issues)];
+}
+
 function relationIssues(rows: readonly Row[]): string[] {
   const issues: string[] = [];
   const relationRows = new Map<string, Row[]>();
@@ -362,6 +433,13 @@ function relationIssues(rows: readonly Row[]): string[] {
   }
   for (const relation of EXECUTOR_TABLE_INSERT) {
     issues.push(...issueForRequiredPrivilege(rows, relation, "table_insert"));
+  }
+  for (const [relation, columns] of EXECUTOR_COLUMN_INSERT) {
+    for (const column of columns) {
+      issues.push(
+        ...issueForRequiredColumnInsertPrivilege(rows, relation, column)
+      );
+    }
   }
   for (const relation of EXECUTOR_TABLE_DELETE) {
     issues.push(...issueForRequiredPrivilege(rows, relation, "table_delete"));
@@ -399,7 +477,9 @@ function relationIssues(rows: readonly Row[]): string[] {
         EXECUTOR_COLUMN_SELECT.get(relation)?.has(column) === true;
       const allowedUpdate =
         EXECUTOR_COLUMN_UPDATE.get(relation)?.has(column) === true;
-      const allowedInsert = EXECUTOR_TABLE_INSERT.has(relation);
+      const allowedTableInsert = EXECUTOR_TABLE_INSERT.has(relation);
+      const allowedColumnInsert =
+        EXECUTOR_COLUMN_INSERT.get(relation)?.has(column) === true;
       const allowedDelete = EXECUTOR_TABLE_DELETE.has(relation);
 
       if (
@@ -411,9 +491,10 @@ function relationIssues(rows: readonly Row[]): string[] {
         );
       }
       if (
-        (normalizedBoolean(row.executor_table_insert) ||
-          normalizedBoolean(row.executor_column_insert)) &&
-        !allowedInsert
+        (normalizedBoolean(row.executor_table_insert) && !allowedTableInsert) ||
+        (normalizedBoolean(row.executor_column_insert) &&
+          !allowedTableInsert &&
+          !allowedColumnInsert)
       ) {
         issues.push(
           `${relation}.${column}: executor has an unapproved INSERT privilege`
@@ -453,6 +534,8 @@ function relationIssues(rows: readonly Row[]): string[] {
       }
     }
   }
+
+  issues.push(...privateRuntimeReadIssues(relationRows));
 
   for (const protectedRead of PROTECTED_RUNTIME_SELECTS) {
     const available = relationRows.get(protectedRead.relation) ?? [];

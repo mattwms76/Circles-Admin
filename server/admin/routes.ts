@@ -190,9 +190,9 @@ export function registerAdminRoutes(app: Express): void {
         name: actor.name,
         role: actor.role,
         openId: actor.openId,
+        operatorId: actor.operatorId,
         isPlatformAdmin: actor.isPlatformAdmin,
       });
-      snapshot.actor.operatorId = actor.operatorId;
       noStore(res).json(snapshot);
     } catch (error) {
       errorResponse(res, error);

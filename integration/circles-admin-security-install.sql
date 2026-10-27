@@ -370,6 +370,9 @@ $policies$;
 -- The standalone admin login role receives projection SELECTs and EXECUTE only;
 -- source writes occur only inside the reviewed SECURITY DEFINER functions below.
 
+-- Retire the obsolete report-overlay helper before exact callable preflight.
+-- Unexpected dependencies or missing owner authority fail the outer transaction.
+DROP FUNCTION IF EXISTS circles_admin.native_report_review_allowed(uuid,text,text,integer);
 DO $preflight$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolcreaterole)) THEN
@@ -614,7 +617,7 @@ BEGIN
         'native_circle_home', 'native_circle_pin', 'native_membership_approve',
         'native_membership_role', 'native_membership_remove', 'native_moderation_resolve',
         'native_stream_force_end', 'native_circle_home_read',
-        'native_assert_replay', 'native_report_review_allowed'
+        'native_assert_replay'
       ))
   ) THEN
     RAISE EXCEPTION 'Native executor owns an unexpected callable helper';
@@ -634,8 +637,7 @@ BEGIN
       ('native_moderation_resolve', 'uuid, text, text, uuid, text, text, integer, integer, text', true),
       ('native_stream_force_end', 'uuid, text, text, uuid, text, text, integer', true),
       ('native_circle_home_read', 'uuid, text, text, integer', true),
-      ('native_assert_replay', 'uuid, text, text, text, integer, integer', true),
-      ('native_report_review_allowed', 'uuid, text, text, integer', true)
+      ('native_assert_replay', 'uuid, text, text, text, integer, integer', true)
     ) AS expected(proname, argtypes, runtime_callable)
   LOOP
     SELECT count(*) INTO v_name_count
@@ -754,7 +756,7 @@ BEGIN
   END LOOP;
 END;
 $read_policies$;
-
+DROP POLICY IF EXISTS circles_admin_native_exec_reports ON circles_app.reports;
 -- Narrow executor privileges. It is non-login and is only used while a reviewed
 -- function is executing. It has no UPDATE/DELETE privilege on audit or immutable
 -- moderation actions, and the runtime role receives no source-table write grant.
@@ -776,14 +778,17 @@ GRANT SELECT, UPDATE (name, handle, bio, "updatedAt") ON circles_app.profiles TO
 GRANT SELECT, UPDATE ("welcomeMessage", rules, "pinnedPostId", "updatedAt") ON circles_app.circles TO circles_admin_native_executor;
 GRANT SELECT, UPDATE (role, "updatedAt"), DELETE ON circles_app.memberships TO circles_admin_native_executor;
 GRANT SELECT, DELETE ON circles_app.posts TO circles_admin_native_executor;
-GRANT SELECT (id, "postId", "reporterId") ON circles_app.reports TO circles_admin_native_executor;
 GRANT SELECT ON circles_app."activityPreferences", circles_app."activityCirclePreferences" TO circles_admin_native_executor;
 GRANT INSERT ON circles_app."activityItems" TO circles_admin_native_executor;
 GRANT SELECT ("recipientId", kind, "sourceId") ON circles_app."activityItems" TO circles_admin_native_executor;
 GRANT SELECT, UPDATE (status, "resolvedAt") ON circles_app."moderationCases" TO circles_admin_native_executor;
 GRANT SELECT, INSERT ON circles_app."moderationActions" TO circles_admin_native_executor;
 GRANT SELECT, UPDATE (status, "endedAt") ON circles_app.streams TO circles_admin_native_executor;
-GRANT SELECT, UPDATE ("streamId", "lastHeartbeatAt") ON circles_app."activeHostLeases" TO circles_admin_native_executor;
+-- The consumer-equivalent force-end path creates the per-host serialization
+-- row before it locks the stream. It may insert only hostId and perform the
+-- no-op hostId conflict update; lease assignment/timestamp remain the only
+-- other mutable lease columns for the sealed executor.
+GRANT SELECT, INSERT ("hostId"), UPDATE ("hostId", "streamId", "lastHeartbeatAt") ON circles_app."activeHostLeases" TO circles_admin_native_executor;
 GRANT SELECT ("streamId"), DELETE ON circles_app."liveSignals" TO circles_admin_native_executor;
 
 -- Do not grant UPDATE or DELETE on circles_app."moderationActions" or circles_admin.audit.
@@ -814,7 +819,7 @@ DECLARE
   policy_name text;
 BEGIN
   FOREACH source_table IN ARRAY ARRAY[
-    'users', 'profiles', 'circles', 'memberships', 'posts', 'reports', 'activityPreferences',
+    'users', 'profiles', 'circles', 'memberships', 'posts', 'activityPreferences',
     'activityCirclePreferences', 'activityItems', 'moderationCases', 'moderationActions',
     'streams', 'activeHostLeases', 'liveSignals'
   ]
@@ -863,8 +868,6 @@ CREATE POLICY circles_admin_native_users_lock_only ON circles_app.users AS RESTR
   FOR UPDATE TO circles_admin_native_executor USING (true) WITH CHECK (false);
 
 DROP POLICY IF EXISTS circles_admin_native_exec_reports ON circles_app.reports;
-CREATE POLICY circles_admin_native_exec_reports ON circles_app.reports
-  FOR SELECT TO circles_admin_native_executor USING (true);
 
 -- Temporarily qualify the sealed role to own functions. Supabase postgres is
 -- CREATEROLE/BYPASSRLS but NOT a superuser; never grant executor membership to runtime.
@@ -929,12 +932,19 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, circles_admin, circles_app
 AS $$
 DECLARE
-  v_note text := btrim(p_note);
+  -- ECMAScript String.prototype.trim whitespace and line terminators. Keep
+  -- this inline because the sealed executor's callable/helper allowlist is
+  -- intentionally closed.
+  v_trim_chars constant text := U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
+  v_note text := btrim(p_note, v_trim_chars);
 BEGIN
-  IF p_request_digest !~ '^[a-f0-9]{64}$' THEN
+  IF p_note IS NULL OR p_request_digest !~ '^[a-f0-9]{64}$' THEN
     RAISE EXCEPTION 'NATIVE_BAD_REQUEST request digest is invalid' USING ERRCODE = 'P0001';
   END IF;
-  IF char_length(v_note) < 5 OR char_length(v_note) > 500 THEN
+  -- Source moderation decisions permit a blank, trimmed note. Every other
+  -- native audit action retains the existing nonblank five-code-point rule.
+  IF char_length(v_note) > 500
+     OR (p_action <> 'moderation.resolve' AND char_length(v_note) < 5) THEN
     RAISE EXCEPTION 'NATIVE_BAD_REQUEST note length is invalid' USING ERRCODE = 'P0001';
   END IF;
   IF EXISTS (
@@ -969,19 +979,37 @@ AS $$
 DECLARE
   v_actor record;
   v_target record;
-  v_name text := btrim(p_name);
-  v_handle text := lower(regexp_replace(btrim(p_handle), '^@+', ''));
-  v_bio text := btrim(p_bio);
+  -- ECMAScript String.prototype.trim whitespace and line terminators. Do not
+  -- introduce a callable helper: the executor's helper allowlist is sealed.
+  v_trim_chars constant text := U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
+  v_name text := btrim(p_name, v_trim_chars);
+  v_raw_handle text := btrim(p_handle, v_trim_chars);
+  v_handle text := lower(regexp_replace(v_raw_handle, '^@+', ''));
+  v_bio text := btrim(p_bio, v_trim_chars);
+  v_name_utf16_length integer;
+  v_bio_utf16_length integer;
 BEGIN
   SELECT * INTO v_actor FROM circles_admin.native_require_actor(p_operator_id, p_open_id, p_session_fingerprint);
   IF v_actor.operator_role NOT IN ('owner', 'admin') THEN
     RAISE EXCEPTION 'NATIVE_FORBIDDEN profile correction requires owner or admin' USING ERRCODE = 'P0001';
   END IF;
-  IF char_length(v_name) < 1 OR char_length(v_name) > 120
-     OR char_length(btrim(p_handle)) < 2 OR char_length(btrim(p_handle)) > 48
-     OR btrim(p_handle) !~ '^@?[a-zA-Z0-9_.-]+$'
+  -- PostgreSQL text length is Unicode-code-point based. Sum one unit per
+  -- code point plus one extra for each astral code point to match JavaScript
+  -- String.length (UTF-16 code units) exactly for valid PostgreSQL UTF-8 text.
+  SELECT COALESCE(sum(CASE WHEN ascii(substr(v_name, position, 1)) > 65535 THEN 2 ELSE 1 END), 0)::integer
+    INTO v_name_utf16_length
+    FROM generate_series(1, char_length(v_name)) AS code_point(position);
+  SELECT COALESCE(sum(CASE WHEN ascii(substr(v_bio, position, 1)) > 65535 THEN 2 ELSE 1 END), 0)::integer
+    INTO v_bio_utf16_length
+    FROM generate_series(1, char_length(v_bio)) AS code_point(position);
+  IF p_name IS NULL OR p_handle IS NULL OR p_bio IS NULL
+     OR v_name_utf16_length < 1 OR v_name_utf16_length > 120
+     -- The raw handle regex is ASCII-only, so PostgreSQL character length and
+     -- UTF-16 code-unit length are identical after the source trim.
+     OR char_length(v_raw_handle) < 2 OR char_length(v_raw_handle) > 48
+     OR v_raw_handle !~ '^@?[a-zA-Z0-9_.-]+$'
      OR char_length(v_handle) < 1 OR char_length(v_handle) > 48
-     OR v_handle !~ '^[a-z0-9_.-]+$' OR char_length(v_bio) > 2000 THEN
+     OR v_handle !~ '^[a-z0-9_.-]+$' OR v_bio_utf16_length > 2000 THEN
     RAISE EXCEPTION 'NATIVE_BAD_REQUEST public profile fields are invalid' USING ERRCODE = 'P0001';
   END IF;
   SELECT u.id, u.role::text AS source_role,
@@ -1022,7 +1050,8 @@ DECLARE
   v_rule_key text;
   v_rules jsonb := '[]'::jsonb;
   v_seen text[] := ARRAY[]::text[];
-  v_welcome text := btrim(p_welcome_message);
+  v_trim_chars constant text := U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
+  v_welcome text := btrim(p_welcome_message, v_trim_chars);
 BEGIN
   SELECT * INTO v_actor FROM circles_admin.native_require_actor(p_operator_id, p_open_id, p_session_fingerprint);
   IF v_actor.operator_role = 'analyst' THEN
@@ -1041,7 +1070,7 @@ BEGIN
     IF jsonb_typeof(v_rule_value) <> 'string' THEN
       RAISE EXCEPTION 'NATIVE_BAD_REQUEST circle rule must be text' USING ERRCODE = 'P0001';
     END IF;
-    v_rule := btrim(v_rule_value #>> '{}');
+    v_rule := btrim(v_rule_value #>> '{}', v_trim_chars);
     v_rule_key := translate(v_rule, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
     IF v_rule = '' OR char_length(v_rule) > 300 OR v_rule ~ E'[\r\n]' OR v_rule_key = ANY(v_seen) THEN
       RAISE EXCEPTION 'NATIVE_BAD_REQUEST circle rule is invalid' USING ERRCODE = 'P0001';
@@ -1225,10 +1254,13 @@ DECLARE
   v_existing record;
   v_status text;
   v_expected_status text;
+  -- Source moderation uses String.prototype.trim and a 500-code-point cap.
+  v_trim_chars constant text := U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF';
+  v_note text := btrim(p_note, v_trim_chars);
 BEGIN
   SELECT * INTO v_actor FROM circles_admin.native_require_actor(p_operator_id, p_open_id, p_session_fingerprint);
   IF v_actor.operator_role = 'analyst' THEN RAISE EXCEPTION 'NATIVE_FORBIDDEN analyst cannot resolve moderation' USING ERRCODE = 'P0001'; END IF;
-  IF p_decision NOT IN ('keep', 'remove') THEN RAISE EXCEPTION 'NATIVE_BAD_REQUEST moderation decision is invalid' USING ERRCODE = 'P0001'; END IF;
+  IF p_note IS NULL OR char_length(v_note) > 500 OR p_decision NOT IN ('keep', 'remove') THEN RAISE EXCEPTION 'NATIVE_BAD_REQUEST moderation decision or note is invalid' USING ERRCODE = 'P0001'; END IF;
   PERFORM 1 FROM circles_app.circles WHERE id = p_circle_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_NOT_FOUND circle was not found' USING ERRCODE = 'P0001'; END IF;
   PERFORM 1 FROM circles_app.memberships
@@ -1245,7 +1277,7 @@ BEGIN
   WHERE "caseId" = p_case_id LIMIT 1;
   v_expected_status := CASE WHEN p_decision = 'keep' THEN 'kept' ELSE 'removed' END;
   IF FOUND OR v_case.status <> 'open' THEN
-    IF NOT FOUND OR v_case.status <> v_expected_status OR v_existing.decision <> p_decision OR v_existing.note <> btrim(p_note) THEN
+    IF NOT FOUND OR v_case.status <> v_expected_status OR v_existing.decision <> p_decision OR v_existing.note <> v_note THEN
       RAISE EXCEPTION 'NATIVE_CONFLICT moderation case already has a different final decision' USING ERRCODE = 'P0001';
     END IF;
   ELSE
@@ -1256,14 +1288,14 @@ BEGIN
       WHERE id = v_case."postId" AND "circleId" = p_circle_id;
     END IF;
     INSERT INTO circles_app."moderationActions" ("caseId", "reviewerId", decision, note)
-    VALUES (p_case_id, v_actor.source_user_id, p_decision, btrim(p_note));
+    VALUES (p_case_id, v_actor.source_user_id, p_decision, v_note);
     UPDATE circles_app."moderationCases"
     SET status = v_expected_status, "resolvedAt" = now()
     WHERE id = p_case_id AND "circleId" = p_circle_id;
   END IF;
   PERFORM circles_admin.native_append_audit(
     p_operator_id, v_actor.operator_name, v_actor.operator_role, v_actor.source_user_id,
-    p_request_id, p_request_digest, 'moderation.resolve', 'moderationCase', p_case_id::text, p_note,
+    p_request_id, p_request_digest, 'moderation.resolve', 'moderationCase', p_case_id::text, v_note,
     jsonb_build_object('circleId', p_circle_id, 'caseId', p_case_id, 'decision', p_decision)
   );
 END;
@@ -1285,9 +1317,12 @@ BEGIN
   IF v_actor.operator_role NOT IN ('owner', 'admin') OR v_actor.source_role <> 'admin' THEN
     RAISE EXCEPTION 'NATIVE_FORBIDDEN force end requires owner/admin and source platform admin' USING ERRCODE = 'P0001';
   END IF;
-  -- Match the mobile host-end/heartbeat lease -> stream lock order.
+  -- Match the mobile host-end/heartbeat lease -> stream lock order, including
+  -- historical streams for which the per-host lease row is absent.
   SELECT "hostId" INTO v_host_id FROM circles_app.streams WHERE id = p_stream_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_NOT_FOUND stream was not found' USING ERRCODE = 'P0001'; END IF;
+  INSERT INTO circles_app."activeHostLeases" ("hostId") VALUES (v_host_id)
+  ON CONFLICT ("hostId") DO UPDATE SET "hostId" = EXCLUDED."hostId";
   PERFORM 1 FROM circles_app."activeHostLeases" WHERE "hostId" = v_host_id FOR UPDATE;
   SELECT * INTO v_stream FROM circles_app.streams WHERE id = p_stream_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_NOT_FOUND stream was not found' USING ERRCODE = 'P0001'; END IF;
@@ -1323,29 +1358,19 @@ BEGIN
   PERFORM 1 FROM circles_app.memberships WHERE "circleId"=p_circle_id
     AND "userId"=v_actor.source_user_id AND role IN ('owner','moderator');
   IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_FORBIDDEN exact circle authority required'; END IF;
-  SELECT jsonb_build_object('welcomeMessage',"welcomeMessage",'rules',rules,'pinnedPostId',"pinnedPostId")
-    INTO v_home FROM circles_app.circles WHERE id=p_circle_id;
+  SELECT jsonb_build_object(
+    'welcomeMessage', c."welcomeMessage",
+    'rules', c.rules,
+    -- The FK only proves a post exists. Suppress legacy/corrupt foreign-parent
+    -- references exactly as the source Home reader does, without reading post
+    -- content or broadening the scoped reader's projection.
+    'pinnedPostId', CASE WHEN EXISTS (
+      SELECT 1 FROM circles_app.posts p
+      WHERE p.id = c."pinnedPostId" AND p."circleId" = c.id
+    ) THEN c."pinnedPostId" ELSE NULL END
+  ) INTO v_home FROM circles_app.circles c WHERE c.id=p_circle_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NATIVE_NOT_FOUND circle unavailable'; END IF;
   RETURN v_home;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION circles_admin.native_report_review_allowed(
-  p_operator_id uuid, p_open_id text, p_fingerprint text, p_report_id integer
-) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,circles_admin,circles_app AS $$
-DECLARE v_actor record; v_report record;
-BEGIN
-  SELECT * INTO v_actor FROM circles_admin.native_require_actor(p_operator_id,p_open_id,p_fingerprint);
-  IF v_actor.operator_role='analyst' THEN RETURN false; END IF;
-  SELECT r."reporterId" AS reporter_id,p."authorId" AS subject_id,p."circleId" AS circle_id
-    INTO v_report FROM circles_app.reports r JOIN circles_app.posts p ON p.id=r."postId" WHERE r.id=p_report_id;
-  IF NOT FOUND OR v_actor.source_user_id IN (v_report.reporter_id,v_report.subject_id) THEN RETURN false; END IF;
-  IF v_report.circle_id IS NULL THEN
-    RETURN v_actor.operator_role IN ('owner','admin') AND v_actor.source_role='admin';
-  END IF;
-  RETURN EXISTS (SELECT 1 FROM circles_app.memberships WHERE "circleId"=v_report.circle_id
-    AND "userId"=v_actor.source_user_id AND role IN ('owner','moderator'));
 END;
 $$;
 
@@ -1408,10 +1433,8 @@ GRANT EXECUTE ON FUNCTION circles_admin.native_moderation_resolve(uuid, text, te
 GRANT EXECUTE ON FUNCTION circles_admin.native_stream_force_end(uuid, text, text, uuid, text, text, integer) TO circles_admin_runtime;
 
 REVOKE ALL ON FUNCTION circles_admin.native_circle_home_read(uuid,text,text,integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION circles_admin.native_report_review_allowed(uuid,text,text,integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION circles_admin.native_assert_replay(uuid,text,text,text,integer,integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION circles_admin.native_circle_home_read(uuid,text,text,integer) TO circles_admin_runtime;
-GRANT EXECUTE ON FUNCTION circles_admin.native_report_review_allowed(uuid,text,text,integer) TO circles_admin_runtime;
 GRANT EXECUTE ON FUNCTION circles_admin.native_assert_replay(uuid,text,text,text,integer,integer) TO circles_admin_runtime;
 
 SELECT set_config('role',current_setting('circles_admin.parity_principal'),true);
@@ -2067,7 +2090,7 @@ BEGIN
         'native_circle_home', 'native_circle_pin', 'native_membership_approve',
         'native_membership_role', 'native_membership_remove', 'native_moderation_resolve',
         'native_stream_force_end', 'native_circle_home_read',
-        'native_assert_replay', 'native_report_review_allowed'
+        'native_assert_replay'
       ))
   ) THEN
     RAISE EXCEPTION 'Native executor owns an unexpected callable helper';
@@ -2087,8 +2110,7 @@ BEGIN
       ('native_moderation_resolve', 'uuid, text, text, uuid, text, text, integer, integer, text', true),
       ('native_stream_force_end', 'uuid, text, text, uuid, text, text, integer', true),
       ('native_circle_home_read', 'uuid, text, text, integer', true),
-      ('native_assert_replay', 'uuid, text, text, text, integer, integer', true),
-      ('native_report_review_allowed', 'uuid, text, text, integer', true)
+      ('native_assert_replay', 'uuid, text, text, text, integer, integer', true)
     ) AS expected(proname, argtypes, runtime_callable)
   LOOP
     SELECT count(*) INTO v_name_count

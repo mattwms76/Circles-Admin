@@ -58,6 +58,7 @@ describe("Phase 1 retired HTTP actions", () => {
     "user.verify",
     "circle.status",
     "post.status",
+    "report.resolve",
     "stream.end",
   ])(
     "rejects top-level and envelope %s without auth/pool selection",

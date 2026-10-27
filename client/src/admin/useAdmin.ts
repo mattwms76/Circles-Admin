@@ -137,7 +137,11 @@ export function useAdmin() {
       if (activeEpoch === epoch.current) {
         current.current = next;
         setData(next);
-        toast.success("Connected to Circles");
+        toast.success(
+          next.source?.projection === "private-projection"
+            ? "Connected to the control plane. Scoped source work remains in the Mobile data workspace."
+            : "Connected to Circles"
+        );
       }
     } finally {
       if (activeEpoch === epoch.current) setBusy(false);

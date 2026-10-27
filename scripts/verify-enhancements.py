@@ -17,6 +17,7 @@ env['REHEARSE_SECURITY_BUNDLE'] = '1'
 env['REHEARSE_FEATURE_READER'] = '1'
 env['REHEARSE_ADMIN_ENHANCEMENTS'] = '1'
 env['REHEARSE_PHASE01'] = '1'
+env['REHEARSE_LEGACY_REPORT_RETIREMENT'] = '1'
 commands = [
     ('typescript', ['pnpm', 'check']),
     ('tests', ['pnpm', 'test']),

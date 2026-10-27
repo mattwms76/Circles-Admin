@@ -129,13 +129,18 @@ export function validateSavedView(value: unknown): SavedViewValidation {
     };
   }
 
+  // Preserve the raw bounded-input check above, then store the same query that
+  // an ordinary data request uses. Aggregate policies never accept a query.
+  const normalizedQuery =
+    TABLE_POLICIES[table].classification === "aggregate" ? "" : q.trim();
+
   return {
     ok: true,
     value: {
       id: id ?? "",
       name,
       table,
-      q,
+      q: normalizedQuery,
       scope,
       limit,
     },

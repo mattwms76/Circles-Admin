@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import { TABLE_POLICIES } from "../../shared/parity-policy";
 import {
@@ -14,8 +15,14 @@ import type {
   QueryResult,
 } from "./types";
 
+const capabilityMocks = vi.hoisted(() => ({
+  nativeCapabilityIssues: vi.fn(),
+}));
+
 vi.mock("./parity-capabilities", () => ({
-  nativeCapabilityIssues: vi.fn(async () => []),
+  nativeCapabilityIssues: capabilityMocks.nativeCapabilityIssues,
+  isReadBoundaryCapabilityIssue: (issue: string) =>
+    issue.startsWith("Private read boundary:"),
 }));
 
 type Row = Record<string, unknown>;
@@ -175,6 +182,7 @@ function sourceThen(
 
 beforeEach(() => {
   vi.stubEnv("MANUS_PROJECT_ID", "current-admin-app");
+  capabilityMocks.nativeCapabilityIssues.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -223,6 +231,32 @@ describe("safe source data pages", () => {
     expect(client.calls.some(call => call.sql.includes("SELECT u.id"))).toBe(
       false
     );
+  });
+
+  it("fails source readiness and rejects data before projection on private read-boundary drift", async () => {
+    capabilityMocks.nativeCapabilityIssues.mockResolvedValue([
+      "Private read boundary: circles_app.activityItems.recipientId has an unapproved runtime SELECT grant",
+    ]);
+    const { pool, client } = poolFor(sourceThen(() => []));
+
+    const status = await sourceParityStatus(pool, actor);
+    expect(status.ready).toBe(false);
+    expect(status.sourceWritesReady).toBe(false);
+    expect(status.issues).toContain(
+      "Private read boundary: circles_app.activityItems.recipientId has an unapproved runtime SELECT grant"
+    );
+
+    await expect(
+      loadDataPage(pool, actor, { table: "activityItems", limit: "20" })
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "Live source data is unavailable",
+    });
+    expect(
+      client.calls.some(call =>
+        call.sql.includes('FROM circles_app."activityItems" GROUP BY kind')
+      )
+    ).toBe(false);
   });
 
   it("uses an escaped literal LIKE pattern and never exports user openId", async () => {
@@ -439,6 +473,195 @@ describe("native actions", () => {
       )
     ).rejects.toMatchObject({ status: 400 });
     expect(client.calls).toHaveLength(0);
+  });
+
+  it("matches app trim and UTF-16 profile limits while retaining the public correction allowlist", async () => {
+    const { pool, client } = poolFor(sql => {
+      if (sql.startsWith("SELECT o.id::text"))
+        return [{ id: actor.operatorId }];
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("native_profile_correct")) return [{}];
+      return [];
+    });
+    const astral = "😀";
+    await expect(
+      executeNativeAction(
+        pool,
+        actor,
+        {
+          ...profileAction,
+          value: {
+            name: `\u00a0\ufeff${astral.repeat(60)}\u00a0`,
+            handle: " @A ",
+            bio: `\ufeff${astral.repeat(1000)}\u00a0`,
+          },
+        },
+        requestId
+      )
+    ).resolves.toMatchObject({ sourceApplied: true });
+    const nativeCall = client.calls.find(call =>
+      call.sql.includes("native_profile_correct")
+    );
+    expect(nativeCall?.values?.slice(6)).toEqual([
+      42,
+      astral.repeat(60),
+      "@a",
+      astral.repeat(1000),
+    ]);
+    await expect(
+      executeNativeAction(
+        pool,
+        actor,
+        {
+          ...profileAction,
+          value: { ...profileAction.value, bio: " \u00a0 " },
+        },
+        "c2f0ffde-b77c-4f90-b5c3-bffaf8f9493c"
+      )
+    ).resolves.toMatchObject({ sourceApplied: true });
+    const blankBioCall = client.calls
+      .filter(call => call.sql.includes("native_profile_correct"))
+      .at(-1);
+    expect(blankBioCall?.values?.[9]).toBe("");
+
+    const rejected = poolFor(() => []);
+    await expect(
+      executeNativeAction(
+        rejected.pool,
+        actor,
+        {
+          ...profileAction,
+          value: {
+            ...profileAction.value,
+            name: astral.repeat(61),
+          },
+        },
+        requestId
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      executeNativeAction(
+        rejected.pool,
+        actor,
+        {
+          ...profileAction,
+          value: {
+            ...profileAction.value,
+            bio: astral.repeat(1001),
+          },
+        },
+        requestId
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      executeNativeAction(
+        rejected.pool,
+        actor,
+        {
+          ...profileAction,
+          value: { ...profileAction.value, handle: "@@a" },
+        },
+        requestId
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      executeNativeAction(
+        rejected.pool,
+        actor,
+        {
+          ...profileAction,
+          value: { ...profileAction.value, handle: "éa" },
+        },
+        requestId
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    expect(rejected.client.calls).toHaveLength(0);
+  });
+
+  it("accepts a blank normalized moderation note only for moderation and keeps its replay digest stable", async () => {
+    const moderationAction = {
+      type: "moderation.resolve" as const,
+      circleId: "7",
+      id: "9",
+      value: "keep" as const,
+      note: " \n\t ",
+    };
+    const blankDigest = createHash("sha256")
+      .update(
+        JSON.stringify({
+          circleId: "7",
+          id: "9",
+          note: "",
+          type: "moderation.resolve",
+          value: "keep",
+        }),
+        "utf8"
+      )
+      .digest("hex");
+    const { pool, client } = poolFor(sql => {
+      if (sql.startsWith("SELECT o.id::text"))
+        return [{ id: actor.operatorId }];
+      if (sql.includes("FROM circles_admin.audit")) {
+        return [
+          {
+            action: "moderation.resolve",
+            target_id: "9",
+            request_digest: blankDigest,
+          },
+        ];
+      }
+      return [];
+    });
+    await expect(
+      executeNativeAction(pool, actor, moderationAction, requestId)
+    ).resolves.toMatchObject({ idempotent: true, sourceApplied: true });
+    expect(
+      client.calls.some(call => call.sql.includes("native_moderation_resolve"))
+    ).toBe(false);
+    expect(
+      client.calls.some(call => call.sql.includes("native_assert_replay"))
+    ).toBe(true);
+
+    const direct = poolFor(sql => {
+      if (sql.startsWith("SELECT o.id::text"))
+        return [{ id: actor.operatorId }];
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("native_moderation_resolve")) return [{}];
+      return [];
+    });
+    await expect(
+      executeNativeAction(
+        direct.pool,
+        actor,
+        { ...moderationAction, note: "😀".repeat(500) },
+        "1f7dfc5c-b7b4-4d66-9cbe-f4ea98044d82"
+      )
+    ).resolves.toMatchObject({ sourceApplied: true });
+    const resolveCall = direct.client.calls.find(call =>
+      call.sql.includes("native_moderation_resolve")
+    );
+    expect(resolveCall?.values?.[5]).toBe("😀".repeat(500));
+
+    const rejected = poolFor(() => []);
+    await expect(
+      executeNativeAction(
+        rejected.pool,
+        actor,
+        { ...moderationAction, note: "😀".repeat(501) },
+        requestId
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    for (const type of [
+      "profile.correct",
+      "circle.home",
+      "membership.approve",
+      "stream.forceEnd",
+    ]) {
+      await expect(
+        executeNativeAction(rejected.pool, actor, { type, note: "" }, requestId)
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(rejected.client.calls).toHaveLength(0);
   });
 });
 

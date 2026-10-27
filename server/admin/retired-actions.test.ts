@@ -10,6 +10,7 @@ describe("retired live admin actions", () => {
     "user.verify",
     "circle.status",
     "post.status",
+    "report.resolve",
     "stream.end",
   ])("identifies the retained demo-only action type %s", actionType => {
     expect(isRetiredLiveAdminActionType(actionType)).toBe(true);
@@ -34,7 +35,6 @@ describe("retired live admin actions", () => {
     "settings.update",
     "operator.save",
     "operator.revoke",
-    "report.resolve",
     "stream.forceEnd",
   ])("does not retire supported live or native action type %s", actionType => {
     expect(isRetiredLiveAdminActionType(actionType)).toBe(false);

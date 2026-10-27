@@ -100,7 +100,7 @@ BEGIN
         'native_circle_home', 'native_circle_pin', 'native_membership_approve',
         'native_membership_role', 'native_membership_remove', 'native_moderation_resolve',
         'native_stream_force_end', 'native_circle_home_read',
-        'native_assert_replay', 'native_report_review_allowed'
+        'native_assert_replay'
       ))
   ) THEN
     RAISE EXCEPTION 'Native executor owns an unexpected callable helper';
@@ -120,8 +120,7 @@ BEGIN
       ('native_moderation_resolve', 'uuid, text, text, uuid, text, text, integer, integer, text', true),
       ('native_stream_force_end', 'uuid, text, text, uuid, text, text, integer', true),
       ('native_circle_home_read', 'uuid, text, text, integer', true),
-      ('native_assert_replay', 'uuid, text, text, text, integer, integer', true),
-      ('native_report_review_allowed', 'uuid, text, text, integer', true)
+      ('native_assert_replay', 'uuid, text, text, text, integer, integer', true)
     ) AS expected(proname, argtypes, runtime_callable)
   LOOP
     SELECT count(*) INTO v_name_count
