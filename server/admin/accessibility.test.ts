@@ -355,6 +355,17 @@ describe("accessibility enhancement DOM seams", () => {
       expect(guide.contains(document.activeElement)).toBe(true);
     });
     expect(document.querySelectorAll("[role='dialog']")).toHaveLength(1);
+    expect(
+      screen.getByText("A quick guide to the Circles admin workspace.")
+    ).toBeTruthy();
+    const composing = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(composing, "isComposing", { value: true });
+    guide.dispatchEvent(composing);
+    expect(guide.isConnected).toBe(true);
     expect(document.activeElement).not.toBe(
       document.querySelector("[aria-label='Open navigation']")
     );

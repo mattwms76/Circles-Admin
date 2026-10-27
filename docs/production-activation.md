@@ -2,13 +2,15 @@
 
 ## Current installation milestone
 
-The exact approved bundle SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5` was installed once as migration `20261027090357` on 27 October 2026. Eight administrator tables now have FORCE RLS and the live catalog native/runtime checker reports zero issues. See `docs/approved-admin-installation-20261027.md`. **Do not rerun the first-install command for this milestone.** No credential, owner/operator, ordinary identity, handoff/reader, provider/opt-in/deployment was authorized or activated.
+The exact approved bundle SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5` was installed once as migration `20261027090357` on 27 October 2026. Eight administrator tables now have FORCE RLS and the live catalog native/runtime checker reports zero issues. See `docs/approved-admin-installation-20261027.md`. **Do not rerun the first-install command for this milestone.**
+
+Later the same day, the live catalog also received the four child foreign-key indexes, `circles_admin.review_handoffs`, and `circles_admin.read_mobile_feature_settings()`. `circles_identity.provider_links` is present. `circles_admin_runtime` has a password. No operator, MFA session, or deployment was created. Feature toggles and `reportThreshold` stay unimplemented as mobile enforcement.
 
 ## Selected source model
 
-This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Current pinned app source: `199224560485407047832dea0d0a873cbabcd78e`, tree `26e8ea529beda7701ea9b8ccab84e1bf5b58f061`; production/API/SQL inventory re-pinned with unchanged84capability classifications. The complete API/transport manifest is documented in `docs/app-admin-parity.md`.
+This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Current pinned app source: `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`, tree `d4e523ca72f70657ab19090a90a55c33c6e31511`; production/API/SQL inventory re-pinned at 85 capability IDs and 70 modules. The complete API/transport manifest is documented in `docs/app-admin-parity.md`.
 
-The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. Initial parity comparison used metadata only. The approved admin migration is now installed; post-install checks remain catalog-only, with no production application records queried. The panel’s runtime database credential is still absent. No mobile deployment or source-record mutation was performed.
+The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. Initial parity comparison used metadata only. The approved admin migration is now installed; post-install checks remain catalog-only, with no production application records queried. The panel’s runtime role has a password. The host `CIRCLES_ADMIN_DATABASE_URL` is still a deployment secret and was not written into this repository. No mobile deployment or source-record mutation was performed.
 
 ## Ordered activation
 

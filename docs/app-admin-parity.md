@@ -2,23 +2,23 @@
 
 ## Current result
 
-The separate administrator panel has a complete reviewed classification of the accepted app API and `circles_app` model, with confirmed source/permission mismatches repaired. It is now pinned to app GitHub **`199224560485407047832dea0d0a873cbabcd78e`**, tree **`26e8ea529beda7701ea9b8ccab84e1bf5b58f061`**.
+The separate administrator panel has a complete reviewed classification of the accepted app API and `circles_app` model, with confirmed source/permission mismatches repaired. It is now pinned to app GitHub **`db15a9a3531ce3d7c126085b838f9d8607e4ae5c`**, tree **`d4e523ca72f70657ab19090a90a55c33c6e31511`**. The previous pin was `199224560485407047832dea0d0a873cbabcd78e`.
 
 The owner-approved exact admin SQL bundle was installed on 27 October as migration **`20261027090357`**. Eight private control-plane tables have forced RLS; the actual live catalog native/runtime validator returned zero issues. This replaces earlier pre-install status statements; see [the installation receipt and intended RLS extensions](approved-admin-installation-20261027.md).
 
-**This is not operational 100% parity certification.** Dedicated runtime credentials, first-owner/link/MFA provisioning and real app-bound session/resource/provider/two-deployment checks remain open. Ordinary identity, optional handoff/feature-reader integrations and app feature/email opt-ins remain separately uninstalled/inactive. Source acceptance, static coverage, local fixtures, SQL installation and operational validation are distinct.
+**This is not operational 100% parity certification.** The runtime role now has a password. First-owner provisioning, MFA, a real admin session, and deployment checks remain open. `circles_identity.provider_links`, `circles_admin.review_handoffs`, and `circles_admin.read_mobile_feature_settings()` are installed. Admin feature toggles stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, and the app reads them only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is stored and is not returned or enforced. Source acceptance, static coverage, local fixtures, SQL installation and operational validation are distinct.
 
 ## Complete source and database-contract coverage
 
 | Contract                          | Coverage                                   | Meaning                                                                                                                           |
 | --------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Composed app API/transports       | 84/84: 70 tRPC and 14 HTTP                 | Every ID has a reviewed native/projection/aggregate/protected/identity/operational classification                                 |
-| Production module hashes          | 66/66 pinned; six changed in 1992245       | Actual server/shared/schema source hashes, not guessed WIP behavior                                                               |
-| Committed source SQL              | 15/15 unchanged across accepted re-pin     | No source schema/migration change required                                                                                        |
+| Composed app API/transports       | 85/85: 71 tRPC and 14 HTTP                 | Every ID has a reviewed native/projection/aggregate/protected/identity/operational classification                                 |
+| Production module hashes          | 70/70 pinned at `db15a9a`                  | Actual server/shared/schema source hashes, not guessed WIP behavior                                                               |
+| Committed source SQL              | 16/16 including publish receipts           | `0015_circles_publish_post_receipts.sql` is in the accepted app tree                                                              |
 | Selected source tables            | 27/27 classified                           | Exact field/role/scope or protected/aggregate boundary                                                                            |
 | Supported native operations       | 8/8                                        | Profile correction; Home/pin; membership approve/role/remove; exact-circle moderation; source-platform force-end                  |
 | Current source fields             | 183/183 matched in catalog-only comparison | Type/bounds/null/default/identity contract                                                                                        |
-| Enums, constraints, indexes       | 8 / 95 / 70 matched                        | Exact ordered/definition comparison                                                                                               |
+| Enums, constraints, indexes       | 8 / 95 / 74 matched                        | Exact ordered/definition comparison, including the four child foreign-key indexes                                                 |
 | Source RLS flags                  | 27 tables preserved                        | Existing ENABLE/FORCE flags retained, not blanket FORCE assumptions                                                               |
 | Original app runtime policies     | 27 retained                                | Original `circles_app_runtime` authority preserved                                                                                |
 | Approved source-policy extensions | 69 verified                                | 27 restrictive client-denial, 28 restricted-admin SELECT, 13 sealed-executor permissive and one restrictive user lock-only policy |

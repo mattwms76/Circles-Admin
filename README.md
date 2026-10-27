@@ -25,9 +25,9 @@ Formatting excludes dependencies/build output, environment files, symlinks, plat
 
 ## Current app and database contracts
 
-The production inventory targets accepted app **`199224560485407047832dea0d0a873cbabcd78e`**, tree **`26e8ea529beda7701ea9b8ccab84e1bf5b58f061`**. Fixture-only successor `878b8af` has the same 66 production-module and 15 source-SQL hashes. The [source re-pin receipt](docs/app-repin-1992245-20261027.md) distinguishes local tests, reported remote CI and operational gates.
+The production inventory targets accepted app **`db15a9a3531ce3d7c126085b838f9d8607e4ae5c`**, tree **`d4e523ca72f70657ab19090a90a55c33c6e31511`**. The inventory is 85 capabilities and 70 production modules. The selected `circles_app` contract is 183 columns, eight enums, 95 constraints and 74 indexes.
 
-The [app/admin parity report](docs/app-admin-parity.md) and [reviewed capability matrix](docs/app-capability-matrix.md) classify all **84 app capabilities, 27 table policies and eight approved native actions**. The selected Supabase `circles_app` model has 183 columns, eight enums, 95 constraints and 70 indexes. The alternative UUID `public` model is excluded. Ordinary identities are never linked by email or merged with operators.
+The [app/admin parity report](docs/app-admin-parity.md) and [reviewed capability matrix](docs/app-capability-matrix.md) classify all **84 app capabilities, 27 table policies and eight approved native actions**. The selected Supabase `circles_app` model has 183 columns, eight enums, 95 constraints and 74 indexes. The alternative UUID `public` model is excluded. Ordinary identities are never linked by email or merged with operators.
 
 `shared/mobile-schema.generated.ts`, `shared/parity-policy.ts` and the frozen source manifest define fields, roles, scoped projections, aggregates and protected boundaries. Structural metadata and explicitly approved RLS extensions are documented separately; intentional installed policy changes are not hidden as unexplained drift. Video duration/resolution/transcoding proposals are not enforced source limits.
 

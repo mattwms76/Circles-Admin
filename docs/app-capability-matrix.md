@@ -12,10 +12,10 @@ Administrative parity means narrow approved projections, safe aggregates, protec
 
 | Field                          | Value                                                                                                                                                       |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App commit                     | `199224560485407047832dea0d0a873cbabcd78e`                                                                                                                  |
-| App tree                       | `26e8ea529beda7701ea9b8ccab84e1bf5b58f061`                                                                                                                  |
-| Code baseline                  | `199224560485407047832dea0d0a873cbabcd78e`                                                                                                                  |
-| Generated inventory            | 84 exact capabilities: 70 tRPC procedures and 14 explicit REST routes                                                                                       |
+| App commit                     | `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`                                                                                                                  |
+| App tree                       | `d4e523ca72f70657ab19090a90a55c33c6e31511`                                                                                                                  |
+| Code baseline                  | `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`                                                                                                                  |
+| Generated inventory            | 85 exact capabilities: 71 tRPC procedures and 14 explicit REST routes                                                                                       |
 | Mapping result                 | 84 mapped / 84 generated; 0 missing; 0 unexpected; 0 duplicate                                                                                              |
 | Source tables / native actions | 27 policy-classified tables / 8 unique approved native operations                                                                                           |
 | Evidence                       | Eight reviewed domain reports plus the accepted1992245 material-contract review; production-module/API/SQL inventory regenerated, classifications unchanged |
