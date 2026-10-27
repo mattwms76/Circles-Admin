@@ -1,6 +1,6 @@
 # Circles database migration drafts — prepared only
 
-**Status: generated and locally rehearsed; not applied to Supabase.** These are successor artifacts for review, not registered app/ORM migration numbers or deployment instructions granting authorization. No source, provider, account, role, grant, runtime opt-in or publication changes were performed.
+**Status: generated and locally rehearsed; these three files were not executed.** Later live migrations covered related search-path, policy, and child-index outcomes under different names. The admin source contract is now 74 indexes, so draft 002 is not a pending readiness exception. Do not run these drafts. The notes below describe the drafts as prepared. They are not registered app/ORM migration numbers.
 
 ## Files and intended changes
 
@@ -19,7 +19,7 @@ Do not edit, regenerate or rerun that installer to implement these drafts. Final
 ## Required gates before production approval/application
 
 1. **PostgreSQL 17 rehearsal:** actual execution here used PostgreSQL **16.15**. The earlier production audit reported 17.11. Version-specific isolated execution of the final files on 17 remains outstanding; no live-version or real-account proof is claimed.
-2. **Index-contract coordination:** the captured app/admin source contract has **70 indexes**. Draft 002 produces **74**. The existing admin readiness checker correctly rejects the four additions as unexpected indexes. Coordinate accepted app/admin schema manifests and applicable backup/readiness inventories before any live index change. No app source was silently edited to accommodate this proposal.
+2. **Index-contract coordination (draft-time):** the captured contract then had **70 indexes**. Draft 002 produces **74**. At that time the readiness checker rejected the four additions as unexpected indexes. The current source contract includes those four indexes. Do not apply this draft on top of the live indexes.
 3. **Explicit payload approval:** review the exact final hashes, selected files, impact, lock budget, target project, execution method and recovery plan. Re-confirm current catalog guards and object ownership using authorized read-only metadata. Generation/local testing is not installation authorization.
 4. **Controlled owner session:** 001 requires `current_user = postgres`; 002 requires actual schema/table ownership; 003 accepts the defined owner authority/superuser case. Never supply the admin runtime or client credentials for these migrations.
 5. **Deployment sequencing:** keep older grants/installer paths from reintroducing retired names. Record approved successor expectations rather than rewriting historical 69-addition/96-policy installation receipts.

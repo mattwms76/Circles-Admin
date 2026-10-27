@@ -1,6 +1,8 @@
 # App / admin / database source closure
 
-> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md). Runtime credentials, operator/real-session proof, ordinary identity, optional handoff/reader and deployment remain unapproved/unconfigured.
+> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md).
+>
+> **Later the same day:** four child foreign-key indexes, `circles_admin.review_handoffs`, and `circles_admin.read_mobile_feature_settings()` are installed. `circles_identity.provider_links` and a runtime password were already present. No operator, MFA session, deployment secret, or `reportThreshold` enforcement was created. The current app pin is `db15a9a3531ce3d7c126085b838f9d8607e4ae5c` (85 capabilities, 70 modules, 74 indexes). The 09:03 note is that morning's install receipt.
 
 The source repair and verification pass is complete. App target is GitHub `8b0197e56c5457e8853559d2f23f689da270c540`, code baseline `85a84a8`, tree `bd022414b4f2e904ae7664c3f9fb49cd92960587`; admin starts from `2018355`. The app source remained read-only.
 

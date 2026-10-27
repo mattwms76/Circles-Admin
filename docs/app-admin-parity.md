@@ -25,7 +25,7 @@ The owner-approved exact admin SQL bundle was installed on 27 October as migrati
 
 Historical zero-drift comparison counts describe the pre-install captured catalog categories. The installed source-policy extension is explicitly authorized, not hidden or treated as unexplained drift; do not equate the 27 original runtime policies with the total policies targeting every role. Catalog checks read metadata only, never application/account rows. Exact definitions do not prove legacy rows comply with `NOT VALID` constraints.
 
-The 84 mapping dispositions remain: 38 protected consumer boundaries, 17 source projections, 13 separate identity-lifecycle counterparts, nine mappings to eight native operations, four operational counterparts and three aggregates. Mapping file contents are unchanged by the accepted re-pin. These are approved classifications, **not 84 consumer-screen clones or end-to-end passes**.
+The 85 mapping dispositions are 38 protected consumer boundaries, 17 source projections, 13 separate identity-lifecycle counterparts, nine mappings to eight native operations, five operational counterparts and three aggregates. The `db15a9a` pin added `trpc:social.publicationStatus`. The earlier `1992245` re-pin left its previous 84 classifications unchanged. These are approved classifications, **not consumer-screen clones or end-to-end passes**.
 
 ## Repaired source semantics
 
@@ -47,11 +47,13 @@ Approved unscoped private-post/platform and exact-content helper exceptions rema
 
 ## Accepted 1992245 contract re-pin
 
+This section records the `1992245` re-pin. The current pin is `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`, in Current result above.
+
 The new app source changes protected parent/current-role serialization, optional backward-compatible six-digit membership cursors, ordinary live parent-before-lease/stream checks, signed OpenID/missing-source guards and actor/cache/editor fences. The admin material-contract review found no new mandatory mapping/table/native control/SQL/grant blocker. The console offset-based exact-circle membership directory is not required to adopt the ordinary app cursor protocol; consumer state remains private.
 
 The generated inventory and all 84 mappings were revalidated against the actual accepted source. Six production module hashes and 12 procedure declarations changed; 84 IDs and all 15 source SQL hashes are unchanged. The generator's code baseline now equals its selected accepted commit rather than the superseded October26 constant.
 
-[Accepted-source delta and test receipt](app-repin-1992245-20261027.md) and [circle-directory privacy proof](circle-directory-privacy-20261027.md) record current execution. The app's blocked canonical transport and a reported fixture-only CI failure are not falsely reported as a new checkpoint or overall CI success. No future successor SHA is guessed.
+[Accepted-source delta and test receipt](app-repin-1992245-20261027.md) and [circle-directory privacy proof](circle-directory-privacy-20261027.md) record that re-pin. The app's blocked canonical transport and a reported fixture-only CI failure are not falsely reported as a new checkpoint or overall CI success.
 
 ## Reproducibility and executed evidence
 
@@ -68,9 +70,11 @@ Fresh accepted-re-pin checks: **340 admin tests /45 files**, TypeScript and prod
 
 The approved SQL remains byte-identical at SHA256 **`db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`**. Do not rerun it or apply a changed payload without approval. Initial owner creation is schema-owner-only and must use an approved existing source identity; the app/runtime cannot self-promote.
 
-The panel still has no dedicated database credential; local liveness is healthy but database readiness is false. No additional SQL, roles/grants, provider/account/MFA, ordinary identity, optional handoff/reader, app opt-in, service restart, deployment or publication was performed by these source corrections or the re-pin. Consumer boundaries and unrelated deferred Phase2/3 navigation/export/diagnostic/quality work remain separate; none is silently declared finished.
+`circles_admin_runtime` has a password. `CIRCLES_ADMIN_DATABASE_URL` is still a deployment secret outside this repository. There is no operator, MFA session, or deployment. Feature toggles and `reportThreshold` stay unimplemented as mobile enforcement. Consumer boundaries and unrelated deferred Phase 2/3 work remain separate.
 
 ## Fixture-only successor observed at 09:21 UTC
+
+The notes in this section and the next describe app `878b8af` as it was observed that morning. They are not the current pin.
 
 App GitHub main advanced to `878b8af4ed917f9b19f6e967fe21b1e9eb65c259`, tree `827777a0a5f1d4a75d44bbf142f8acb4d519af74`. Independent Git comparison verified exactly four changed paths: `TODO.md`, `docs/shared-parity-20261027.md`, `scripts/run-email-identity-e2e.mjs`, and `tests/email-identity-runner.test.ts`. Production `server`, `shared`, `drizzle`, all committed source migrations, package and lockfile are unchanged. The **1992245 production-contract manifest remains valid**; its clean exact-source verification input is still the detached1992245 checkout, not an arbitrary successor checkout. The fixture fix does not authorize new SQL or operational activation. The app task reports focused/local identity drill success, but successor CI is pending and no managed checkpoint is claimed. The earlier failedCI40479331760 remains recorded.
 
