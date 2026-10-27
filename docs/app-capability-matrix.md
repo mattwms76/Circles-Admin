@@ -2,23 +2,23 @@
 
 ## Classification boundary
 
-This is a **source-only classification inventory** for the reviewed app source at commit `8b0197e56c5457e8853559d2f23f689da270c540`, tree `bd022414b4f2e904ae7664c3f9fb49cd92960587`, and code baseline `85a84a8eade7ac6f26c421daecb648f8de024cb4`. It reduces the eight independent reviewed domain reports and the initial parity matrix at `/home/ubuntu/audits/circles-full-parity-2026-10-27`; it is not a new capability investigation.
+This is a **source-only classification inventory** for the reviewed app source at commit `199224560485407047832dea0d0a873cbabcd78e`, tree `26e8ea529beda7701ea9b8ccab84e1bf5b58f061`, and code baseline `199224560485407047832dea0d0a873cbabcd78e`. It reduces the eight independent reviewed domain reports and the initial parity matrix at `/home/ubuntu/audits/circles-full-parity-2026-10-27`; the unchanged84-ID mappings were revalidated against accepted1992245 and its six changed production modules. See `docs/app-repin-1992245-20261027.md` for focused execution and narrow material-contract review.
 
-**Classified source inventory is NOT live certification.** Complete row coverage does not imply 100% semantic, provider, account, session, deployment, native-installation, grant/RLS, or two-application parity. Prepared native operations and source projections remain subject to separately authorized live evidence. Current source semantic repairs are tracked independently and are not marked done here.
+**Classified source inventory is NOT live certification.** Complete row coverage does not imply 100% semantic, provider, account, session, deployment, native-installation, grant/RLS, or two-application parity. Prepared native operations and source projections remain subject to separately authorized live evidence. Source semantic repairs and the approved SQL installation are recorded separately; this matrix still does not certify operational parity.
 
 Administrative parity means narrow approved projections, safe aggregates, protected consumer boundaries, separate identity lifecycles, and named source-native operations—not consumer UX duplication, impersonation, generic source CRUD, provider-link/session access, broad notification, raw media retrieval, or global moderation.
 
 ## Pinned inventory and coverage
 
-| Field                          | Value                                                                                                                                                  |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| App commit                     | `8b0197e56c5457e8853559d2f23f689da270c540`                                                                                                             |
-| App tree                       | `bd022414b4f2e904ae7664c3f9fb49cd92960587`                                                                                                             |
-| Code baseline                  | `85a84a8eade7ac6f26c421daecb648f8de024cb4`                                                                                                             |
-| Generated inventory            | 84 exact capabilities: 70 tRPC procedures and 14 explicit REST routes                                                                                  |
-| Mapping result                 | 84 mapped / 84 generated; 0 missing; 0 unexpected; 0 duplicate                                                                                         |
-| Source tables / native actions | 27 policy-classified tables / 8 unique approved native operations                                                                                      |
-| Evidence                       | Eight reviewed domain reports plus `initial-parity-matrix.md`; referenced app source only where a capability authority distinction needed confirmation |
+| Field                          | Value                                                                                                                                                       |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App commit                     | `199224560485407047832dea0d0a873cbabcd78e`                                                                                                                  |
+| App tree                       | `26e8ea529beda7701ea9b8ccab84e1bf5b58f061`                                                                                                                  |
+| Code baseline                  | `199224560485407047832dea0d0a873cbabcd78e`                                                                                                                  |
+| Generated inventory            | 84 exact capabilities: 70 tRPC procedures and 14 explicit REST routes                                                                                       |
+| Mapping result                 | 84 mapped / 84 generated; 0 missing; 0 unexpected; 0 duplicate                                                                                              |
+| Source tables / native actions | 27 policy-classified tables / 8 unique approved native operations                                                                                           |
+| Evidence                       | Eight reviewed domain reports plus the accepted1992245 material-contract review; production-module/API/SQL inventory regenerated, classifications unchanged |
 
 ### Disposition totals
 
@@ -185,20 +185,24 @@ The policy-approved operation list is fixed. Source preparation is not evidence 
 
 The following reviewed source semantic/readiness repairs are intentionally **tracked, not marked complete**, because this artifact performs classification only and no operational source edit, installation, provider action, or test-suite execution:
 
-| Audit item                  | Status in this matrix                                       | Boundary preserved                                                               |
-| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `OPS-001`                   | Tracked source semantic/readiness repair; not asserted done | No legacy source snapshot bypass of policy/readiness or broad source rows.       |
-| `OPS-002`                   | Tracked source semantic/readiness repair; not asserted done | No unreviewed global reactions/reports analytics.                                |
-| `MOD-LEGACY-REPORT-OVERLAY` | Tracked source semantic/readiness repair; not asserted done | No overlay represented as authoritative moderation or identity projection.       |
-| `PRIV-READINESS-001`        | Tracked source semantic/readiness repair; not asserted done | No direct private relation/column reads; aggregate inputs remain narrow.         |
-| `LIVE-SEM-001`              | Tracked source semantic/readiness repair; not asserted done | Force end remains source-platform-admin only; no viewer/signal expansion.        |
-| `ID-FIX-01`                 | Tracked source semantic/readiness repair; not asserted done | No circles_identity access, provider-link exposure, or consumer-session control. |
-| `PROFILE-ADM-001`           | Tracked source semantic/readiness repair; not asserted done | No broadened profile correction beyond the public allowlist.                     |
-| `F-CIR-001`                 | Tracked source semantic/readiness repair; not asserted done | No cross-Circle pin identifier disclosure or broad post/Circle grant.            |
-| `A-CONT-001`                | Tracked source semantic/readiness repair; not asserted done | No source-row or consumer behavior change for saved-view normalization.          |
-| `MOD-NOTE-OPTIONALITY`      | Tracked source semantic/readiness repair; not asserted done | No generic weakening of non-moderation audit-note policy or global moderation.   |
+| Audit item                  | Status in this matrix                                         | Boundary preserved                                                               |
+| --------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `OPS-001`                   | Source/local repair completed; live operational proof pending | No legacy source snapshot bypass of policy/readiness or broad source rows.       |
+| `OPS-002`                   | Source/local repair completed; live operational proof pending | No unreviewed global reactions/reports analytics.                                |
+| `MOD-LEGACY-REPORT-OVERLAY` | Source/local repair completed; live operational proof pending | No overlay represented as authoritative moderation or identity projection.       |
+| `PRIV-READINESS-001`        | Source/local repair completed; live operational proof pending | No direct private relation/column reads; aggregate inputs remain narrow.         |
+| `LIVE-SEM-001`              | Source/local repair completed; live operational proof pending | Force end remains source-platform-admin only; no viewer/signal expansion.        |
+| `ID-FIX-01`                 | Source/local repair completed; live operational proof pending | No circles_identity access, provider-link exposure, or consumer-session control. |
+| `PROFILE-ADM-001`           | Source/local repair completed; live operational proof pending | No broadened profile correction beyond the public allowlist.                     |
+| `F-CIR-001`                 | Source/local repair completed; live operational proof pending | No cross-Circle pin identifier disclosure or broad post/Circle grant.            |
+| `A-CONT-001`                | Source/local repair completed; live operational proof pending | No source-row or consumer behavior change for saved-view normalization.          |
+| `MOD-NOTE-OPTIONALITY`      | Source/local repair completed; live operational proof pending | No generic weakening of non-moderation audit-note policy or global moderation.   |
 
 ## Validation record
 
 - JSON parsing and static inventory comparison were run locally against `shared/app-capabilities.generated.json`: 84 mappings, 84 unique IDs, no missing IDs, no unexpected IDs, and no duplicate IDs.
 - The mapping is designed for `validateAppCapabilityMappings` in `shared/app-parity.ts`; a focused static test accompanies it. No full test suite, source mutation, production/network/provider/service/database/SQL/MCP/Git operation, or live readiness assessment is represented by this record.
+
+## Accepted re-pin reconciliation
+
+Six of66 production modules and11 procedure declarations changed, but all84 capability IDs/transports/procedure kinds,15 sourceSQL hashes,27table/183column contracts and8 native control mappings remain unchanged. All84 machine mapping entries retain their previous authority classifications and byte-level contents. Their original reason prose may reference historical repair IDs; current completion/installation status is in `docs/parity-verification.md`, `docs/circle-directory-privacy-20261027.md` and `docs/app-repin-1992245-20261027.md`. CIR-PRIV-001 unscoped rows/counts are public-only; selected circle content and membership-gated Home checks remain distinct. Optional consumer microsecond member cursors do not change the console offset paging contract.

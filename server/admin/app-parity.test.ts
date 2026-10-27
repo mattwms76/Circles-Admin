@@ -18,6 +18,16 @@ const syntheticMappings: AppCapabilityMapping[] = inventory.capabilities.map(
 );
 
 describe("pinned app capability inventory integrity", () => {
+  it("pins the current accepted code and tree rather than a superseded code baseline", () => {
+    expect(inventory.appCommit).toBe(
+      "199224560485407047832dea0d0a873cbabcd78e"
+    );
+    expect(inventory.appTree).toBe("26e8ea529beda7701ea9b8ccab84e1bf5b58f061");
+    expect(inventory.codeBaseline).toBe(inventory.appCommit);
+    expect(inventory.modules).toHaveLength(66);
+    expect(inventory.schemaSql).toHaveLength(15);
+  });
+
   it("covers every composed router and explicit ordinary HTTP transport without duplicates", () => {
     expect(inventory.capabilities).toHaveLength(84);
     expect(

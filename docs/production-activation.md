@@ -6,7 +6,7 @@ The exact approved bundle SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d8
 
 ## Selected source model
 
-This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Current pinned app source: `8b0197e56c5457e8853559d2f23f689da270c540`, documentation-only successor of accepted code `85a84a8`. The complete API/transport manifest is documented in `docs/app-admin-parity.md`.
+This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Current pinned app source: `199224560485407047832dea0d0a873cbabcd78e`, tree `26e8ea529beda7701ea9b8ccab84e1bf5b58f061`; production/API/SQL inventory re-pinned with unchanged84capability classifications. The complete API/transport manifest is documented in `docs/app-admin-parity.md`.
 
 The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. Initial parity comparison used metadata only. The approved admin migration is now installed; post-install checks remain catalog-only, with no production application records queried. The panel’s runtime database credential is still absent. No mobile deployment or source-record mutation was performed.
 
