@@ -2,15 +2,15 @@
 
 Validated on 24 October 2026 against the standalone Circles Admin working source. No production credential, source record, Supabase account or browser/device sign-in was used for these checks.
 
-| Check | Evidence | Boundary |
-| --- | --- | --- |
-| TypeScript | `pnpm check` passed | Source/type validation, not native/browser proof |
-| Unit, rendering and HTTP security | `pnpm test`: 18 files, 134 tests passed | Provider validation uses mocked trusted-endpoint responses; real MFA login remains unverified |
-| Production artifact | `pnpm build` passed | Compilation only; not publication |
-| Original control plane | 12 real PostgreSQL checks passed | Synthetic isolated data, including immutable audit and retired stream overlay rejection |
-| Native source parity | 14 checks passed | Exact captured UTF-8 mobile fixture; lease-first force-end/heartbeat test verifies actual blocking, convergence and cleanup |
-| Supabase-shaped Auth/RLS | 11 checks passed | Explicit mapping, nullable normal provider expiry, AAL1/ban/deletion/unlinked denial, session/provider revocation, no downgrade, account deletion and original mobile-policy access |
-| Optional mobile reader | 3 checks passed | Exactly five keys, no raw table/API access, shared-row toggle serialization, malformed-state denial; prepared separately, not activated |
+| Check                             | Evidence                                | Boundary                                                                                                                                                                            |
+| --------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript                        | `pnpm check` passed                     | Source/type validation, not native/browser proof                                                                                                                                    |
+| Unit, rendering and HTTP security | `pnpm test`: 18 files, 134 tests passed | Provider validation uses mocked trusted-endpoint responses; real MFA login remains unverified                                                                                       |
+| Production artifact               | `pnpm build` passed                     | Compilation only; not publication                                                                                                                                                   |
+| Original control plane            | 12 real PostgreSQL checks passed        | Synthetic isolated data, including immutable audit and retired stream overlay rejection                                                                                             |
+| Native source parity              | 14 checks passed                        | Exact captured UTF-8 mobile fixture; lease-first force-end/heartbeat test verifies actual blocking, convergence and cleanup                                                         |
+| Supabase-shaped Auth/RLS          | 11 checks passed                        | Explicit mapping, nullable normal provider expiry, AAL1/ban/deletion/unlinked denial, session/provider revocation, no downgrade, account deletion and original mobile-policy access |
+| Optional mobile reader            | 3 checks passed                         | Exactly five keys, no raw table/API access, shared-row toggle serialization, malformed-state denial; prepared separately, not activated                                             |
 
 The PostgreSQL 16 cluster has a private Unix socket and no TCP listener. Its non-superuser `postgres` owner matches the verified Supabase capabilities: CREATEROLE/BYPASSRLS with managed-auth schema usage that it **cannot delegate**. The `auth` schema is owned by a separate fixture `supabase_admin`. A separate Auth-owner connection simulates provider bans/logout/deletion; no real Auth accounts or JWT signing secret are available. API-role access is modeled with SET ROLE, not production role-login changes.
 

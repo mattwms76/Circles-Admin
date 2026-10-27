@@ -12,11 +12,11 @@ A fresh metadata check confirms UTF-8, 27 source tables and **zero production `c
 
 Administration is not unrestricted CRUD. Every selected table has an explicit policy, with protected values withheld rather than fabricated.
 
-| Handling | Selected tables |
-| --- | --- |
-| Searchable source directories | `users`, `profiles`, `circles`, `posts`, `streams` |
-| Parent-scoped resources | `memberships`, `comments`, `reports`, `moderationCases`, `moderationActions`, `liveChat` |
-| De-identified aggregates | `activeHostLeases`, `activityItems`, `bookmarks`, `follows`, `liveViewers`, `reactions`, `socialUploads` |
+| Handling                       | Selected tables                                                                                                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Searchable source directories  | `users`, `profiles`, `circles`, `posts`, `streams`                                                                                                                                        |
+| Parent-scoped resources        | `memberships`, `comments`, `reports`, `moderationCases`, `moderationActions`, `liveChat`                                                                                                  |
+| De-identified aggregates       | `activeHostLeases`, `activityItems`, `bookmarks`, `follows`, `liveViewers`, `reactions`, `socialUploads`                                                                                  |
 | Protected/system metadata only | `_dataMigrations`, `activityCirclePreferences`, `activityPreferences`, `applicationSessions`, `conversationParticipants`, `conversations`, `liveSignals`, `messages`, `socialSeedMarkers` |
 
 Live Users, Circles, Content, Reports and Live navigation opens the source-backed workspace. Server search and pagination can find historical records beyond the old 100-row summary; page sizes are bounded to 50. Overview retains a bounded recent summary, with separate 90-day analytics and platform aggregates. The Data & schema page exposes the complete selected structure and clearly distinguishes captured evidence from current authenticated runtime introspection.

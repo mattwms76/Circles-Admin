@@ -14,8 +14,8 @@
     "server/routers.ts",
     "client/index.html",
     "client/src/App.tsx",
-    "client/src/lib/trpc.ts",
-    "client/src/pages/Home.tsx",
+    "client/src/admin/useAdmin.ts",
+    "client/src/pages/admin/Dashboard.tsx",
     "server/auth.logout.test.ts"
   ],
   "source": {
