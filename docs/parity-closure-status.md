@@ -1,5 +1,7 @@
 # App / admin / database source closure
 
+> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md). Runtime credentials, operator/real-session proof, ordinary identity, optional handoff/reader and deployment remain unapproved/unconfigured.
+
 The source repair and verification pass is complete. App target is GitHub `8b0197e56c5457e8853559d2f23f689da270c540`, code baseline `85a84a8`, tree `bd022414b4f2e904ae7664c3f9fb49cd92960587`; admin starts from `2018355`. The app source remained read-only.
 
 All 84 app API/transports have explicit reviewed mappings, all 27 selected source tables have scoped/aggregate/protected policies, and all eight approved native actions are accounted for. Static classification is not live end-to-end verification.

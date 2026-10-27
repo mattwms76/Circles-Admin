@@ -1,5 +1,7 @@
 # App / admin / database parity verification — 27 October 2026
 
+> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md). Runtime credentials, operator/real-session proof, ordinary identity, optional handoff/reader and deployment remain unapproved/unconfigured.
+
 ## Verified result
 
 All reviewed source mappings and current selected-schema catalog checks pass. The admin semantic/privacy repairs are implemented and the complete credential-stripped verifier exits 0. **Live operational 100% parity is not certified**: no production admin installation, runtime credential, operator account, provider enrollment, app opt-in or deployment was activated.

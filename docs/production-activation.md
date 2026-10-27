@@ -1,16 +1,20 @@
 # Circles standalone admin: production activation
 
+## Current installation milestone
+
+The exact approved bundle SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5` was installed once as migration `20261027090357` on 27 October 2026. Eight administrator tables now have FORCE RLS and the live catalog native/runtime checker reports zero issues. See `docs/approved-admin-installation-20261027.md`. **Do not rerun the first-install command for this milestone.** No credential, owner/operator, ordinary identity, handoff/reader, provider/opt-in/deployment was authorized or activated.
+
 ## Selected source model
 
 This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Current pinned app source: `8b0197e56c5457e8853559d2f23f689da270c540`, documentation-only successor of accepted code `85a84a8`. The complete API/transport manifest is documented in `docs/app-admin-parity.md`.
 
-The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. The connector was used for schema metadata only, not production application records. The panel’s runtime database credential is still absent. No production migration, data write or mobile deployment has been performed.
+The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. Initial parity comparison used metadata only. The approved admin migration is now installed; post-install checks remain catalog-only, with no production application records queried. The panel’s runtime database credential is still absent. No mobile deployment or source-record mutation was performed.
 
 ## Ordered activation
 
 First run `bash scripts/rehearse-admin.sh` against its disposable local cluster. Never supply a production DSN to this script. Review the source parity report and additive SQL with a database owner before activation.
 
-As an authorized PostgreSQL owner, after backup/change approval:
+The following first-install command is retained as the original runbook, **already completed for the approved hash above**. Future modified payloads require fresh approval; no repeat execution is needed now:
 
 ```sh
 python3 scripts/build-security-bundle.py
@@ -64,7 +68,7 @@ Do not drop `circles_admin` for routine rollback: it contains immutable audit an
 
 Before claiming full live parity, verify the real approved origin/account, unprovisioned-account denial, current metadata readiness, exact native circle role checks, safe isolated mutation/retry behavior and durable logout revocation. Those production activation and real-account checks remain open until actually performed.
 
-Current Phase 0/1 source and disposable-fixture validation is recorded in `docs/phase01/verification.md`; earlier historical test totals do not describe the current source. Supabase still has zero admin tables and the application credential is absent. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.
+Current Phase 0/1 source and disposable-fixture validation is recorded in `docs/phase01/verification.md`; earlier historical test totals do not describe the current source. Supabase now has eight FORCE-RLS admin tables; the application credential remains absent. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.
 
 ## Phase 0/1 source read authorization
 

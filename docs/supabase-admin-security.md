@@ -1,5 +1,7 @@
 # Supabase RLS and administrator authentication
 
+> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md). Runtime credentials, operator/real-session proof, ordinary identity, optional handoff/reader and deployment remain unapproved/unconfigured.
+
 The standalone Circles panel supports the selected `circles_app` model only. All 27 source tables already have RLS enabled with dedicated `circles_app_runtime` policies. This update preserves those policies and source identities, rather than replacing the mobile backend’s authorization with a different UUID model.
 
 ## Administrator login
