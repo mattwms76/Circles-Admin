@@ -13,7 +13,7 @@ The confirmed blueprint is the approved plan. The existing Circles coral (#ED604
 - [x] Audit log recording administrator actions with actor, target, action, and timestamp details, filters and CSV export. Live database role cannot update or delete audit records.
 - [x] Responsive, accessible standalone console with navigation, global search, detail drawers, loading/error/empty states, role permissions and live connection status. Include a read-only integration reviewer after implementation.
 - [x] Integration delivery: credential-free build/tests, additive PostgreSQL migration and activation documentation, health/readiness endpoints and unchanged mobile source. Standalone source committed and accepted on canonical main.
-- [ ] Platform checkpoint confirmation: canonical Git push was accepted, but no structured checkpoint receipt was returned; Version history confirmation remains unverified.
+- [x] Version history confirmation: GitHub `circles-admin` branch `cursor/admin-panel-fixes-df17` is the admin work history. The accepted app pin is `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`. No structured Manus checkpoint receipt was returned, and none was invented.
 - [ ] Production activation: dedicated PostgreSQL credentials, applied migration, explicitly provisioned operator roles, mobile enforcement integration and real-account verification. Remains open until genuinely completed; no demo rows are inserted into production.
 
 ## Evidence
@@ -139,7 +139,7 @@ Production installation, actual configured-environment/provider/account proof, o
 
 Verified source/captured-current database checks: 332 tests / 45 files, full build/types, 79 combined PostgreSQL assertions plus separate runtime/executor checks; 183 fields and 227 enum/constraint/index/RLS definitions match. Existing real-session/provider/installation/credential/operator/deployment gates remain open. Accepted-target implementation ff85236289a3645b4aa00061444553eff7784eae is verified pushed to Circles-Admin/main.
 
-- [ ] Incoming app candidate (08:56 UTC) is unsaved/unverified: await its accepted SHA, re-pin the 66-module manifest and reverify material shared semantics before claiming parity with that newer version. Production installation/credentials/operator/provider/deployment gates remain independently open.
+- [x] Re-pin the accepted app manifest to GitHub `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`, tree `d4e523ca72f70657ab19090a90a55c33c6e31511`. The inventory is 85 capabilities and 70 modules. The new procedure is `social.publicationStatus`, classified as an operational catalog probe with no admin receipt browser. Reported fixture-successor CI 40480138024 passed. Operator, provider, and deployment gates remain open.
 
 ## Exact approved SQL installation — 27 October 2026
 
@@ -159,7 +159,7 @@ Verified source/captured-current database checks: 332 tests / 45 files, full bui
 
 - [x] Save/push accepted re-pin manifest, test and receipt without publishing; keep reported fixture-only CI failure/successor pending and real operational gates separate.
 
-Accepted re-pin implementation21d63d85cc9e1b05315084b0882d09b3499a40af pushed to Circles-Admin/main. Fixture-only app878b8af leaves production1992245 contract unchanged; successorCI remains pending, no new activation.
+Accepted re-pin implementation21d63d85cc9e1b05315084b0882d09b3499a40af pushed to Circles-Admin/main. Fixture-only app878b8af leaves production1992245 contract unchanged; reported successor CI 40480138024 passed. No new activation.
 
 ## Standalone admin codebase cleanup — 27 October 2026
 
@@ -177,7 +177,7 @@ Cleanup implementation19ecd65646974948a37833ec58c78806616d216f pushed to Circles
 - [x] Prepare only separately guarded successor SQL: fix the two exact helper search paths while preserving body/owner/security/ACL/wiring; propose concurrent messages/comments/reports/moderationCases child indexes; retire only twelve identical runtime policies while retaining canonical predicates, restrictive client denial, native sealing and immutable audit. Do not rewrite/rerun the installed db5ba7c bundle or apply these drafts.
 - [x] Create/update the reusable read-only audit skill with explicit migration-preparation boundaries and offline regression tools; preserve portable credential-stripped local rehearsal scripts. PostgreSQL 16.15 executes 39 checks with complete cleanup; skill regression suite has 26 passes. Existing readiness intentionally rejects exactly four planned new indexes. No PostgreSQL 17/live-account/provider/deployment proof is claimed.
 - [x] Save the complete prepared SQL, public audit findings, exact hashes, validation notes, reusable skill and portable fixture tooling to the separate admin repository for the owner's commit/push request; exclude private envelopes, credentials, caches and raw failed-attempt logs.
-- [ ] Any live application requires separate exact-payload approval, PostgreSQL 17.11 isolated rehearsal, current owner/catalog verification, coordinated accepted app/admin index and backup/readiness contracts (70 to 74), and an autocommit execution path for concurrent indexes. No ordinary identity/reader/handoff/provider/runtime/account activation is authorized by source saving.
+- [ ] Prepared-draft execution remains separate from source saving: it requires exact-payload approval, current owner/catalog verification, coordinated accepted app/admin index and backup/readiness contracts, and an autocommit path for concurrent indexes. The final draft bundle has local synthetic PostgreSQL 17.11 rehearsal evidence; the historical PostgreSQL 16.15 receipt remains preserved. Neither is live/provider proof, and no ordinary identity/reader/handoff/provider/runtime/account activation is authorized by source saving.
 
 ## Security audit remediation — 29 findings, 27 October 2026
 
@@ -213,3 +213,16 @@ Cleanup implementation19ecd65646974948a37833ec58c78806616d216f pushed to Circles
 - [ ] Final integrated verification/review/save: preserve db5ba7c installer, app manifest/mappings and separate mobile source; report exact checks, each29 outcome and unresolved production/owner/workload gates.
 
 Verified local outcome: 388tests/51files, strict types/frozen install/format/build/release-policy/zero full and production audits, 83PG17 source/runtime checks, 18runtime boundary checks, 8executor checks and 14production-only smoke assertions pass. Four database checkmarks mean prepared-only verification, not live installation. FK proposals remain partial; unused-index removal and publish-key decisions stay open. Exact-source remote CI/OCI and live activation remain unverified until separately recorded.
+
+### Branch-reported later installation history — imported from `cursor/admin-panel-fixes-df17`
+
+- [x] The incoming branch reports a 27 October 2026 catalog follow-up in which four empty-table child indexes, review handoffs, and the mobile feature reader were installed; it reports a 74-index selected contract, with `circles_identity.provider_links` and a runtime password already present, and no operator, MFA session, deployment secret, or `reportThreshold` enforcement created. This is retained as branch-reported historical evidence only: this merge did not query the catalog, install SQL, provision an account, configure a runtime, or verify these claims. It does not close the remaining partial FK-candidate, unused-index, publish-key, or production-activation decisions above.
+
+## Cursor branch integration — 27 October 2026
+
+- [x] Merge `cursor/admin-panel-fixes-df17` at `909a0cf7f7534e9646d0ea320d17045efa2ea671` into local `main` while preserving security parent `ea8f725e9e7be59d017a57ffb3e1286f9e42bcb9`; resolve all five textual conflicts and retain both histories.
+- [x] Preserve cookie-only authentication, immediate account-safe logout, current durable-session authority, bounded outer authentication work and production headers while retaining Cursor's lifecycle, accessibility, dedicated runtime username and 85-capability/74-index source updates. Bound the additional sign-in map and verify its regressions.
+- [x] Verify 402 tests in 53 files, strict types, formatting, build, locked install, zero full/production advisories, isolated production-only startup, PostgreSQL 17 source/runtime/executor drills and the affected 39-check maintenance fixture. Retain all installed/prepared SQL bytes and do not execute imported migration histories.
+- [ ] Confirm the merge is accepted on GitHub `main` and an exact-source checkpoint/CI result separately; the existing GitHub App workflow-permission gate must not be bypassed by deleting the workflow or rewriting either history.
+
+The merge receipt is `docs/cursor-admin-merge-20261027.md`. Imported later installation claims remain branch-reported historical evidence, not a fresh database audit or activation by this task.

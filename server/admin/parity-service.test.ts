@@ -259,6 +259,25 @@ describe("safe source data pages", () => {
     ).toBe(false);
   });
 
+  it("maps a reader connection failure to a fixed 503 without the driver detail", async () => {
+    const detail = "connect ECONNREFUSED db.internal.example:5432";
+    const { pool } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT u.id")) throw new Error(detail);
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 1 }];
+        return [];
+      })
+    );
+    await expect(
+      loadDataPage(pool, actor, { table: "users", limit: "20" })
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "Administrative service is temporarily unavailable",
+    });
+  });
+
   it("uses an escaped literal LIKE pattern and never exports user openId", async () => {
     const { pool, client } = poolFor(
       sourceThen(sql => {

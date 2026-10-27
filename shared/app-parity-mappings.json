@@ -518,6 +518,13 @@
     "reason": "The operational page uses a narrower owner/admin projection and bounded paging; consumer keyset/viewer relation fields are deliberately not replicated."
   },
   {
+    "id": "trpc:social.publicationStatus",
+    "domain": "content",
+    "disposition": "operational-counterpart",
+    "counterpart": "No admin publication probe",
+    "reason": "The composer probe reports only whether the caller's publish-receipt table is present and forced-RLS. It exposes no receipt, post, or actor. The console does not gain a receipt browser or a second readiness contract."
+  },
+  {
     "id": "trpc:social.removeMember",
     "domain": "circles",
     "disposition": "native-operation",

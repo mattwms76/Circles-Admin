@@ -1,9 +1,9 @@
 {
   "version": 1,
   "appRepository": "mattwms76/Circles",
-  "appCommit": "199224560485407047832dea0d0a873cbabcd78e",
-  "appTree": "26e8ea529beda7701ea9b8ccab84e1bf5b58f061",
-  "codeBaseline": "199224560485407047832dea0d0a873cbabcd78e",
+  "appCommit": "db15a9a3531ce3d7c126085b838f9d8607e4ae5c",
+  "appTree": "d4e523ca72f70657ab19090a90a55c33c6e31511",
+  "codeBaseline": "db15a9a3531ce3d7c126085b838f9d8607e4ae5c",
   "scope": "All composed app tRPC procedures and explicit email/OAuth/storage/health HTTP routes; module hashes include production server/shared/schema semantics.",
   "modules": [
     {
@@ -17,6 +17,10 @@
     {
       "path": "drizzle/moderation-schema.ts",
       "sha256": "7ffa7ab9b2c60251e8496a4975698ea68e7678ca5cc4f3a9bd66ba249ef9df64"
+    },
+    {
+      "path": "drizzle/post-publish-receipt-schema.ts",
+      "sha256": "18aa646be5cb00fe6130ede54e6396a0a93c2863b8209a5d6444bd082f986006"
     },
     {
       "path": "drizzle/relations.ts",
@@ -44,7 +48,7 @@
     },
     {
       "path": "server/_core/cookies.ts",
-      "sha256": "d8da9bf3a2f676d40d4b8fd197b393b3f0911ed4f1e5d6696fe98fa750cc27cb"
+      "sha256": "44561f668fedfc523d086501ed9a6d30b34774ce7f1a6eb4356d21221ebdfd78"
     },
     {
       "path": "server/_core/cors.ts",
@@ -60,7 +64,7 @@
     },
     {
       "path": "server/_core/email-auth.ts",
-      "sha256": "4b9b813fd4b7bbdce39e026ff45073a6ba88f56a0da08605c56fd9de8ab2e4cd"
+      "sha256": "da05b8451654c648081034b18c7b33227948796ad15d0537cc7fb6994d64a12b"
     },
     {
       "path": "server/_core/email-identity.ts",
@@ -68,7 +72,7 @@
     },
     {
       "path": "server/_core/env.ts",
-      "sha256": "df4fcf0a6c74de468d75bcc1cce183da11f8c3044084576cd9b7a3ca22bb0227"
+      "sha256": "2d3a7af5addf3c6397da1c9f773789be3fdfdab93db16f840cc8ede2e1dbb5bd"
     },
     {
       "path": "server/_core/frontend-origins.ts",
@@ -84,7 +88,7 @@
     },
     {
       "path": "server/_core/index.ts",
-      "sha256": "e4d09cc1eb2b3277e6971aaa7663615488679bd00d27cf4ba9b18eaa15560057"
+      "sha256": "1bc3bc0fa016974b26e6ac964d6c5e0226181e72bba9d67f35b353c1e81318c2"
     },
     {
       "path": "server/_core/llm.ts",
@@ -100,11 +104,11 @@
     },
     {
       "path": "server/_core/oauth.ts",
-      "sha256": "d60591a9a8fb991b37664bddc05def8028788ed8d42c61490d1ad4f5f95aca12"
+      "sha256": "5dd09356bb1281f006591d94cea09f69fd5d53879a431ec2df916b6333e87eba"
     },
     {
       "path": "server/_core/postgres-config.mjs",
-      "sha256": "0cbc51de647756587d6d282c92e8f92d6356a3851c2d2d4c5c7b1a89c59de17a"
+      "sha256": "4e2c1a44aad89ad58078569963e484d57712cea2d0d86efd6db466cbb3761546"
     },
     {
       "path": "server/_core/readiness.ts",
@@ -112,15 +116,19 @@
     },
     {
       "path": "server/_core/runtimeSecurity.ts",
-      "sha256": "24b182942e69b7d4ecc7dbc2fba4793598bc6a3a2ae6c91ab656ef2fea86d5e8"
+      "sha256": "0b6bfa9adcdcb45a9e604bc5de46ebcb8bcdd4e72885ec05eac7fc5ad8065ce2"
     },
     {
       "path": "server/_core/sdk.ts",
-      "sha256": "75c21ef39380a2de8451e79dc36bd2571787d52efaab9fd7d87c5cbadf3edb59"
+      "sha256": "d7697fbe760d1957019d96c4e268360ff830a935443072e78cba975e9af7c9ce"
+    },
+    {
+      "path": "server/_core/sec27-security-configuration.mjs",
+      "sha256": "f06add2f9b2d42dc48d9797388e1cc64d8a2883408f7d68744f24a58d521da6e"
     },
     {
       "path": "server/_core/storageProxy.ts",
-      "sha256": "73e892dc3447e0652a9294dba0798789f74e9d90bea38a3a5ac4a98d35218931"
+      "sha256": "060c45fd7a3de1ece7b8c5f42a9caa849c497645de07e0ec78f0e68ad447b099"
     },
     {
       "path": "server/_core/systemRouter.ts",
@@ -160,11 +168,11 @@
     },
     {
       "path": "server/db.ts",
-      "sha256": "e73185ae26e0d12709f579670c3d9fba0d769c0a44932c228dd4ec6a9bab5d8e"
+      "sha256": "12901fbbafbbea7f07a5d342a1086f73a4bd10f6424916aae4a624aa173ce66b"
     },
     {
       "path": "server/live-router.ts",
-      "sha256": "37c29e2b62c29acb8ab596b9b82a6ba2de616ea526524d6f683db7b23efc394e"
+      "sha256": "3315a5c8dab1a9c3fdf1199debf99a794888205c4150688b34ec55cb3bc59eea"
     },
     {
       "path": "server/moderation-events.ts",
@@ -192,7 +200,7 @@
     },
     {
       "path": "server/platform-settings.ts",
-      "sha256": "445b3535b088015a33b2f4aaa089a8fb6551d8b12084b6be7e107e25b3a1d6da"
+      "sha256": "767c287cca31f6ba06f678a0ecb46cb235f16b5636e6b40adbbe977308ea5d00"
     },
     {
       "path": "server/routers.ts",
@@ -200,19 +208,23 @@
     },
     {
       "path": "server/runtime-role-pool.ts",
-      "sha256": "27d44b7601548f9bc1c801ad4c49198a0276099884e5ec12164d15e04caa9959"
+      "sha256": "67ea1f5107c00983b20bd0383223eaae1f59769b4ed32b01a0632df78de65ea1"
+    },
+    {
+      "path": "server/sec27-video-validation.ts",
+      "sha256": "a042a97ad33cb686acc25f7e27aa7b214d3a753ea1def8b91333f534f7bbed8a"
     },
     {
       "path": "server/social-router.ts",
-      "sha256": "ebbfa878e992c0c041822130b2b92804ff5a0e16d4680259a7029392b64d911c"
+      "sha256": "dc65d2d66e2d3b36bb317b02f3b765e758b718a0ef0f97b4f97b0de5135b0fc0"
     },
     {
       "path": "server/social-service.ts",
-      "sha256": "7fc89e1bfc9c6b5c507cf75822f8d1eef2f60567ee61424558faad7b38543988"
+      "sha256": "444e2ce6b3f649024b5ca3b40c38919d5f12faa14cd4ecfacd2a63a5b23561ee"
     },
     {
       "path": "server/storage.ts",
-      "sha256": "22baf0645eb19ecb564d5e6ded30374c28ef8d172b9d86f21fda9efa3c33e229"
+      "sha256": "e4936cfd15c3ed5e0ec99dc33fdd475e127a069db3140015b09bc2131cbb5369"
     },
     {
       "path": "server/turn-config.ts",
@@ -261,6 +273,10 @@
     {
       "path": "shared/platform-settings.ts",
       "sha256": "63e26a04e03f54d1ec2f9afa01276a6054d6479ec816951cbac5168299eb9d33"
+    },
+    {
+      "path": "shared/recorded-video.ts",
+      "sha256": "8c0df99703a063e68a9ac08eb77fe3193ae9fb2a6fb7ae23b8624f3f103f7e96"
     },
     {
       "path": "shared/social.ts",
@@ -329,6 +345,10 @@
       "sha256": "3aa2fc177771c1851070f227606520f8c4ce4bb63641cd690b978a1b7d7e2e50"
     },
     {
+      "path": "operations/migrations/0015_circles_publish_post_receipts.sql",
+      "sha256": "20a240535e0a5f40a8504ce7368fc5ce9e05ce346be9dc89f3d2934994844bb3"
+    },
+    {
       "path": "drizzle/postgres/0000_circles_app.sql",
       "sha256": "af5f63bdc42d22073f04315319e856e6d86b5a3fc386f04df1b6727faeae1a87"
     }
@@ -341,7 +361,7 @@
       "kind": "GET",
       "procedure": "provider-verified-ordinary-user",
       "source": "server/_core/email-auth.ts",
-      "line": 682,
+      "line": 792,
       "declarationSha256": "f02c42c22d8ac024cd5e57ec71e62ebbb4d6909dba3960593651591f81504b51"
     },
     {
@@ -351,7 +371,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 747,
+      "line": 780,
       "declarationSha256": "2b69dda4da45b683a28d3de01cc2ca2a78a9a61088791f6c9572a5a47109df91"
     },
     {
@@ -361,7 +381,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/index.ts",
-      "line": 143,
+      "line": 499,
       "declarationSha256": "d0aa6b18388315873db7943f3b5c2c83c1b96a1c3150e292e5904999ca25532f"
     },
     {
@@ -371,7 +391,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/storageProxy.ts",
-      "line": 593,
+      "line": 800,
       "declarationSha256": "f46077832f43400588d00f155605b8f91c0310aea3b58bf06afbf698205899a5"
     },
     {
@@ -381,7 +401,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 619,
+      "line": 652,
       "declarationSha256": "27de79df664610f8522e4e3e62f8d922ed0a6e0df38c18e6860740e123ab0a4d"
     },
     {
@@ -391,7 +411,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 683,
+      "line": 716,
       "declarationSha256": "054b009cc55132a1bad91a5ceb4c37e0bce48a4320b5744adb07387e8a459ce4"
     },
     {
@@ -401,7 +421,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 598,
+      "line": 631,
       "declarationSha256": "a42d7244a774028766290d9373630a6fd4c3cdf5b02e98c038a0f5fe25a3e57a"
     },
     {
@@ -411,7 +431,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 542,
+      "line": 575,
       "declarationSha256": "fadee7d4092c5f6eb9a6ef2a554b045e56491eeb116a3ecaf9e52ae7217d74ba"
     },
     {
@@ -421,8 +441,8 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/index.ts",
-      "line": 147,
-      "declarationSha256": "ed9d48d0c3b749bfac1ae18f3429708c2936c447a623834cdce73b3d8defea21"
+      "line": 503,
+      "declarationSha256": "2f401cfa23adfb9b20fe6b7ef456b210338f6381555f26039147f9af842ecbdc"
     },
     {
       "id": "rest:POST:/api/auth/email/connect",
@@ -431,8 +451,8 @@
       "kind": "POST",
       "procedure": "provider-verified-ordinary-user",
       "source": "server/_core/email-auth.ts",
-      "line": 750,
-      "declarationSha256": "ee16cc7beac8b22f7807911029c9971bb04198ad2273e0846d2cd42445af8c69"
+      "line": 866,
+      "declarationSha256": "cacdb004db4f567e7c7ec81e71f4a90cfd4c949e057cbf27b31b2a509dd2291f"
     },
     {
       "id": "rest:POST:/api/auth/email/sign-in",
@@ -441,8 +461,8 @@
       "kind": "POST",
       "procedure": "provider-verified-ordinary-user",
       "source": "server/_core/email-auth.ts",
-      "line": 693,
-      "declarationSha256": "9d83f4024e5d8ce033aec144ee671ad3f5672f96c39146b344358fdf95e00071"
+      "line": 803,
+      "declarationSha256": "7a1e251c1c6b794ab695f7bb45c97284a8f04686bfc958d58a2903f535c60cb7"
     },
     {
       "id": "rest:POST:/api/auth/email/sign-up",
@@ -451,8 +471,8 @@
       "kind": "POST",
       "procedure": "provider-verified-ordinary-user",
       "source": "server/_core/email-auth.ts",
-      "line": 724,
-      "declarationSha256": "a7527462d2c337680ea3c664b28c63671323c5eaf52aee38f0d3796b37c0efe2"
+      "line": 837,
+      "declarationSha256": "88791356a66b6caf2d9038dc6592db46f438f19f7249c6aeb58ed5c38a8e09f8"
     },
     {
       "id": "rest:POST:/api/auth/logout",
@@ -461,7 +481,7 @@
       "kind": "POST",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 725,
+      "line": 758,
       "declarationSha256": "2a5e5a927952561afae65c30c305f9762aaffcf49e9b60ead92b379bc8f3b8b3"
     },
     {
@@ -471,7 +491,7 @@
       "kind": "POST",
       "procedure": "explicit-http-transport",
       "source": "server/_core/oauth.ts",
-      "line": 757,
+      "line": 790,
       "declarationSha256": "b8a0ca9fafaee4d3d18d208fd499bb03adbd3042d443d4ff87180e97b99d5bd1"
     },
     {
@@ -611,7 +631,7 @@
       "kind": "query",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1688,
+      "line": 1728,
       "declarationSha256": "662db263e4c1a368b940bf88cd3bd631b36379e475b28b43d9df0c791cb3c65e"
     },
     {
@@ -621,8 +641,8 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 978,
-      "declarationSha256": "83efc05a49b20fe8ac2ffb5b2c65740e14d104aff8176a477f71375a672add74"
+      "line": 1018,
+      "declarationSha256": "9deed69e018c346540ad04a4d4d02aec4a8ceccd25943e7a0306eac2af6e5da6"
     },
     {
       "id": "trpc:live.end",
@@ -631,7 +651,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1052,
+      "line": 1092,
       "declarationSha256": "3c5d2a12c582a58c87ea2b7e4a50e42d72dc1b77d5ad932b5963565bbaa6faf4"
     },
     {
@@ -641,7 +661,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1068,
+      "line": 1108,
       "declarationSha256": "658e461c5b809592481ea5fcd7e143395c7bebadfe3117bff17b00e0957f05ae"
     },
     {
@@ -651,7 +671,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1142,
+      "line": 1182,
       "declarationSha256": "3739d688ae14c712549b135a6de290c2ed576b1873447d7b3119708578af829f"
     },
     {
@@ -661,7 +681,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1379,
+      "line": 1419,
       "declarationSha256": "b19952fa5f5f14424239c39587f3d43e3dd0e7a4a0c1e9baa5452ce22cef1647"
     },
     {
@@ -671,8 +691,8 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/live-router.ts",
-      "line": 907,
-      "declarationSha256": "90071e723e834654a63f8a00818087fa9b26e48e285b2965ae621443fd5685ac"
+      "line": 949,
+      "declarationSha256": "82551e76d8c8c4f95de6506a27589ed2ed041f36dd4e71cb48661f17c2266139"
     },
     {
       "id": "trpc:live.react",
@@ -681,7 +701,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1753,
+      "line": 1793,
       "declarationSha256": "ad7c440d5aa71898537fb418abf95e298f12f336019a6d8f43bba545a0a8c0d0"
     },
     {
@@ -691,7 +711,7 @@
       "kind": "query",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1316,
+      "line": 1356,
       "declarationSha256": "e5c40ee781039df7d6887a4d14b0e74cec7af3f234ff599c05c27e13f43d1510"
     },
     {
@@ -701,7 +721,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1723,
+      "line": 1763,
       "declarationSha256": "7b31385128defed704e715f017b1cffd14168706fff34391a79ea70dc1854069"
     },
     {
@@ -711,7 +731,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1539,
+      "line": 1579,
       "declarationSha256": "5a7aa60701d7a26c1207a634f1ff5852a69d1ac04c79cc0592633cee866ba9cf"
     },
     {
@@ -721,7 +741,7 @@
       "kind": "query",
       "procedure": "protectedProcedure",
       "source": "server/live-router.ts",
-      "line": 1466,
+      "line": 1506,
       "declarationSha256": "2f0f1c2eb35257bb7df99c098aaed45cde0bf1710db4b2554ef492440ba53fc6"
     },
     {
@@ -821,7 +841,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 534,
+      "line": 655,
       "declarationSha256": "dba757860ed08063a4ec5333dcfa0dccdf0628e4855acd4041f7c4192ee97d52"
     },
     {
@@ -831,7 +851,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 376,
+      "line": 497,
       "declarationSha256": "bfc4b0b583be9ad86018ae3fd011d228cf4911eee6436b5ee5a9ef0622680bbb"
     },
     {
@@ -841,7 +861,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 334,
+      "line": 455,
       "declarationSha256": "947d0292c4cefe4edaaa1f2673936fa91cccd2532e7be68816b0dbc2f4febeff"
     },
     {
@@ -851,7 +871,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 346,
+      "line": 467,
       "declarationSha256": "1e7dc7723b14a2e01ab0e869ac92dcbf515a1f23d57989a7e63e6d97f20b4942"
     },
     {
@@ -861,7 +881,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 596,
+      "line": 689,
       "declarationSha256": "b6a9b47ec077c368e317d90bad3ed20fe61f882780401b7dcc03e3d002202e69"
     },
     {
@@ -871,7 +891,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 589,
+      "line": 682,
       "declarationSha256": "0b5e514238712cbcfd60fc62d825b2379e79617141873d3afbe5e786ed2a93e9"
     },
     {
@@ -881,7 +901,7 @@
       "kind": "query",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 613,
+      "line": 706,
       "declarationSha256": "448b51661684b6f9acf1b82e97f43d302bd2bba904acaf57c562295cac26ed93"
     },
     {
@@ -891,7 +911,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 446,
+      "line": 567,
       "declarationSha256": "a2efaf77f3ba52db057210d0c74fac245dfd2b0103cdfd733fba00848e67b366"
     },
     {
@@ -901,8 +921,8 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 540,
-      "declarationSha256": "39b815210044ce751ff4e6a7d4f9e05424865f3c586b73cf2a33d232a54d7b36"
+      "line": 661,
+      "declarationSha256": "595c26229a12adb6ab7173fcc83e35e55628445b4d46aded93d91a3d881b75c2"
     },
     {
       "id": "trpc:social.deletePost",
@@ -911,7 +931,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 603,
+      "line": 696,
       "declarationSha256": "cdd4a4c32d9bdd518c759152bff33650241797aa524e30d58f6972d95e234e36"
     },
     {
@@ -921,7 +941,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 727,
+      "line": 849,
       "declarationSha256": "ca257f1f4da29e9538e1694dd6324a349fb24c42f7df45b50f5eca4c1e215ece"
     },
     {
@@ -931,7 +951,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 258,
+      "line": 379,
       "declarationSha256": "c747f5bbd129a74a11cb2c020ded3b2bccfc03e668f071f4f8d2866c2e4fce17"
     },
     {
@@ -941,7 +961,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 291,
+      "line": 412,
       "declarationSha256": "57699bf83a725652f5a81c8f24d0e1bb0fee583cfc085235e28dbb608718cbcf"
     },
     {
@@ -951,7 +971,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 440,
+      "line": 561,
       "declarationSha256": "514f3afc1da33f75249d3094e95a4767c5a4b3036454788d3fb7ea993ba522af"
     },
     {
@@ -961,7 +981,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 461,
+      "line": 582,
       "declarationSha256": "b578b192fa8a3a91c9c5381a419aceb43aa89cfa7cf79533bf3afb6519ad395f"
     },
     {
@@ -971,7 +991,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 465,
+      "line": 586,
       "declarationSha256": "b060cdeb2ce43efa17b5cca312e90479a97b614ac58184592f9bb690eb81ae42"
     },
     {
@@ -981,7 +1001,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 577,
+      "line": 670,
       "declarationSha256": "0a08c4edc9f391120731299d58ae48be55e20d9007221856e0db308b6f976a2c"
     },
     {
@@ -991,7 +1011,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 653,
+      "line": 746,
       "declarationSha256": "2d5b1bcc0ee47e552b5ff1043465cc83db7067d81a04f939ef39ae47124ad71d"
     },
     {
@@ -1001,7 +1021,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 475,
+      "line": 596,
       "declarationSha256": "6a74163116f77677318242acdb214246a60fbdce1bc4f87137d2383e5aaeedae"
     },
     {
@@ -1011,7 +1031,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 482,
+      "line": 603,
       "declarationSha256": "d5c47b099e007a9cc2dd41e0a086ac91e87fafb1c0d0a6b89eafebe4bd45df35"
     },
     {
@@ -1021,7 +1041,7 @@
       "kind": "query",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 636,
+      "line": 729,
       "declarationSha256": "a9d24be96f5340fc6e90230e404acab0d99701b2128d45c0a0856647c77f7e32"
     },
     {
@@ -1031,7 +1051,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 632,
+      "line": 725,
       "declarationSha256": "5a0b616d8174f9895f8a26fe7e271e0d70541c1b97a4acb92aa511c9c40ad600"
     },
     {
@@ -1041,7 +1061,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 628,
+      "line": 721,
       "declarationSha256": "7a53506dd347fbc258baa28f75c4deff6d35af721346e2fc2dc65c3685e1fcb1"
     },
     {
@@ -1051,7 +1071,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 406,
+      "line": 527,
       "declarationSha256": "caddfa1ed1c60424015361e6f2497b34b846b74fb3a4a3a3f901e037a1acaf63"
     },
     {
@@ -1061,7 +1081,7 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 383,
+      "line": 504,
       "declarationSha256": "43e43e1057f942a85665769995ee0b6aa8435fc485476d5d0fe1dea7684a24f4"
     },
     {
@@ -1071,8 +1091,18 @@
       "kind": "query",
       "procedure": "publicProcedure",
       "source": "server/social-router.ts",
-      "line": 390,
+      "line": 511,
       "declarationSha256": "f569c56e8367eb1f7070419434ec7c0465b1d552c09403ee276af4851dde65d2"
+    },
+    {
+      "id": "trpc:social.publicationStatus",
+      "transport": "trpc",
+      "path": "social.publicationStatus",
+      "kind": "query",
+      "procedure": "protectedProcedure",
+      "source": "server/social-router.ts",
+      "line": 668,
+      "declarationSha256": "ca58665e7f34d432192082a28885303fd2146bae5ff082b4a110a01f5441475f"
     },
     {
       "id": "trpc:social.removeMember",
@@ -1081,7 +1111,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 528,
+      "line": 649,
       "declarationSha256": "7932c7a980e36436acc8db5739540042490049d140a1a78107ff30c4eb3d0aec"
     },
     {
@@ -1091,7 +1121,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 607,
+      "line": 700,
       "declarationSha256": "782d2c9d42883863ab991c3ace92aa2e18e5a6d5227dc680bac6b26e447fac19"
     },
     {
@@ -1101,7 +1131,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 583,
+      "line": 676,
       "declarationSha256": "9b8707ca8a45a05903377dceef3cb22297218b7781a7daa8de4f0694a5365d7d"
     },
     {
@@ -1111,7 +1141,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 644,
+      "line": 737,
       "declarationSha256": "7d2851ebf5ec006424b4ec80d8b3528196132456aae062b252b8ee178ea1342a"
     },
     {
@@ -1121,7 +1151,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 469,
+      "line": 590,
       "declarationSha256": "26bd8154109bd94505298b9e5cdf662e502428871678c190606f81a062d6feb0"
     },
     {
@@ -1131,7 +1161,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 516,
+      "line": 637,
       "declarationSha256": "373c9069ead47341d88a5275a1b420a71490b561a1d15c203d74dedfe1944b3c"
     },
     {
@@ -1141,7 +1171,7 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 419,
+      "line": 540,
       "declarationSha256": "ab849048d7fa86ea9cb8bdd147f784c51df970592204dedd52c04d38084fe9bd"
     },
     {
@@ -1151,8 +1181,8 @@
       "kind": "mutation",
       "procedure": "protectedProcedure",
       "source": "server/social-router.ts",
-      "line": 663,
-      "declarationSha256": "e55f897a56dee5852058076f967dd8ccaa077a477d9acca393df7b9e74a91379"
+      "line": 756,
+      "declarationSha256": "043105a2f0cf614cad1fb820acc1a4296cba3b2dc131a8b82312b374039cb06b"
     },
     {
       "id": "trpc:system.health",

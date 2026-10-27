@@ -283,6 +283,12 @@ async function cleanupClosedHandoffs(
             AND assignee.status = 'active' AND assignee.role <> 'analyst'
             AND assignee_membership."circleId" = handoff.circle_id
             AND assignee_membership.role::text IN ('owner','moderator')
+        )) OR (handoff.circle_id = $1::int AND NOT EXISTS (
+          SELECT 1 FROM circles_admin.sessions assignee_session
+          WHERE assignee_session.operator_id = handoff.assignee_operator_id
+            AND assignee_session.revoked_at IS NULL
+            AND assignee_session.expires_at > pg_catalog.now()
+            AND circles_admin.supabase_session_allowed(assignee_session.fingerprint)
         ))`,
     [circleId]
   );

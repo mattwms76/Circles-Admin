@@ -44,6 +44,11 @@ export interface AccessibleNavigationProps {
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   /** A test seam; production uses the same compact breakpoint as the stylesheet. */
   compact?: boolean;
+  /**
+   * When false, closing the drawer does not move focus back to the menu
+   * button. Use that when another dialog is taking focus in the same update.
+   */
+  restoreFocus?: boolean;
 }
 
 /**
@@ -57,6 +62,7 @@ export function AccessibleNavigation({
   onOpenChange,
   triggerRef,
   compact: compactOverride,
+  restoreFocus = true,
 }: AccessibleNavigationProps) {
   const detectedCompact = useCompactNavigation();
   const compact = compactOverride ?? detectedCompact;
@@ -77,9 +83,9 @@ export function AccessibleNavigation({
     }
     if (hadOpenModal.current) {
       hadOpenModal.current = false;
-      triggerRef.current?.focus();
+      if (restoreFocus) triggerRef.current?.focus();
     }
-  }, [compact, open, triggerRef]);
+  }, [compact, open, restoreFocus, triggerRef]);
 
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);
 

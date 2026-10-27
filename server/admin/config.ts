@@ -5,6 +5,9 @@ import type { PoolConfig } from "pg";
 
 export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1_000;
 export const ADMIN_POOL_MAX = 5;
+/** Dedicated console role. The database owner and the mobile runtime are rejected. */
+export const ADMIN_RUNTIME_ROLE = "circles_admin_runtime";
+const ADMIN_PROJECT_REF = "vvclcsqletcxzoaayqzq";
 const SOURCE_SUPABASE_CA_FINGERPRINT =
   "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa";
 const BUNDLED_CA_PATH = fileURLToPath(
@@ -57,6 +60,13 @@ function decode(value: string): string {
       "Admin database configuration is invalid"
     );
   }
+}
+
+function isDedicatedAdminUser(user: string): boolean {
+  return (
+    user === ADMIN_RUNTIME_ROLE ||
+    user === `${ADMIN_RUNTIME_ROLE}.${ADMIN_PROJECT_REF}`
+  );
 }
 
 function poolMax(value: string | undefined): number {
@@ -120,7 +130,7 @@ export function getAdminPoolConfig(env: Environment = process.env): PoolConfig {
   const database = decode(parsed.pathname.slice(1));
   const user = decode(parsed.username);
   const password = decode(parsed.password);
-  if (!database || !user || !password) {
+  if (!database || !isDedicatedAdminUser(user) || !password) {
     throw new AdminConfigurationError(
       "Admin database configuration is invalid"
     );

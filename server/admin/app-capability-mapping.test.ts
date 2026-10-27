@@ -10,11 +10,11 @@ const mappings = mappingsJson as AppCapabilityMapping[];
 const byId = new Map(mappings.map(mapping => [mapping.id, mapping]));
 
 describe("reviewed app capability source mapping", () => {
-  it("covers the pinned 84-capability inventory exactly once", () => {
-    expect(inventory.capabilities).toHaveLength(84);
-    expect(mappings).toHaveLength(84);
+  it("covers the pinned capability inventory exactly once", () => {
+    expect(inventory.capabilities).toHaveLength(85);
+    expect(mappings).toHaveLength(85);
     expect(validateAppCapabilityMappings(mappings)).toEqual([]);
-    expect(new Set(mappings.map(mapping => mapping.id)).size).toBe(84);
+    expect(new Set(mappings.map(mapping => mapping.id)).size).toBe(85);
   });
 
   it("keeps ordinary email identity separate from the operator provider lifecycle", () => {

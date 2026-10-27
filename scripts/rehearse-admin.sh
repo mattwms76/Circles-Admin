@@ -76,6 +76,9 @@ if [[ "$APP_BOUND_NATIVE" == "1" ]]; then
   # Fixture-only successor rehearsal: immutable approved bundle, then exactly 004.
   run_psql -q -f "$ROOT/integration/circles-admin-security-install.sql" >/dev/null
   run_psql -q -f "$ROOT/integration/prepared-security-20261027/004_native_application_binding.sql" >/dev/null
+  # Local-only source alignment: stage exactly four current MOBILE_SCHEMA child
+  # indexes in this Unix-socket fixture, never through an applied-live history.
+  run_rehearsal scripts/rehearse-source-mobile-child-index-stage.ts
   echo "App-bound fixture catalog prepared with PostgreSQL 17: $PG_VERSION"
 else
   if [[ "${REHEARSE_SECURITY_BUNDLE:-0}" == "1" ]]; then

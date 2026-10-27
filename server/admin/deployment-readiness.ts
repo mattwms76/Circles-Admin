@@ -24,6 +24,13 @@ export interface ReadinessDependencies {
   emit?: (event: ReadinessEvent) => void;
 }
 
+let deploymentDraining = false;
+
+/** Readiness fails closed once process shutdown has started. */
+export function markDeploymentDraining(): void {
+  deploymentDraining = true;
+}
+
 class ReadinessTimeout extends Error {}
 
 function sqlState(error: unknown): string | undefined {
@@ -116,6 +123,7 @@ export function createDeploymentReadinessProbe(
   }
 
   return async () => {
+    if (deploymentDraining) return { ready: false };
     let configured: boolean;
     try {
       configured = dependencies.configuration().configured === true;
