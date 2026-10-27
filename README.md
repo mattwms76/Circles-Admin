@@ -25,9 +25,13 @@ Formatting excludes dependencies/build output, environment files, symlinks, plat
 
 ## Current app and database contracts
 
-The production inventory targets accepted app **`199224560485407047832dea0d0a873cbabcd78e`**, tree **`26e8ea529beda7701ea9b8ccab84e1bf5b58f061`**. Fixture-only successor `878b8af` has the same 66 production-module and 15 source-SQL hashes. The [source re-pin receipt](docs/app-repin-1992245-20261027.md) distinguishes local tests, reported remote CI and operational gates.
+The production inventory targets accepted app **`db15a9a3531ce3d7c126085b838f9d8607e4ae5c`**, tree **`d4e523ca72f70657ab19090a90a55c33c6e31511`**. The inventory is 85 capabilities and 70 production modules. The selected `circles_app` contract is 183 columns, eight enums, 95 constraints and 74 indexes.
 
-The [app/admin parity report](docs/app-admin-parity.md) and [reviewed capability matrix](docs/app-capability-matrix.md) classify all **84 app capabilities, 27 table policies and eight approved native actions**. The selected Supabase `circles_app` model has 183 columns, eight enums, 95 constraints and 70 indexes. The alternative UUID `public` model is excluded. Ordinary identities are never linked by email or merged with operators.
+The source inventory and later installation statuses were imported from the Cursor branch during the source-only merge. References below to later installed readers, handoffs, identity tables or credentials describe that branch's historical reports, not fresh catalog or deployment verification by this merge. No incoming SQL was executed.
+
+The [Cursor merge receipt](docs/cursor-admin-merge-20261027.md) records the five conflict resolutions, retained security fixes, 402-test verification, and source-only database boundaries.
+
+The [app/admin parity report](docs/app-admin-parity.md) and [reviewed capability matrix](docs/app-capability-matrix.md) classify all **85 app capabilities, 27 table policies and eight approved native actions**. The alternative UUID `public` model is excluded. Ordinary identities are never linked by email or merged with operators.
 
 `shared/mobile-schema.generated.ts`, `shared/parity-policy.ts` and the frozen source manifest define fields, roles, scoped projections, aggregates and protected boundaries. Structural metadata and explicitly approved RLS extensions are documented separately; intentional installed policy changes are not hidden as unexplained drift. Video duration/resolution/transcoding proposals are not enforced source limits.
 
@@ -41,17 +45,17 @@ Live Overview/Analytics are source-free admin-local summaries. Users, Circles, C
 
 Eight named operations cover public profile correction, circle welcome/rules, pin/clear, pending member approval, member/moderator transition, protected membership removal, exact keep/remove moderation and source-platform-authorized force-end. They preserve current authority, numeric targets, parent containment, lock order, text semantics and immutable auditing. Operators are not automatically source moderators or platform administrators. Retired fabricated live statuses/report overlays return 410 without database writes.
 
-Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. Five live feature settings remain gated until a separately approved reader and opted-in app deployment are verified; `reportThreshold` is unimplemented.
+Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. The five live feature settings stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, and the app reads the installed reader only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is unimplemented.
 
 ## Enhancements and roadmap
 
-The [six enhancements](docs/admin-enhancements.md) add bounded audit exports, account/role-scoped local saved views, sanitized schema diagnostics, self-session revocation and aggregate team posture, advisory exact-circle handoffs, and keyboard/focus/chart-data accessibility. Handoff storage and its boolean helper require separate approval; assignment never grants moderation authority.
+The [six enhancements](docs/admin-enhancements.md) add bounded audit exports, account/role-scoped local saved views, sanitized schema diagnostics, self-session revocation and aggregate team posture, advisory exact-circle handoffs, and keyboard/focus/chart-data accessibility. The incoming branch reports `circles_admin.review_handoffs` installed; this merge did not verify it. Assignment never grants moderation authority.
 
 [Phase 0/1 verification](docs/phase01/verification.md), [edge-case evidence](docs/phase01/edge-case-results.md) and the [Phase 2/3 backlog](docs/phase2-phase3-detailed-backlog.md) retain their respective scope and unresolved items. Maintenance does not silently implement deferred product/security work.
 
 ## Verification and production gates
 
-Post-cleanup checks passed **347 tests across 46 files**, strict TypeScript/unused symbols, formatting and production build. The credential-stripped verifier also passed all disposable PostgreSQL security/native/runtime/executor boundary drills. This does not validate real provider accounts, native behavior or deployment.
+The [cleanup receipt](docs/codebase-cleanup-20261027.md) records **347 tests across 46 files**, strict TypeScript/unused symbols, formatting and production build, plus the disposable PostgreSQL security drills from that pass. Current `pnpm test` is the suite to rerun. Those checks do not validate real provider accounts, native behavior or deployment.
 
 ```bash
 node scripts/generate-app-parity-manifest.mjs --app <clean-pinned-app-checkout> --verify
@@ -60,17 +64,17 @@ python3 scripts/verify-app-parity.py --app <clean-pinned-app-checkout> --output 
 
 The owner-approved exact security bundle SHA256 **`db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`** was installed once on 27 October. See the [installation receipt](docs/approved-admin-installation-20261027.md), [production runbook](docs/production-activation.md) and [Supabase security guide](docs/supabase-admin-security.md). The bundle remains byte-identical after cleanup.
 
-**The console is not yet connected:** its dedicated credential, first owner and real-session checks remain pending. Ordinary identity, optional handoff and the [mobile feature reader](docs/mobile-feature-reader-contract.md) remain separately uninstalled/unactivated. No production records, provider settings, account enrollment, app opt-ins, deployment or publication were changed by cleanup. Source coverage is not a live operational 100% claim.
+**The console is not operationally certified.** The incoming historical records report a password for `circles_admin_runtime` and installation of `circles_identity.provider_links`, `circles_admin.review_handoffs`, and the [mobile feature reader](docs/mobile-feature-reader-contract.md), with no first owner, MFA session, or deployment. This merge did not verify or activate those conditions. `CIRCLES_ADMIN_DATABASE_URL` belongs outside this repository. Feature toggles stay locked, and `reportThreshold` is not enforced. Source coverage is not a live operational 100% claim.
 
 ## Structure
 
 `client/src/admin/` owns REST requests and permission-safe UI; `client/src/pages/admin/` contains the three console workspaces. Minimal reusable components remain in `client/src/components/`. `shared/` defines DTOs, source schema/policies and capability mappings. `server/admin/` owns verified sessions, scoped authorization, data and native operations; `server/_core/` keeps active infrastructure and explicitly tested compatibility helpers. `integration/` contains reviewed SQL; `fixtures/` and `scripts/` provide local-only reproducible verification, never production test fixtures.
 
-## Prepared database maintenance — not applied
+## Prepared database maintenance
 
-The [read-only database audit](docs/database-audit-20261027/read-only-audit.md) and [trigger/index/policy details](docs/database-audit-20261027/trigger-index-policy-details.md) led to three [prepared successor SQL files](integration/prepared-maintenance-20261027/), with [execution notes](docs/database-audit-20261027/migration-notes.md) and an [exact-hash manifest](docs/database-audit-20261027/migration-manifest.json). They fix two invoker-helper search paths, propose four concurrent child FK indexes, and consolidate twelve exact duplicate policies. They are outside registered migrations and are **not applied**.
+The [read-only database audit](docs/database-audit-20261027/read-only-audit.md) and [trigger/index/policy details](docs/database-audit-20261027/trigger-index-policy-details.md) led to three [prepared successor SQL files](integration/prepared-maintenance-20261027/), with [execution notes](docs/database-audit-20261027/migration-notes.md) and an [exact-hash manifest](docs/database-audit-20261027/migration-manifest.json). They fix two invoker-helper search paths, propose four concurrent child FK indexes, and consolidate twelve exact duplicate policies. Those draft files were **not** the payload that ran.
 
-The index proposal changes the captured source inventory from 70 to 74 and currently fails the exact readiness contract. Accepted app/admin schema and backup/readiness coordination, PostgreSQL 17.11 rehearsal and separate exact-payload approval remain prerequisites. Concurrent index commands must be separate top-level autocommit statements, never an `apply_migration`/ORM transaction. Preserve the installed `db5ba7c…` bundle unchanged.
+**Branch-reported historical installation record:** the incoming Cursor branch reports that later migrations covered the related search-path, duplicate-policy, and child-index outcomes under different names. Its saved statement copies are in `integration/applied-live-20261027/`. This merge did not query a provider or independently verify that report, and it did not install anything. Do not execute either the prepared drafts or the imported statement copies again. The accepted source inventory expects the four child indexes (74 total); the branch report says its later indexes used ordinary `CREATE INDEX` on empty tables, while draft `002_high_priority_fk_indexes.sql` still uses `CREATE INDEX CONCURRENTLY`. Preserve the installed `db5ba7c…` bundle unchanged.
 
 The complete [reusable audit/preparation skill](skills/supabase-readonly-audit/SKILL.md) includes privacy boundaries, safe catalog parsing, policy analysis, templates and 26 offline regression tests. The standalone credential-stripped fixture runner accepts no deployment DSN and writes evidence only to a new private directory outside the repository:
 
@@ -79,7 +83,9 @@ python3 -m unittest discover -s skills/supabase-readonly-audit/scripts -p test_t
 python3 scripts/rehearse-prepared-maintenance.py --output /tmp/circles-maintenance-evidence --postgres-bin /usr/lib/postgresql/17/bin
 ```
 
-The original PostgreSQL 16.15/39-check receipt is historical evidence for the earlier draft bytes. Current executable drafts reject non-17 servers before DDL and pass the matching PostgreSQL 17.11/39-check maintenance rehearsal. The catalog checker explicitly distinguishes the legacy installed native contract, the uninstalled app-bound successor and four planned index gates—never live operational parity. Raw Supabase query envelopes, exact usage statistics, credentials and failed-attempt logs remain private and are not included in GitHub.
+The original PostgreSQL 16.15/39-check receipt is historical evidence for the earlier draft bytes. Current executable drafts reject non-17 servers before DDL and pass the matching PostgreSQL 17.11/39-check maintenance rehearsal. The catalog checker explicitly distinguishes the legacy installed native contract from the uninstalled app-bound successor; the four child indexes now belong to the merged 74-index source contract, while their old unexpected-index gates remain historical evidence—never live operational parity. Raw Supabase query envelopes, exact usage statistics, credentials and failed-attempt logs remain private and are not included in GitHub.
+
+The incoming branch also retains a historical PostgreSQL 16.15/39-check draft rehearsal and its old 70-index readiness result. That is branch-reported historical context, not a replacement for the local synthetic PostgreSQL 17.11 rehearsal above or fresh provider verification by this merge.
 
 ## Security remediation — source and prepared changes only
 

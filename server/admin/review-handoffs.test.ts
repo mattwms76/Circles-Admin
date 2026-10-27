@@ -556,7 +556,8 @@ describe("review handoff claim and release", () => {
       client.calls.some(
         call =>
           call.sql.includes("NOT EXISTS") &&
-          call.sql.includes("source_case.status = 'open'")
+          call.sql.includes("source_case.status = 'open'") &&
+          call.sql.includes("supabase_session_allowed")
       )
     ).toBe(true);
     expect(client.calls.some(call => call.sql === "ROLLBACK")).toBe(true);

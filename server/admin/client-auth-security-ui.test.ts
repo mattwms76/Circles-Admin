@@ -170,6 +170,10 @@ describe("client auth security regressions", () => {
     vi.stubGlobal("fetch", fetchMock);
     window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(createDemo()));
     window.sessionStorage.setItem(
+      DEMO_STORAGE_KEY,
+      JSON.stringify(createDemo())
+    );
+    window.sessionStorage.setItem(
       LEGACY_AUTH_STORAGE_KEY,
       "synthetic-retired-entry"
     );
@@ -187,6 +191,7 @@ describe("client auth security regressions", () => {
     expect(result.current.data.connection.mode).toBe("demo");
     expect(result.current.busy).toBe(false);
     expect(window.localStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
     expect(logoutSignal?.aborted).toBe(false);
 

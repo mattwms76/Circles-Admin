@@ -190,16 +190,41 @@ function nativeError(error: unknown): AdminServiceError {
   );
 }
 
+function readerError(error: unknown): AdminServiceError {
+  if (error instanceof AdminServiceError) return error;
+  return new AdminServiceError(
+    503,
+    "Administrative service is temporarily unavailable"
+  );
+}
+
+async function queryRows(
+  client: AdminQueryClient,
+  sql: string,
+  values: readonly unknown[],
+  translate: (error: unknown) => AdminServiceError
+): Promise<Row[]> {
+  try {
+    return (await client.query(sql, values)).rows;
+  } catch (error) {
+    throw translate(error);
+  }
+}
+
 async function safeRows(
   client: AdminQueryClient,
   sql: string,
   values: readonly unknown[] = []
 ): Promise<Row[]> {
-  try {
-    return (await client.query(sql, values)).rows;
-  } catch (error) {
-    throw nativeError(error);
-  }
+  return queryRows(client, sql, values, readerError);
+}
+
+async function nativeRows(
+  client: AdminQueryClient,
+  sql: string,
+  values: readonly unknown[] = []
+): Promise<Row[]> {
+  return queryRows(client, sql, values, nativeError);
 }
 
 async function requireLiveReader(
@@ -1168,7 +1193,7 @@ async function callNativeOperation(
   );
   switch (action.type) {
     case "profile.correct":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_profile_correct($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::text, $10::text, $11::text)`,
         [
@@ -1186,7 +1211,7 @@ async function callNativeOperation(
       );
       return;
     case "circle.home":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_circle_home($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::text, $10::jsonb)`,
         [
@@ -1198,7 +1223,7 @@ async function callNativeOperation(
       );
       return;
     case "circle.pin":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_circle_pin($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
         [
@@ -1211,7 +1236,7 @@ async function callNativeOperation(
       );
       return;
     case "membership.approve":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_membership_approve($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
         [
@@ -1222,7 +1247,7 @@ async function callNativeOperation(
       );
       return;
     case "membership.role":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_membership_role($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int, $10::text)`,
         [
@@ -1234,7 +1259,7 @@ async function callNativeOperation(
       );
       return;
     case "membership.remove":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_membership_remove($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
         [
@@ -1245,7 +1270,7 @@ async function callNativeOperation(
       );
       return;
     case "moderation.resolve":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_moderation_resolve($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int, $10::text)`,
         [
@@ -1257,7 +1282,7 @@ async function callNativeOperation(
       );
       return;
     case "stream.forceEnd":
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_stream_force_end($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
         [...context, positiveId(action.id, "stream identifier")]
@@ -1323,7 +1348,7 @@ export async function executeNativeAction(
           "request ID was already used for a different operation or payload"
         );
       }
-      await safeRows(
+      await nativeRows(
         client,
         `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::int,$7::int)`,
         [

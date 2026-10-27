@@ -202,6 +202,7 @@ export function Console() {
   const page = navigation.some(([p]) => p === key) ? key : "overview";
   const [query, setQuery] = useState("");
   const [mobile, setMobile] = useState(false);
+  const [restoreNavFocus, setRestoreNavFocus] = useState(true);
   const [connection, setConnection] = useState(false);
   const [help, setHelp] = useState(false);
   const [notifications, setNotifications] = useState(false);
@@ -213,12 +214,16 @@ export function Console() {
   );
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      const dialog = document.querySelector("[role='dialog']");
+      const navigationOpen =
+        dialog?.getAttribute("aria-label") === "Main navigation";
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (dialog) return;
         e.preventDefault();
         document
           .querySelector<HTMLInputElement>("[data-global-search-input]")
           ?.focus();
-      } else if (e.key === "Escape") {
+      } else if (e.key === "Escape" && navigationOpen) {
         setMobile(false);
       }
     };
@@ -227,8 +232,23 @@ export function Console() {
   }, []);
   useEffect(() => {
     setMobile(false);
+    setRestoreNavFocus(true);
     document.title = `${PAGE_TITLES[page]} · Circles Admin`;
   }, [page]);
+  const openDrawerDialog = (dialog: "help" | "connection") => {
+    setRestoreNavFocus(false);
+    setMobile(false);
+    if (dialog === "help") setHelp(true);
+    else setConnection(true);
+  };
+  const closeWorkspaceDialog = (
+    dialog: "help" | "connection",
+    open: boolean
+  ) => {
+    if (dialog === "help") setHelp(open);
+    else setConnection(open);
+    if (!open) setRestoreNavFocus(true);
+  };
   const results = query.trim()
     ? [
         ...data.users
@@ -273,6 +293,7 @@ export function Console() {
       <AccessibleNavigation
         open={mobile}
         onOpenChange={setMobile}
+        restoreFocus={restoreNavFocus}
         triggerRef={mobileNavigationTrigger}
       >
         <Link
@@ -325,19 +346,22 @@ export function Console() {
             </div>
             <h3>A safe space for everyone.</h3>
             <p>Your care makes the difference.</p>
-            <button onClick={() => setHelp(true)}>
+            <button onClick={() => openDrawerDialog("help")}>
               Admin guide
               <ArrowUpRight size={14} />
             </button>
           </div>
-          <button className="sidebar-help" onClick={() => setHelp(true)}>
+          <button
+            className="sidebar-help"
+            onClick={() => openDrawerDialog("help")}
+          >
             <HelpCircle size={17} />
             Help & resources
             <ArrowUpRight size={14} />
           </button>
           <button
             className="operator-profile"
-            onClick={() => setConnection(true)}
+            onClick={() => openDrawerDialog("connection")}
           >
             <span className="operator-avatar">
               {data.actor.name
@@ -523,7 +547,10 @@ export function Console() {
           </Suspense>
         </main>
       </div>
-      <Dialog open={connection} onOpenChange={setConnection}>
+      <Dialog
+        open={connection}
+        onOpenChange={open => closeWorkspaceDialog("connection", open)}
+      >
         <DialogContent className="connection-dialog">
           <DialogHeader>
             <div className="dialog-symbol">
@@ -679,7 +706,10 @@ export function Console() {
           </div>
         </DialogContent>
       </Dialog>
-      <Dialog open={help} onOpenChange={setHelp}>
+      <Dialog
+        open={help}
+        onOpenChange={open => closeWorkspaceDialog("help", open)}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Thoughtful care, clear controls.</DialogTitle>

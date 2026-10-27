@@ -52,12 +52,7 @@ const actor: AdminIdentity = {
   expiresAt: new Date(Date.now() + 60000),
 };
 
-const EXPECTED_INDEX_STAGE_ISSUES = [
-  "comments.comments_author_idx: unexpected index",
-  "messages.messages_author_idx: unexpected index",
-  "moderationCases.moderation_cases_subject_user_idx: unexpected index",
-  "reports.reports_reporter_idx: unexpected index",
-].sort();
+const EXPECTED_NON_NATIVE_SOURCE_ISSUES: readonly string[] = [];
 
 function sameSortedStrings(
   actual: readonly string[],
@@ -83,7 +78,7 @@ async function main() {
       non_native_source_issues: nonNativeIssues,
       status,
       scope:
-        "Catalog-only fixture checks. Legacy native sealing and intentional uninstalled-successor gates are asserted separately; actor/session is synthetic and not real authentication proof",
+        "Catalog-only fixture checks. Legacy native sealing and intentional uninstalled-successor gates are asserted separately; the current source contract recognizes the four staged child indexes; actor/session is synthetic and not real authentication proof",
     };
     fs.writeFileSync(
       path.join(privateOutput, "fixture-contract-results.json"),
@@ -102,16 +97,16 @@ async function main() {
       );
     }
     if (
-      status.ready ||
+      status.ready !== true ||
       status.sourceWritesReady ||
-      !sameSortedStrings(nonNativeIssues, EXPECTED_INDEX_STAGE_ISSUES)
+      !sameSortedStrings(nonNativeIssues, EXPECTED_NON_NATIVE_SOURCE_ISSUES)
     ) {
       throw new Error(
-        "Non-native prepared-maintenance catalog drift differs from the four documented index-stage gates"
+        "Expected the exact 74-index read contract ready, app-bound native writes unready, and no non-native drift"
       );
     }
     console.log(
-      "PASS legacy native seal is exact; uninstalled app-ID successor emits exactly twelve known gates; only four planned index deltas remain outside that stage"
+      "PASS legacy native seal is exact; uninstalled app-ID successor emits exactly twelve known write gates; the current 74-index read contract is ready with no non-native drift"
     );
   } finally {
     await Promise.all([pool.end(), ownerPool.end()]);

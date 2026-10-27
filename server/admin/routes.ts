@@ -36,6 +36,7 @@ import {
   isRetiredLiveAdminActionType,
   retiredLiveAdminActionMessage,
 } from "./retired-actions";
+import { admitSignIn, clientAddress } from "./sign-in-admission";
 
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
@@ -140,6 +141,14 @@ export function registerAdminRoutes(app: Express): void {
         .json({ error: "Administrative request was not accepted" });
       return;
     }
+    const admission = admitSignIn(clientAddress(req));
+    if (!admission.ok) {
+      noStore(res)
+        .status(429)
+        .set("Retry-After", String(admission.retryAfterSeconds))
+        .json({ error: "Administrative sign-in is temporarily unavailable" });
+      return;
+    }
     try {
       const exchange = await withAuthAdmissionWork(res, () =>
         exchangeSupabaseAccessToken(req.body?.accessToken)
@@ -162,6 +171,8 @@ export function registerAdminRoutes(app: Express): void {
       });
     } catch (error) {
       errorResponse(res, error);
+    } finally {
+      admission.release();
     }
   });
 

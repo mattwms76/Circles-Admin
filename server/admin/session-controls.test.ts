@@ -447,6 +447,27 @@ describe("session controls service", () => {
     expect(pool.calls.map(call => call.sql)).toContain("ROLLBACK");
   });
 
+  it("pages through a PostgreSQL UUID version 7 ordering key", async () => {
+    const pool = pagingPool();
+    let sequence = 0;
+    for (const operator of pool.operators) {
+      if (operator.id === OPERATOR_ID) continue;
+      sequence += 1;
+      operator.id = `20000000-0000-7000-8000-${String(sequence).padStart(12, "0")}`;
+    }
+    const firstPage = await loadSessionPosture(pool, actor, { team: true });
+    const cursor = firstPage.team?.nextCursor;
+    expect(cursor).toBeDefined();
+    const secondPage = await loadSessionPosture(pool, actor, {
+      team: true,
+      cursor,
+    });
+    expect(secondPage.team?.operators).toHaveLength(1);
+    expect(teamCalls(pool)[1]?.values?.[0]).toMatch(
+      /^20000000-0000-7000-8000-/
+    );
+  });
+
   it("returns an encrypted opaque cursor that does not contain the operator ordering UUID", async () => {
     const pool = pagingPool();
 

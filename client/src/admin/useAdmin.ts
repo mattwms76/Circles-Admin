@@ -7,9 +7,19 @@ const STORAGE_KEY = "circles-admin-demo-v1";
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 export const LOGOUT_REVOCATION_TIMEOUT_MS = 5_000;
 
+function demoStorage(): Storage | null {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 function loadDemo(): AdminSnapshot {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const storage = demoStorage();
+    const raw =
+      storage?.getItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const value = JSON.parse(raw);
       if (
@@ -46,6 +56,11 @@ function removeLegacyAuthStorage() {
 
 function clearLocalAdminWorkspace() {
   removeLegacyAuthStorage();
+  try {
+    demoStorage()?.removeItem(STORAGE_KEY);
+  } catch {
+    /* Clearing live UI does not depend on writable demo storage. */
+  }
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
@@ -143,7 +158,9 @@ export function useAdmin() {
     current.current = next;
     setData(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const storage = demoStorage();
+      if (!storage) throw new Error("Demo storage is unavailable");
+      storage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
       toast.warning(
         "Browser storage is unavailable. Demo changes last until this page closes."

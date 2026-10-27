@@ -24,8 +24,8 @@ import type {
 } from "./types";
 
 const TEAM_QUERY_LIMIT = SESSION_TEAM_PAGE_LIMIT + 1;
-const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/** Canonical PostgreSQL UUID text. Version and variant nibbles are not restricted. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CURSOR_VERSION = 1;
 const CURSOR_NONCE_BYTES = 12;
 const CURSOR_TAG_BYTES = 16;

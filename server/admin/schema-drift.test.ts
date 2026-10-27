@@ -77,6 +77,21 @@ describe("schema-drift diagnostics", () => {
     );
   });
 
+  it("classifies an unexpected enum as a read blocker without echoing its name", () => {
+    const enumName = "circles_app.hidden_provider_enum";
+    const diagnostics = diagnoseSourceParity(
+      status({
+        issues: [`${enumName}: unexpected enum`],
+      })
+    );
+    expect(diagnostics.issues[0]).toMatchObject({
+      code: "ENUM_METADATA_MISMATCH",
+      blocks: "read",
+      remediationKey: "restore-schema-contract",
+    });
+    expect(JSON.stringify(diagnostics)).not.toContain("hidden_provider_enum");
+  });
+
   it("does not leak raw bearer, SQL, or function strings through diagnostics or decorated status", () => {
     const bearer = "Bearer eyJhbGciOiJIUzI1NiJ9.secret.signature";
     const sql = "SELECT private.rotate_provider_token('secret')";

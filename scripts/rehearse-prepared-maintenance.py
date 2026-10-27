@@ -174,7 +174,7 @@ try:
     fixture_env=ENV|{'REHEARSAL_SOCKET':str(cluster),'VITE_APP_ID':'circles-admin-rehearsal','MANUS_PROJECT_ID':'circles-admin-rehearsal','REHEARSAL_OUTPUT_DIR':str(OUTPUT)}
     boundary=subprocess.run([str(NODE),str(REPO/'node_modules/tsx/dist/cli.mjs'),str(REPO/'scripts/rehearse-prepared-maintenance-catalog.ts')],cwd=REPO,text=True,capture_output=True,env=fixture_env,timeout=120)
     (OUTPUT/'fixture-contract-cli.log').write_text(boundary.stdout+boundary.stderr)
-    check('legacy native seal is exact, uninstalled successor staging is fail-closed, and exactly four new-index readiness gates are documented',boundary.returncode==0)
+    check('legacy native seal is exact; the 74-index read contract is ready while the exact twelve uninstalled successor write gates remain fail-closed',boundary.returncode==0)
     result={'status':'passed','postgres_version':run([BIN/'postgres','--version']).stdout.strip(),'postgres_server_version':psql(sql='SHOW server_version').stdout.strip(),'psql_client_version':run([PSQL,'--version']).stdout.strip(),'postgres_server_bin':str(BIN),'psql_client_bin':str(PSQL),'production_postgres_version':'17.11 (prior audit)','version_mismatch_disclosed':False,'executed_assertions':len(checks),'checks':checks,'production_connections':False,'production_changes':False,'synthetic_fixture_only':True,'real_http_session_or_provider_tested':False}
 except BaseException as error:
     result={'status':'failed','error':str(error),'executed_assertions':len(checks),'checks':checks,'production_connections':False,'production_changes':False}

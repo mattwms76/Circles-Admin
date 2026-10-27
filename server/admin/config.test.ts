@@ -23,13 +23,13 @@ describe("admin credential policy", () => {
   it("builds only a TLS-verified PostgreSQL pool config from the dedicated URL", () => {
     const config = getAdminPoolConfig({
       CIRCLES_ADMIN_DATABASE_URL:
-        "postgresql://admin:unit-only-password@db.example.test:5432/circles",
+        "postgresql://circles_admin_runtime:unit-only-password@db.example.test:5432/circles",
     });
     expect(config).toMatchObject({
       host: "db.example.test",
       port: 5432,
       database: "circles",
-      user: "admin",
+      user: "circles_admin_runtime",
       max: 5,
     });
     expect(config.ssl).toMatchObject({
@@ -37,6 +37,24 @@ describe("admin credential policy", () => {
       servername: "db.example.test",
     });
     expect(config.connectionString).toBeUndefined();
+  });
+
+  it("rejects the database owner and the mobile runtime", () => {
+    for (const user of [
+      "postgres",
+      "postgres.vvclcsqletcxzoaayqzq",
+      "circles_app_runtime",
+      "service_role",
+    ]) {
+      expect(
+        getAdminConfigurationStatus({
+          CIRCLES_ADMIN_DATABASE_URL: `postgresql://${user}:unit-only-password@db.example.test:5432/circles`,
+        })
+      ).toEqual({
+        configured: false,
+        message: "Admin database configuration is invalid",
+      });
+    }
   });
 
   it("fails closed on incomplete dedicated credentials", () => {
