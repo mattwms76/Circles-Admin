@@ -157,4 +157,6 @@ Verified source/captured-current database checks: 332 tests / 45 files, full bui
 
 - [x] Regenerate the full production-module/API/SQL source manifest from clean accepted GitHub app199224560485407047832dea0d0a873cbabcd78e/tree26e8ea529beda7701ea9b8ccab84e1bf5b58f061. Revalidate all84 mappings,27table boundaries and8native semantics; review optional exact membership cursor, parent/current-role reads, live lifecycle and missing/signed actor/cache fences. Do not treat blocked managed transport or pending CI as a checkpoint/pass. Preserve db5ba7c installed SQL, ordinary identity, reader/handoff/provider/DSN/operator/activation gates; source freshness docs updated; actual66hashes/6changedmodules/11changeddeclarations/84unchangedIDs+classifications/15unchangedSQL verified,19focusedapp/340fulladmin tests/types/build pass; independent material review has no blocker.
 
-- [ ] Save/push accepted re-pin manifest, test and receipt without publishing; keep reported fixture-only CI failure/successor pending and real operational gates separate.
+- [x] Save/push accepted re-pin manifest, test and receipt without publishing; keep reported fixture-only CI failure/successor pending and real operational gates separate.
+
+Accepted re-pin implementation21d63d85cc9e1b05315084b0882d09b3499a40af pushed to Circles-Admin/main. Fixture-only app878b8af leaves production1992245 contract unchanged; successorCI remains pending, no new activation.
