@@ -14,6 +14,11 @@ import {
   type MobileTable,
   type SourceParityStatus,
 } from "@shared/parity";
+import {
+  appParitySummary,
+  type AppCapabilityMapping,
+} from "@shared/app-parity";
+import capabilityMappings from "@shared/app-parity-mappings.json";
 
 const TABLES = new Map<string, (typeof MOBILE_SCHEMA.tables)[number]>(
   MOBILE_SCHEMA.tables.map(table => [table.table_name, table])
@@ -575,5 +580,12 @@ export function decorateSourceParity(
   status: SourceParityStatus
 ): DecoratedSourceParityStatus {
   const { issues: _rawIssues, ...sourceFlags } = status;
-  return { ...sourceFlags, diagnostics: diagnoseSourceParity(status) };
+  return {
+    ...sourceFlags,
+    diagnostics: diagnoseSourceParity(status),
+    appParity: appParitySummary(
+      capabilityMappings as AppCapabilityMapping[],
+      status
+    ),
+  };
 }

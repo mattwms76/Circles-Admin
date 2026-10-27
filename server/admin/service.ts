@@ -2,15 +2,8 @@ import { randomUUID } from "node:crypto";
 import type {
   AdminAction,
   AdminActor,
-  AdminCircle,
-  AdminMember,
   AdminOperator,
-  AdminPost,
-  AdminReport,
   AdminSnapshot,
-  AdminStream,
-  AdminUser,
-  AnalyticsPoint,
   AuditEntry,
   PlatformSettings,
 } from "@shared/admin";
@@ -29,7 +22,6 @@ import type {
 import { actionTarget, requiresMobileEnforcement } from "./validation";
 
 const SNAPSHOT_LIMIT = 100;
-const MEMBER_LIMIT = 20;
 const AUDIT_LIMIT = 200;
 const DEFAULT_SETTINGS: PlatformSettings = {
   appName: "Circles",
@@ -56,9 +48,6 @@ export class AdminServiceError extends Error {
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
-function number(value: unknown): number {
-  return typeof value === "number" ? value : Number(value ?? 0) || 0;
-}
 function date(value: unknown): string {
   const parsed =
     value instanceof Date
@@ -68,13 +57,6 @@ function date(value: unknown): string {
     ? new Date(0).toISOString()
     : parsed.toISOString();
 }
-function roleCanReadSensitive(role: AdminActor["role"]): boolean {
-  return role === "owner" || role === "admin";
-}
-function roleCanViewPrivateMetadata(role: AdminActor["role"]): boolean {
-  return role === "owner" || role === "admin";
-}
-
 const EXTERNALLY_UNENFORCED_SETTING_KEYS = [
   "registrationsOpen",
   "circleCreationEnabled",
@@ -141,252 +123,13 @@ export async function loadAdminSnapshot(
   client: AdminQueryClient,
   actor: AdminActor & { isPlatformAdmin?: boolean }
 ): Promise<AdminSnapshot> {
-  const sensitive = roleCanReadSensitive(actor.role);
-  // This legacy summary has no exact-circle scope. A console moderator must
-  // never receive broad private metadata merely because of a console role.
-  // Exact source-circle authority is handled by the native parity workspace.
-  const privateMetadata =
-    roleCanViewPrivateMetadata(actor.role) && actor.isPlatformAdmin === true;
-  const privateText = privateMetadata;
-  // The owner/admin directory is not a generalized console directory. Keep
-  // source-user rows entirely out of moderator and analyst snapshots.
-  const userRows = sensitive
-    ? await rows(
-        client,
-        `
-    SELECT u.id::text, COALESCE(p.name, u.name, '') AS name, COALESCE(p.handle, '') AS handle,
-      COALESCE(u.email, '') AS email, COALESCE(p.avatar, '') AS avatar,
-      u.role::text AS platform_role, u."createdAt" AS created_at, u."lastSignedIn" AS last_active_at,
-      COALESCE(post_counts.posts, 0)::int AS posts, COALESCE(circle_counts.circles, 0)::int AS circles,
-      COALESCE(p.bio, '') AS bio
-    FROM circles_app.users u
-    LEFT JOIN circles_app.profiles p ON p."userId" = u.id
-    LEFT JOIN LATERAL (SELECT count(*)::int AS posts FROM circles_app.posts po WHERE po."authorId" = u.id) post_counts ON true
-    LEFT JOIN LATERAL (SELECT count(*)::int AS circles FROM circles_app.memberships m WHERE m."userId" = u.id AND m.role <> 'pending') circle_counts ON true
-    ORDER BY u.id DESC LIMIT $1`,
-        [SNAPSHOT_LIMIT]
-      )
-    : [];
-  const users: AdminUser[] = userRows.map(row => ({
-    id: text(row.id),
-    name: text(row.name),
-    handle: text(row.handle),
-    email: text(row.email),
-    avatar: text(row.avatar),
-    // Neither status nor verification exists in the mobile source schema.
-    // Preserve the old DTO without misrepresenting an admin desired overlay.
-    status: "active",
-    verified: false,
-    joinedAt: date(row.created_at),
-    lastActiveAt: date(row.last_active_at),
-    posts: number(row.posts),
-    circles: number(row.circles),
-    role: row.platform_role === "admin" ? "admin" : "user",
-    bio: text(row.bio),
-  }));
-
-  const circleRows = await rows(
-    client,
-    `
-    SELECT c.id::text, c.name, c.description, c.category, c.privacy::text, c.image, c.color,
-      COALESCE(owner_profile.name, owner_user.name, '') AS owner,
-      c."createdAt" AS created_at, COALESCE(member_counts.members, 0)::int AS members,
-      COALESCE(post_counts.posts, 0)::int AS posts
-    FROM circles_app.circles c
-    JOIN circles_app.users owner_user ON owner_user.id = c."ownerId"
-    LEFT JOIN circles_app.profiles owner_profile ON owner_profile."userId" = owner_user.id
-    LEFT JOIN LATERAL (SELECT count(*)::int AS members FROM circles_app.memberships m WHERE m."circleId" = c.id AND m.role <> 'pending') member_counts ON true
-    LEFT JOIN LATERAL (SELECT count(*)::int AS posts FROM circles_app.posts po WHERE po."circleId" = c.id) post_counts ON true
-    WHERE $1::boolean OR c.privacy = 'public'
-    ORDER BY c.id DESC LIMIT $2`,
-    [privateMetadata, SNAPSHOT_LIMIT]
-  );
-  const circleIds = circleRows.map(row => number(row.id)).filter(id => id > 0);
-  const membersByCircle = new Map<string, AdminMember[]>();
-  if (privateMetadata && circleIds.length) {
-    const memberRows = await rows(
-      client,
-      `
-      SELECT "circleId"::text AS circle_id, id::text, name, avatar, role::text FROM (
-        SELECT m."circleId", u.id, COALESCE(p.name, u.name, '') AS name, COALESCE(p.avatar, '') AS avatar, m.role,
-          row_number() OVER (PARTITION BY m."circleId" ORDER BY m.id) AS ordinal
-        FROM circles_app.memberships m
-        JOIN circles_app.users u ON u.id = m."userId"
-        LEFT JOIN circles_app.profiles p ON p."userId" = u.id
-        WHERE m."circleId" = ANY($1::int[])
-      ) bounded WHERE ordinal <= $2
-      ORDER BY circle_id, ordinal`,
-      [circleIds, MEMBER_LIMIT]
-    );
-    for (const row of memberRows) {
-      const key = text(row.circle_id);
-      const current = membersByCircle.get(key) ?? [];
-      current.push({
-        id: text(row.id),
-        name: text(row.name),
-        avatar: text(row.avatar),
-        role: ["owner", "moderator", "member", "pending"].includes(
-          text(row.role)
-        )
-          ? (text(row.role) as AdminMember["role"])
-          : "member",
-      });
-      membersByCircle.set(key, current);
-    }
-  }
-  const circles: AdminCircle[] = circleRows.map(row => ({
-    id: text(row.id),
-    name: text(row.name),
-    description: text(row.description),
-    category: text(row.category),
-    privacy: row.privacy === "private" ? "private" : "public",
-    // Pause is a legacy desired-state concept, not a source column.
-    status: "active",
-    owner: text(row.owner),
-    image: row.privacy === "private" ? "" : text(row.image),
-    color: text(row.color),
-    members: number(row.members),
-    posts: number(row.posts),
-    createdAt: date(row.created_at),
-    membership: membersByCircle.get(text(row.id)) ?? [],
-  }));
-
-  const postRows = await rows(
-    client,
-    `
-    SELECT p.id::text, p."authorId"::text AS author_id, COALESCE(profile.name, author_user.name, '') AS author,
-      COALESCE(profile.avatar, '') AS avatar,
-      CASE WHEN c.privacy = 'private' AND NOT $1::boolean THEN '' ELSE p.text END AS text,
-      ''::text AS image,
-      p."mediaType"::text AS kind, COALESCE(c.name, '') AS circle, p."circleId"::text AS circle_id,
-      p."createdAt" AS created_at, COALESCE(like_counts.likes, 0)::int AS likes,
-      COALESCE(comment_counts.comments, 0)::int AS comments
-    FROM circles_app.posts p
-    JOIN circles_app.users author_user ON author_user.id = p."authorId"
-    LEFT JOIN circles_app.profiles profile ON profile."userId" = author_user.id
-    LEFT JOIN circles_app.circles c ON c.id = p."circleId"
-    LEFT JOIN LATERAL (SELECT count(*)::int AS likes FROM circles_app.reactions r WHERE r."postId" = p.id) like_counts ON true
-    LEFT JOIN LATERAL (SELECT count(*)::int AS comments FROM circles_app.comments cm WHERE cm."postId" = p.id) comment_counts ON true
-    WHERE $2::boolean OR c.privacy IS DISTINCT FROM 'private'
-    ORDER BY p.id DESC LIMIT $3`,
-    [privateText, privateMetadata, SNAPSHOT_LIMIT]
-  );
-  const posts: AdminPost[] = postRows.map(row => ({
-    id: text(row.id),
-    authorId: text(row.author_id),
-    author: text(row.author),
-    avatar: text(row.avatar),
-    text: text(row.text),
-    image: text(row.image),
-    kind: ["text", "photo", "video"].includes(text(row.kind))
-      ? (text(row.kind) as AdminPost["kind"])
-      : "text",
-    circle: text(row.circle),
-    circleId: text(row.circle_id) || null,
-    // Source removals delete the row; an existing source row is published.
-    status: "published",
-    likes: number(row.likes),
-    comments: number(row.comments),
-    createdAt: date(row.created_at),
-  }));
-
-  const reportRows =
-    actor.role === "analyst"
-      ? []
-      : await rows(
-          client,
-          `
-    SELECT r.id::text, r."postId"::text AS post_id, p."authorId"::text AS subject_user_id,
-      COALESCE(profile.name, source_user.name, '') AS subject, r.reason, r."createdAt" AS created_at,
-      count(*) OVER (PARTITION BY r."postId")::int AS report_count,
-      latest.status AS review_status, COALESCE(reviewer.name, '') AS reviewer, COALESCE(latest.note, '') AS note
-    FROM circles_app.reports r
-    JOIN circles_app.posts p ON p.id = r."postId"
-    JOIN circles_app.users source_user ON source_user.id = p."authorId"
-    LEFT JOIN circles_app.profiles profile ON profile."userId" = source_user.id
-    LEFT JOIN LATERAL (
-      SELECT rr.status, rr.note, rr.reviewer_operator_id FROM circles_admin.report_reviews rr
-      WHERE rr.report_id = r.id::text ORDER BY rr.created_at DESC, rr.id DESC LIMIT 1
-    ) latest ON true
-    LEFT JOIN circles_admin.operators reviewer ON reviewer.id = latest.reviewer_operator_id
-    WHERE EXISTS (SELECT 1 FROM circles_app.memberships m JOIN circles_app.users actor_user ON actor_user.id=m."userId"
-      WHERE m."circleId"=p."circleId" AND actor_user."openId"=$2::text AND m.role IN ('owner','moderator'))
-    ORDER BY r.id DESC LIMIT $1`,
-          [SNAPSHOT_LIMIT, actor.openId]
-        );
-  const reports: AdminReport[] = reportRows.map(row => ({
-    id: text(row.id),
-    postId: text(row.post_id),
-    subjectUserId: text(row.subject_user_id),
-    subject: text(row.subject),
-    reason: text(row.reason),
-    details: "",
-    priority:
-      number(row.report_count) >= 5
-        ? "high"
-        : number(row.report_count) >= 2
-          ? "medium"
-          : "low",
-    status: ["reviewing", "resolved", "dismissed"].includes(
-      text(row.review_status)
-    )
-      ? (text(row.review_status) as AdminReport["status"])
-      : "open",
-    count: number(row.report_count),
-    createdAt: date(row.created_at),
-    reviewer: text(row.reviewer),
-    note: text(row.note),
-  }));
-
-  // An analyst can view only the public stream projection. In particular, do
-  // not join source users/profiles merely to populate a host display name.
-  const analystStreamProjection = actor.role === "analyst";
-  const streamHostProjection = analystStreamProjection
-    ? "''::text AS host"
-    : "COALESCE(profile.name, host.name, '') AS host";
-  const streamHostJoin = analystStreamProjection
-    ? ""
-    : `LEFT JOIN circles_app.users host ON host.id = s."hostId"
-       LEFT JOIN circles_app.profiles profile ON profile."userId" = host.id`;
-  const streamRows = await rows(
-    client,
-    `
-    SELECT s.id::text, s.title, ${streamHostProjection}, COALESCE(c.name, '') AS circle,
-      CASE WHEN c.privacy = 'private' THEN '' ELSE s.thumbnail END AS image,
-      s.status::text AS status,
-      s."createdAt" AS started_at, COALESCE(viewer_counts.viewers, 0)::int AS viewers,
-      CASE WHEN s.status = 'live' AND s."readyAt" IS NOT NULL
-        AND host_lease."hostId" IS NOT NULL
-        AND host_lease."streamId" = s.id
-        AND host_lease."lastHeartbeatAt" > now() - interval '45 seconds'
-      THEN true ELSE false END AS live_now
-    FROM circles_app.streams s
-    ${streamHostJoin}
-    LEFT JOIN circles_app.circles c ON c.id = s."circleId"
-    LEFT JOIN circles_app."activeHostLeases" host_lease
-      ON host_lease."hostId" = s."hostId"
-      AND host_lease."streamId" = s.id
-      AND host_lease."lastHeartbeatAt" > now() - interval '45 seconds'
-    LEFT JOIN LATERAL (SELECT count(*)::int AS viewers FROM circles_app."liveViewers" lv WHERE lv."streamId" = s.id AND lv."leftAt" IS NULL AND lv."lastSeenAt" > now() - interval '30 seconds') viewer_counts ON true
-    WHERE $1::boolean OR c.privacy IS DISTINCT FROM 'private'
-    ORDER BY s.id DESC LIMIT $2`,
-    [privateMetadata, SNAPSHOT_LIMIT]
-  );
-  const streams: AdminStream[] = streamRows.map(row => ({
-    id: text(row.id),
-    title: text(row.title),
-    host: text(row.host),
-    circle: text(row.circle),
-    image: text(row.image),
-    status: row.status === "live" ? "live" : "ended",
-    viewers: number(row.viewers),
-    startedAt: date(row.started_at),
-    // Preserve the source status above. This is a separate, current lease
-    // health signal rather than a rewrite of the source broadcast lifecycle.
-    liveNow: row.live_now === true || row.live_now === "t",
-  }));
-
-  const teamRows = sensitive
+  // This endpoint is an admin-local control-plane summary. It is deliberately
+  // not a source projection or a source-readiness probe: scoped source reads
+  // and native operations belong to the Mobile data workspace.
+  const canReadLocalOperators =
+    actor.role === "owner" || actor.role === "admin";
+  const canWriteLocalControlPlane = canReadLocalOperators;
+  const teamRows = canReadLocalOperators
     ? await rows(
         client,
         `SELECT id::text, name, email, open_id, role, status, last_active_at FROM circles_admin.operators ORDER BY created_at ASC LIMIT $1`,
@@ -402,9 +145,10 @@ export async function loadAdminSnapshot(
     status: row.status === "active" ? "active" : "revoked",
     lastActiveAt: date(row.last_active_at),
   }));
+
   // Audit entry identifiers can themselves become correlation links. Analysts
-  // receive no legacy snapshot rows; the paginated audit endpoint likewise
-  // denies analyst access rather than returning a redacted raw log.
+  // receive no legacy summary rows; their dedicated audit route preserves the
+  // same bounded-reader behavior.
   const auditRows =
     actor.role === "analyst"
       ? []
@@ -433,92 +177,57 @@ export async function loadAdminSnapshot(
     client,
     `SELECT value FROM circles_admin.settings WHERE singleton = true LIMIT 1`
   );
-  const analyticsRows = await rows(
-    client,
-    `
-    SELECT d.day::date::text AS date,
-      (SELECT count(*)::int FROM circles_app.users u WHERE u."createdAt" >= d.day AND u."createdAt" < d.day + interval '1 day') AS users,
-      (SELECT count(*)::int FROM circles_app.posts p WHERE p."createdAt" >= d.day AND p."createdAt" < d.day + interval '1 day') AS posts,
-      (SELECT count(*)::int FROM circles_app.circles c WHERE c."createdAt" >= d.day AND c."createdAt" < d.day + interval '1 day') AS circles,
-      (SELECT count(*)::int FROM circles_app.reactions r WHERE r."createdAt" >= d.day AND r."createdAt" < d.day + interval '1 day') AS engagement,
-      (SELECT count(*)::int FROM circles_app.reports r WHERE r."createdAt" >= d.day AND r."createdAt" < d.day + interval '1 day') AS reports
-    FROM generate_series(current_date - interval '89 days', current_date, interval '1 day') AS d(day)
-    ORDER BY d.day`
-  );
-  const analytics: AnalyticsPoint[] = analyticsRows.map(row => ({
-    date: text(row.date),
-    users: number(row.users),
-    posts: number(row.posts),
-    circles: number(row.circles),
-    engagement: number(row.engagement),
-    reports: number(row.reports),
-  }));
-  const totalRows = await rows(
-    client,
-    `SELECT
-    (SELECT count(*)::int FROM circles_app.users) AS users,
-    (SELECT count(*)::int FROM circles_app.circles) AS circles,
-    (SELECT count(*)::int FROM circles_app.posts) AS posts,
-    (SELECT count(*)::int FROM circles_app.users WHERE "lastSignedIn" >= now() - interval '30 days') AS active_users`
-  );
-  const totals = totalRows[0] ?? {};
+
   return {
-    actor,
-    users,
-    circles,
-    posts,
-    reports,
-    streams,
+    actor: {
+      id: actor.id,
+      name: actor.name,
+      role: actor.role,
+      ...(actor.openId ? { openId: actor.openId } : {}),
+      ...(actor.operatorId ? { operatorId: actor.operatorId } : {}),
+    },
+    // These retained fields are an empty compatibility envelope for the app
+    // shell. The source descriptor below makes their intentional absence
+    // explicit; they are never a zero-row source overview.
+    users: [],
+    circles: [],
+    posts: [],
+    reports: [],
+    streams: [],
     team,
     audit,
-    settings: settingsFrom(settingsRows[0]?.value, !sensitive),
-    analytics,
-    totals: {
-      users: number(totals.users),
-      circles: number(totals.circles),
-      posts: number(totals.posts),
-      activeUsers: number(totals.active_users),
-    },
+    settings: settingsFrom(settingsRows[0]?.value, !canReadLocalOperators),
+    analytics: [],
+    // Do not invent source totals as zero-valued measurements.
+    totals: null,
     connection: {
       mode: "live",
       ready: true,
-      writesReady: true,
-      message: isAdminEnforcementReady()
-        ? "Admin control plane connected. Status changes are desired states until the mobile adapter confirms enforcement."
-        : "Read-only live workspace. Complete the mobile adapter integration and explicit activation before enabling writes.",
+      writesReady: canWriteLocalControlPlane,
+      message: canWriteLocalControlPlane
+        ? "Admin control plane connected. Role-approved local controls are available; source access is separate."
+        : "Admin control plane connected. Your role has no local write access; source access is separate.",
+    },
+    source: {
+      status: "unavailable",
+      projection: "private-projection",
+      readReady: false,
+      writesReady: false,
+      message:
+        "This control-plane snapshot does not query, project, or assess source records. Use the Mobile data workspace for approved scoped source reads and native operations.",
+      workspacePath: "/data",
     },
   };
 }
 
 async function requireTarget(
-  client: AdminQueryClient,
+  _client: AdminQueryClient,
   action: AdminAction,
-  actor: AdminIdentity
+  _actor: AdminIdentity
 ): Promise<void> {
+  // All remaining live control-plane actions target only local settings or
+  // operators. report.resolve is retired before pool acquisition.
   switch (action.type) {
-    case "report.resolve": {
-      const authorization = await rows(
-        client,
-        `SELECT circles_admin.native_report_review_allowed($1::uuid,$2::text,$3::text,$4::int) AS allowed`,
-        [actor.operatorId, actor.openId, actor.sessionFingerprint, action.id]
-      );
-      if (!authorization[0]?.allowed)
-        throw new AdminServiceError(
-          403,
-          "Current report review authority is required"
-        );
-      const previous = await rows(
-        client,
-        `SELECT status FROM circles_admin.report_reviews WHERE report_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`,
-        [action.id]
-      );
-      if (
-        previous[0] &&
-        ["resolved", "dismissed"].includes(text(previous[0].status))
-      )
-        throw new AdminServiceError(409, "Report already has a final review");
-      return;
-    }
     case "settings.update":
     case "operator.save":
     case "operator.revoke":
@@ -738,11 +447,6 @@ export async function executeAdminAction(
       await client.query(
         `UPDATE circles_admin.sessions SET revoked_at = now() WHERE operator_id = $1::uuid AND revoked_at IS NULL`,
         [action.id]
-      );
-    } else if (action.type === "report.resolve") {
-      await client.query(
-        `INSERT INTO circles_admin.report_reviews (id, report_id, reviewer_operator_id, status, note) VALUES ($1::uuid, $2, $3::uuid, $4, $5)`,
-        [randomUUID(), action.id, actor.operatorId, action.value, action.note]
       );
     } else {
       throw new AdminServiceError(400, "Unsupported administrative action");

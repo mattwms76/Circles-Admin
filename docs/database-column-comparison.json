@@ -1,0 +1,10 @@
+{
+  "source_tables": 27,
+  "captured_columns": 183,
+  "current_columns": 183,
+  "missing": [],
+  "added": [],
+  "differences": [],
+  "no_application_rows_read": true,
+  "scope": "Complete field identity and type/null/default/identity metadata only; not historical values or every live constraint/index."
+}

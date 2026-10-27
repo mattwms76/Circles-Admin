@@ -74,22 +74,33 @@ try {
   await check("actual schema readiness", async () => {
     assert.equal((await sourceParityStatus(runtime, actor)).ready, true);
   });
-  await check("real snapshot queries and privacy policy", async () => {
-    const full = await loadAdminSnapshot(runtime, actor);
-    assert.equal(full.users.length, 3);
-    assert.equal(full.posts.length, 2);
-    assert.equal(full.analytics.length, 90);
-    const limited = await loadAdminSnapshot(runtime, {
-      ...actor,
-      id: "3",
-      openId: "rehearsal-analyst",
-      role: "analyst",
-      isPlatformAdmin: false,
-    });
-    assert.equal(limited.posts.length, 1);
-    assert.equal(limited.reports.length, 0);
-    assert(limited.users.every((u: AdminUser) => u.email === ""));
-  });
+  await check(
+    "admin-local snapshot has no source rows or global analytics",
+    async () => {
+      for (const current of [
+        actor,
+        {
+          ...actor,
+          id: "3",
+          openId: "rehearsal-analyst",
+          role: "analyst" as const,
+          isPlatformAdmin: false,
+        },
+      ]) {
+        const snapshot = await loadAdminSnapshot(runtime, current);
+        assert.equal(snapshot.users.length, 0);
+        assert.equal(snapshot.circles.length, 0);
+        assert.equal(snapshot.posts.length, 0);
+        assert.equal(snapshot.reports.length, 0);
+        assert.equal(snapshot.streams.length, 0);
+        assert.equal(snapshot.analytics.length, 0);
+        assert.equal(snapshot.totals, null);
+        assert.equal(snapshot.source?.projection, "private-projection");
+        assert.equal(snapshot.source?.readReady, false);
+        assert.equal(snapshot.source?.writesReady, false);
+      }
+    }
+  );
   await check("owner login metadata update allowed", async () => {
     await markOperatorActive(runtime, ownerId);
   });
@@ -236,46 +247,35 @@ try {
     }
   );
   await check(
-    "report decisions use append-only history and final decisions are locked",
+    "legacy report overlays are retired without source/audit/review writes",
     async () => {
-      await executeAdminAction(
-        runtime,
-        actor,
-        {
-          type: "report.resolve",
-          id: "1",
-          value: "reviewing",
-          note: "Isolated report review started",
-        },
-        randomUUID(),
-        true
-      );
-      await executeAdminAction(
-        runtime,
-        actor,
-        {
-          type: "report.resolve",
-          id: "1",
-          value: "resolved",
-          note: "Isolated report review finalized",
-        },
-        randomUUID(),
-        true
-      );
-      await assert.rejects(
-        executeAdminAction(
-          runtime,
-          actor,
-          {
-            type: "report.resolve",
-            id: "1",
-            value: "dismissed",
-            note: "Final report may not be rewritten",
-          },
-          randomUUID(),
-          true
-        ),
-        /final review/
+      const beforeAudit = (
+        await runtime.query("SELECT count(*) FROM circles_admin.audit")
+      ).rows[0].count;
+      const beforeReviews = (
+        await runtime.query("SELECT count(*) FROM circles_admin.report_reviews")
+      ).rows[0].count;
+      for (const value of ["reviewing", "resolved", "dismissed"] as const) {
+        await assert.rejects(
+          executeAdminAction(
+            runtime,
+            actor,
+            {
+              type: "report.resolve",
+              id: "1",
+              value,
+              note: "Retired report cannot write",
+            },
+            randomUUID(),
+            true
+          ),
+          error => error instanceof AdminServiceError && error.status === 410
+        );
+      }
+      assert.equal(
+        (await runtime.query("SELECT count(*) FROM circles_admin.audit"))
+          .rows[0].count,
+        beforeAudit
       );
       assert.equal(
         (
@@ -283,7 +283,7 @@ try {
             "SELECT count(*) FROM circles_admin.report_reviews"
           )
         ).rows[0].count,
-        "2"
+        beforeReviews
       );
     }
   );

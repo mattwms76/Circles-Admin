@@ -2,7 +2,7 @@
 
 ## Selected source model
 
-This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Source code originally reviewed: `3992f685ecf3863de1e2c589a12cd32de5cad282`.
+This standalone web panel targets only the current mobile app’s PostgreSQL `circles_app` model. The user selected that boundary on 24 October 2026. The Circles Supabase project is `vvclcsqletcxzoaayqzq`; its alternate `public`/`private` UUID models are excluded. Current pinned app source: `8b0197e56c5457e8853559d2f23f689da270c540`, documentation-only successor of accepted code `85a84a8`. The complete API/transport manifest is documented in `docs/app-admin-parity.md`.
 
 The 27-table/eight-enum contract now comes from actual read-only Supabase metadata, including columns, types, defaults, varchar bounds, constraints, indexes and RLS. The connector was used for schema metadata only, not production application records. The panel’s runtime database credential is still absent. No production migration, data write or mobile deployment has been performed.
 
@@ -32,11 +32,11 @@ Manus hosting supplies the standalone app’s identity, JWT signing and OAuth se
 
 ## Native operations versus prototype desired states
 
-Unsupported live `user.status`, `user.verify`, `circle.status`, `post.status` and `stream.end` are permanently retired with HTTP 410 before auth/database lookup or overlay/audit writes, regardless of `CIRCLES_ADMIN_ENFORCEMENT_READY`. Their shared/client-demo contracts remain for isolated demonstrations only. Live source changes must use supported named native operations and exact current source authority. The legacy flag is not an authorization to implement guessed mobile semantics. Feature-setting edits remain separately gated until both reader and opted-in app deployment are verified.
+Unsupported live `user.status`, `user.verify`, `circle.status`, `post.status`, `stream.end` and `report.resolve` are permanently retired with HTTP 410 before auth/database lookup or overlay/audit writes, regardless of `CIRCLES_ADMIN_ENFORCEMENT_READY`. Their shared/client-demo contracts remain for isolated demonstrations only. Live source changes must use supported named native operations and exact current source authority. The legacy flag is not an authorization to implement guessed mobile semantics. Feature-setting edits remain separately gated until both reader and opted-in app deployment are verified.
 
 Native source operations use `POST /api/admin/native-action` and independently verified named-operation privileges. They derive the mobile user from the current session, check active operator/session authority and exact resource scope inside the transaction, and record immutable audit/idempotency evidence. Native circle administration still requires real source owner/moderator authority; a console role cannot impersonate a circle role.
 
-Post removal through native moderation is irreversible and cascades related rows. It resolves the actual `moderationCases`/`moderationActions` lifecycle atomically and has no restore action. The old platform report review queue remains separate from native cases. Stream force-end is disruptive and must perform source lifecycle/lease/signaling cleanup rather than write an overlay.
+Post removal through native moderation is irreversible and cascades related rows. It resolves the actual `moderationCases`/`moderationActions` lifecycle atomically and has no restore action. The old live report review overlay is retired; historical administrative overlay rows are not native case state. Stream force-end is disruptive and must perform source lifecycle/lease/signaling cleanup rather than write an overlay.
 
 ## Verification endpoints
 
@@ -52,7 +52,7 @@ POST /api/admin/native-action
 POST /api/admin/logout
 ```
 
-The full-schema workspace distinguishes captured metadata from live introspection. Source readiness compares the selected contract rather than treating “server started” or “connection opened” as data readiness. Live Users/Circles/Content/Reports/Live and Data & schema provide server-backed historical search and pagination; Overview remains a bounded recent summary. Private/aggregate-only resources do not become raw-data browsers.
+The full-schema workspace distinguishes captured metadata from live introspection. Source readiness compares the selected contract rather than treating “server started” or “connection opened” as data readiness. Live Users/Circles/Content/Reports/Live and Data & schema provide server-backed historical search and pagination; Live Overview/Analytics do not use the legacy source snapshot or unscoped global series; approved source projections and aggregates are accessed only through the policy-governed workspace. Private/aggregate-only resources do not become raw-data browsers.
 
 Mutation requests require the configured exact Origin, JSON Content-Type, `x-circles-admin: 1` and a UUID `x-request-id`. Logout revokes durable sessions. Session cookies use public-HTTPS cross-site Preview-compatible attributes; unprovisioned or revoked identities fail closed. Authentication remains separate from circle membership authority.
 
@@ -68,4 +68,4 @@ Current Phase 0/1 source and disposable-fixture validation is recorded in `docs/
 
 ## Phase 0/1 source read authorization
 
-Live Data & schema reads fail closed on source parity. Exact-circle resource pages, counts and home fields use one transaction/client with fresh current app-bound durable operator/provider authority, a parent-circle shared lock and resource membership revalidation before final projection. Structural readiness is cached for at most five seconds; actors/sessions/resource permissions are not cached. The boolean helper is schema-owner-owned, has an explicit search path and runtime-only EXECUTE; it grants no direct source UPDATE. The approved mobile removal path takes the parent lock first. Saved-view UI normalization/readiness presentation and navigation focus follow-ups remain Phase 2/3 and are documented separately.
+Live Data & schema reads fail closed on source parity. Exact-circle resource pages, counts and home fields use one transaction/client with fresh current app-bound durable operator/provider authority, a parent-circle shared lock and resource membership revalidation before final projection. Structural readiness is cached for at most five seconds; actors/sessions/resource permissions are not cached. The boolean helper is schema-owner-owned, has an explicit search path and runtime-only EXECUTE; it grants no direct source UPDATE. The approved mobile removal path takes the parent lock first. Saved-view query normalization/readiness is included in current source parity closure; other Phase 2/3 operational/navigation follow-ups retain their separate acceptance status.

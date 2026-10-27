@@ -3289,3 +3289,72 @@ textarea.input {
     width: 100%;
   }
 }
+
+/* Explicit source coverage, separate from deployment/permission readiness. */
+.app-parity-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 0 1.25rem 1rem;
+}
+.app-parity-counts > div {
+  min-width: 9rem;
+}
+.app-parity-counts dt {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+.app-parity-counts dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+.app-parity-details {
+  padding: 0.25rem 1.25rem 1.25rem;
+}
+.app-parity-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.6rem 0;
+}
+.app-parity-filter {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 28rem;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+}
+.app-parity-filter input {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--background);
+  color: var(--foreground);
+}
+.app-parity-details td p {
+  margin: 0.35rem 0;
+  font-weight: 400;
+  font-size: 0.8rem;
+  max-width: 36rem;
+}
+.app-parity-details th small {
+  display: block;
+  margin-top: 0.3rem;
+  font-weight: 400;
+}
+.app-parity-details code {
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+.app-parity-details table {
+  min-width: 42rem;
+}
+@media (max-width: 640px) {
+  .app-parity-counts {
+    gap: 0.8rem;
+  }
+  .app-parity-counts > div {
+    flex: 1 1 8rem;
+  }
+}

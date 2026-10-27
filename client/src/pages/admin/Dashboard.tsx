@@ -36,6 +36,12 @@ const num = (n: number) =>
     notation: n >= 100000 ? "compact" : "standard",
     maximumFractionDigits: 1,
   }).format(n);
+function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
+  return (
+    data.connection.mode === "live" &&
+    (data.source?.projection === "private-projection" || data.totals === null)
+  );
+}
 export function Metric({
   label,
   value,
@@ -183,6 +189,7 @@ export default function Dashboard({
     "users"
   );
   const points = data.analytics.slice(-days);
+  const sourceSnapshotUnavailable = isPrivateLiveSourceSnapshot(data);
   const sums = useMemo(
     () =>
       points.reduce(
@@ -205,6 +212,52 @@ export default function Dashboard({
     month: "short",
     year: "numeric",
   });
+  if (sourceSnapshotUnavailable) {
+    const source = data.source ?? {
+      message:
+        "This live control-plane snapshot does not include source records or source analytics.",
+      workspacePath: "/data" as const,
+    };
+    return (
+      <>
+        <div className="page-heading">
+          <div>
+            <div className="eyebrow">LIVE SOURCE ACCESS</div>
+            <h1>
+              {analyticsOnly
+                ? "Source analytics are unavailable here"
+                : "Source overview unavailable"}
+            </h1>
+            <p>{source.message}</p>
+          </div>
+          <span className="heading-date">{dateLabel}</span>
+        </div>
+        <section className="panel">
+          <div className="empty-state" role="status">
+            <h2>Use the Mobile data workspace</h2>
+            <p>
+              This control-plane snapshot contains local operator, audit, and
+              settings information only. It does not mean that the source has
+              zero users, circles, posts, reports, streams, or analytics, and it
+              does not claim source readiness.
+            </p>
+            <Link href={source.workspacePath} className="btn btn-primary">
+              Open Mobile data workspace
+              <ArrowRight size={15} />
+            </Link>
+          </div>
+        </section>
+        <div className="dashboard-foot">
+          <span>
+            <ShieldCheck size={11} /> Control-plane access and scoped source
+            access are reported separately.
+          </span>
+        </div>
+      </>
+    );
+  }
+  if (!data.totals) return null;
+  const totals = data.totals;
   return (
     <>
       <div className="page-heading">
@@ -240,7 +293,7 @@ export default function Dashboard({
       <div className="metric-grid">
         <Metric
           label={analyticsOnly ? "Member records" : "Total users"}
-          value={analyticsOnly ? sums.users : data.totals.users}
+          value={analyticsOnly ? sums.users : totals.users}
           detail={
             analyticsOnly
               ? `${num(sums.users)} retained-record counts in ${days} days`
@@ -250,7 +303,7 @@ export default function Dashboard({
         />
         <Metric
           label={analyticsOnly ? "Circle records" : "Active circles"}
-          value={analyticsOnly ? sums.circles : data.totals.circles}
+          value={analyticsOnly ? sums.circles : totals.circles}
           detail={
             analyticsOnly
               ? `${num(sums.circles)} retained-record counts in ${days} days`
@@ -261,7 +314,7 @@ export default function Dashboard({
         />
         <Metric
           label={analyticsOnly ? "Post records" : "Posts shared"}
-          value={analyticsOnly ? sums.posts : data.totals.posts}
+          value={analyticsOnly ? sums.posts : totals.posts}
           detail={
             analyticsOnly
               ? `${num(sums.posts)} retained-record counts in ${days} days`
@@ -272,7 +325,7 @@ export default function Dashboard({
         />
         <Metric
           label="Signed-in users"
-          value={data.totals.activeUsers}
+          value={totals.activeUsers}
           detail={
             data.connection.mode === "demo"
               ? "Sample count from the previous 30 days"

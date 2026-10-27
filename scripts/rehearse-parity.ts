@@ -10,10 +10,8 @@ import {
   createDurableAdminSession,
   fingerprintSessionId,
 } from "../server/admin/store";
-import { loadAdminSnapshot } from "../server/admin/service";
 import type { AdminIdentity } from "../server/admin/types";
 import type { NativeAction } from "../shared/parity";
-import type { AdminPost, AdminUser } from "../shared/admin";
 
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
@@ -63,11 +61,11 @@ try {
     INSERT INTO circles_app.profiles(id,"userId",name,handle,bio,avatar) VALUES(104,4,'Pending Fixture','pending_fixture','Original biography',''),(105,5,'Scoped Fixture','scoped_fixture','Scoped biography','');
     INSERT INTO circles_app.circles(id,"ownerId",name,description,category,privacy,"welcomeMessage",rules) VALUES(10,1,'Parity Circle','Synthetic circle','Books','public','Original welcome','["Be kind"]'),(11,1,'Parity Private','Synthetic private circle','Books','private','','[]');
     INSERT INTO circles_app.memberships("circleId","userId",role) VALUES(10,1,'owner'),(10,4,'pending'),(10,5,'moderator'),(11,1,'owner');
-    INSERT INTO circles_app.posts(id,"authorId","circleId",text,"mediaType") VALUES(11,2,10,'Native moderation fixture','text'),(12,2,11,'Protected fixture','text');
-    INSERT INTO circles_app.comments("postId","authorId",text) VALUES(11,4,'Cascading comment fixture');
+    INSERT INTO circles_app.posts(id,"authorId","circleId",text,"mediaType") VALUES(11,2,10,'Native moderation fixture','text'),(12,2,11,'Protected fixture','text'),(13,2,10,'Blank keep moderation fixture','text'),(14,2,10,'Blank remove moderation fixture','text'),(15,1,10,'Self review moderation fixture','text');
+    INSERT INTO circles_app.comments("postId","authorId",text) VALUES(11,4,'Cascading comment fixture'),(14,4,'Blank-note cascading comment fixture');
     INSERT INTO circles_app.reactions("postId","userId") VALUES(11,4);
     UPDATE circles_app.circles SET "pinnedPostId"=11 WHERE id=10;
-    INSERT INTO circles_app."moderationCases"(id,"circleId","postId","sourcePostId","subjectUserId","reportCount",reasons) VALUES(101,10,11,11,2,1,'[{"reason":"Fixture reason","count":1}]');
+    INSERT INTO circles_app."moderationCases"(id,"circleId","postId","sourcePostId","subjectUserId","reportCount",reasons) VALUES(101,10,11,11,2,1,'[{"reason":"Fixture reason","count":1}]'),(102,10,13,13,2,1,'[{"reason":"Blank keep fixture","count":1}]'),(103,10,14,14,2,1,'[{"reason":"Blank remove fixture","count":1}]'),(104,10,15,15,1,1,'[{"reason":"Self review fixture","count":1}]'),(201,11,12,12,2,1,'[{"reason":"Foreign circle fixture","count":1}]');
     INSERT INTO circles_app."liveViewers"("streamId","userId","lastSeenAt") VALUES(1,4,now()),(1,5,now()-interval '2 minutes');
     INSERT INTO circles_app."activeHostLeases"("hostId","streamId","lastHeartbeatAt") VALUES(2,1,now());
     INSERT INTO circles_app."liveSignals"("streamId","fromId",kind,payload) VALUES(1,2,'offer','synthetic-signaling-payload');
@@ -126,6 +124,20 @@ try {
   await check(
     "27-table source readiness and least-privilege native grants",
     async () => {
+      const retired = (
+        await owner.query(
+          `SELECT to_regprocedure('circles_admin.native_report_review_allowed(uuid,text,text,integer)') IS NULL AS absent,
+         has_any_column_privilege('circles_admin_native_executor','circles_app.reports','SELECT') AS reporter_read`
+        )
+      ).rows[0];
+      assert.equal(retired.absent, true);
+      assert.equal(retired.reporter_read, false);
+      await assert.rejects(
+        runtime.query(
+          "SELECT circles_admin.native_report_review_allowed($1::uuid,$2,$3,1)",
+          [actor.operatorId, actor.openId, actor.sessionFingerprint]
+        )
+      );
       const status = await sourceParityStatus(runtime, actor);
       assert.equal(status.tableCount, 27);
       assert.equal(status.ready, true, status.issues.join("; "));
@@ -144,19 +156,6 @@ try {
           `UPDATE circles_app."moderationActions" SET note='Tampered'`
         )
       );
-    }
-  );
-  await check(
-    "standalone snapshot still works after parity column-level grants",
-    async () => {
-      const snapshot = await loadAdminSnapshot(runtime, actor);
-      assert.equal(snapshot.actor.id, "1");
-      assert(snapshot.users.length > 0);
-      assert(
-        snapshot.posts.every((post: AdminPost) => post.status === "published")
-      );
-      const limited = await loadAdminSnapshot(runtime, analyst);
-      assert(limited.users.every((user: AdminUser) => user.email === ""));
     }
   );
   await check(
@@ -246,8 +245,189 @@ try {
     }
   );
   await check(
+    "direct native profile correction matches ECMAScript trim and UTF-16 limits",
+    async () => {
+      await run({
+        type: "profile.correct",
+        id: "4",
+        value: {
+          name: `\uFEFF${"😀".repeat(60)}\u00A0`,
+          handle: " @A ",
+          bio: "😀".repeat(1000),
+        },
+        note: "Parser to native minimum handle fixture",
+      });
+      const canonicalMinimum = (
+        await owner.query(
+          'SELECT name,handle,bio FROM circles_app.profiles WHERE "userId"=4 LIMIT 1'
+        )
+      ).rows[0];
+      assert.equal(canonicalMinimum.handle, "a");
+      assert.equal(canonicalMinimum.name, "😀".repeat(60));
+      assert.equal(canonicalMinimum.bio, "😀".repeat(1000));
+      const directProfileCorrect = async (
+        value: { name: string; handle: string; bio: string },
+        requestId = randomUUID()
+      ) =>
+        runtime.query(
+          `SELECT circles_admin.native_profile_correct($1::uuid,$2,$3,$4::uuid,$5,$6,4,$7,$8,$9)`,
+          [
+            actor.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+            requestId,
+            "f".repeat(64),
+            "Direct native profile boundary fixture",
+            value.name,
+            value.handle,
+            value.bio,
+          ]
+        );
+      const ecmascriptTrimCharacters = [
+        "\u0009",
+        "\u000a",
+        "\u000b",
+        "\u000c",
+        "\u000d",
+        "\u0020",
+        "\u00a0",
+        "\u1680",
+        "\u2000",
+        "\u2001",
+        "\u2002",
+        "\u2003",
+        "\u2004",
+        "\u2005",
+        "\u2006",
+        "\u2007",
+        "\u2008",
+        "\u2009",
+        "\u200a",
+        "\u2028",
+        "\u2029",
+        "\u202f",
+        "\u205f",
+        "\u3000",
+        "\ufeff",
+      ];
+      for (const whitespace of ecmascriptTrimCharacters) {
+        await directProfileCorrect({
+          name: `${whitespace}Source boundary${whitespace}`,
+          handle: `${whitespace}@A${whitespace}`,
+          bio: `${whitespace}Source bio${whitespace}`,
+        });
+        const stored = (
+          await owner.query(
+            `SELECT name,handle,bio FROM circles_app.profiles WHERE "userId"=4 LIMIT 1`
+          )
+        ).rows[0];
+        assert.deepEqual(stored, {
+          name: "Source boundary",
+          handle: "a",
+          bio: "Source bio",
+        });
+      }
+      const astral = "😀";
+      await directProfileCorrect({
+        name: astral.repeat(60),
+        handle: "@Astral_60",
+        bio: astral.repeat(1000),
+      });
+      const acceptedBoundary = (
+        await owner.query(
+          `SELECT name,handle,bio FROM circles_app.profiles WHERE "userId"=4 LIMIT 1`
+        )
+      ).rows[0];
+      assert.equal(acceptedBoundary.name, astral.repeat(60));
+      assert.equal(acceptedBoundary.handle, "astral_60");
+      assert.equal(acceptedBoundary.bio, astral.repeat(1000));
+      await assert.rejects(
+        directProfileCorrect({
+          name: astral.repeat(61),
+          handle: "name_overflow",
+          bio: "",
+        })
+      );
+      await assert.rejects(
+        directProfileCorrect({
+          name: "Bio boundary",
+          handle: "bio_overflow",
+          bio: astral.repeat(1001),
+        })
+      );
+      for (const rawHandle of ["@@a", "é", "a", "a".repeat(49)]) {
+        await assert.rejects(
+          directProfileCorrect({
+            name: "Invalid raw handle",
+            handle: rawHandle,
+            bio: "",
+          })
+        );
+      }
+      await directProfileCorrect({
+        name: "Blank bio",
+        handle: "blank_bio",
+        bio: "\u00a0\ufeff",
+      });
+      assert.equal(
+        (
+          await owner.query(
+            `SELECT bio FROM circles_app.profiles WHERE "userId"=4 LIMIT 1`
+          )
+        ).rows[0].bio,
+        ""
+      );
+    }
+  );
+  await check(
     "circle home and pin updates remain independent with same-parent checks",
     async () => {
+      const directHome = (welcome: string, rules: string[]) =>
+        runtime.query(
+          "SELECT circles_admin.native_circle_home($1::uuid,$2,$3,$4::uuid,$5,$6,10,$7,$8::jsonb)",
+          [
+            actor.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+            randomUUID(),
+            "e".repeat(64),
+            "Direct Home normalization fixture",
+            welcome,
+            JSON.stringify(rules),
+          ]
+        );
+      for (const whitespace of [
+        "\u00a0",
+        "\ufeff",
+        "\u1680",
+        "\u2003",
+        "\u2028",
+        "\u2029",
+        "\u202f",
+        "\u205f",
+        "\u3000",
+        "\r",
+        "\n",
+      ]) {
+        await directHome(`${whitespace}Hello${whitespace}`, [
+          `${whitespace}Keep kind${whitespace}`,
+        ]);
+        const actual = (
+          await owner.query(
+            'SELECT "welcomeMessage",rules FROM circles_app.circles WHERE id=10 LIMIT 1'
+          )
+        ).rows[0];
+        assert.equal(actual.welcomeMessage, "Hello");
+        assert.deepEqual(actual.rules, ["Keep kind"]);
+      }
+      await assert.rejects(
+        directHome("Welcome", ["\u00a0\ufeff"]),
+        /circle rule is invalid/
+      );
+      await assert.rejects(
+        directHome("Welcome", ["Rule", "\u00a0RULE\ufeff"]),
+        /circle rule is invalid/
+      );
       await run({
         type: "circle.home",
         circleId: "10",
@@ -434,7 +614,11 @@ try {
         limit: "25",
         offset: "0",
       });
-      assert(directory.rows.every(row => !Object.hasOwn(row, "rules")));
+      assert(
+        directory.rows.every(
+          (row: Record<string, unknown>) => !Object.hasOwn(row, "rules")
+        )
+      );
       const selected = await loadDataPage(runtime, actor, {
         table: "circles",
         scope: "10",
@@ -451,6 +635,28 @@ try {
           )
         ).rows[0].welcomeMessage
       );
+      await owner.query(
+        `UPDATE circles_app.circles SET "pinnedPostId"=12 WHERE id=10`
+      );
+      const foreignPinnedHome = await loadDataPage(runtime, actor, {
+        table: "circles",
+        scope: "10",
+        q: "",
+        limit: "25",
+        offset: "0",
+      });
+      assert.equal(foreignPinnedHome.rows[0].pinnedPostId, null);
+      await owner.query(
+        `UPDATE circles_app.circles SET "pinnedPostId"=11 WHERE id=10`
+      );
+      const sameCirclePinnedHome = await loadDataPage(runtime, actor, {
+        table: "circles",
+        scope: "10",
+        q: "",
+        limit: "25",
+        offset: "0",
+      });
+      assert.equal(sameCirclePinnedHome.rows[0].pinnedPostId, 11);
       await assert.rejects(
         loadDataPage(runtime, moderator, {
           table: "reports",
@@ -480,6 +686,83 @@ try {
       await assert.rejects(run(home, receiptId, moderator));
       await owner.query(
         `UPDATE circles_app.memberships SET role='moderator' WHERE "circleId"=10 AND "userId"=5`
+      );
+    }
+  );
+  await check(
+    "native moderation accepts blank source notes and preserves final source history",
+    async () => {
+      const blankNote = " \u00a0\ufeff ";
+      const keep: NativeAction = {
+        type: "moderation.resolve",
+        circleId: "10",
+        id: "102",
+        value: "keep",
+        note: blankNote,
+      };
+      const keepRequestId = randomUUID();
+      const keepFirst = await run(keep, keepRequestId);
+      assert.equal(keepFirst.sourceApplied, true);
+      assert.equal((await run(keep, keepRequestId)).idempotent, true);
+      await assert.rejects(run({ ...keep, note: "Different final note" }));
+      const kept = (
+        await owner.query(
+          `SELECT c.status,a.note,p.id AS post_id FROM circles_app."moderationCases" c JOIN circles_app."moderationActions" a ON a."caseId"=c.id LEFT JOIN circles_app.posts p ON p.id=c."postId" WHERE c.id=102 LIMIT 1`
+        )
+      ).rows[0];
+      assert.equal(kept.status, "kept");
+      assert.equal(kept.note, "");
+      assert.equal(kept.post_id, 13);
+
+      const remove: NativeAction = {
+        type: "moderation.resolve",
+        circleId: "10",
+        id: "103",
+        value: "remove",
+        note: blankNote,
+      };
+      const removed = await run(remove, randomUUID());
+      assert.equal(removed.sourceApplied, true);
+      const removedHistory = (
+        await owner.query(
+          `SELECT c.status,c."postId",a.note,(SELECT count(*)::int FROM circles_app.posts p WHERE p.id=14) AS post_count,(SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId"=14) AS comment_count FROM circles_app."moderationCases" c JOIN circles_app."moderationActions" a ON a."caseId"=c.id WHERE c.id=103 LIMIT 1`
+        )
+      ).rows[0];
+      assert.equal(removedHistory.status, "removed");
+      assert.equal(removedHistory.postId, null);
+      assert.equal(removedHistory.note, "");
+      assert.equal(removedHistory.post_count, 0);
+      assert.equal(removedHistory.comment_count, 0);
+      await assert.rejects(
+        run({
+          type: "moderation.resolve",
+          circleId: "10",
+          id: "104",
+          value: "keep",
+          note: blankNote,
+        })
+      );
+      await assert.rejects(
+        run({
+          type: "moderation.resolve",
+          circleId: "10",
+          id: "201",
+          value: "keep",
+          note: blankNote,
+        })
+      );
+      await assert.rejects(
+        runtime.query(
+          `SELECT circles_admin.native_moderation_resolve($1::uuid,$2,$3,$4::uuid,$5,$6,10,102,'keep')`,
+          [
+            actor.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+            randomUUID(),
+            "f".repeat(64),
+            "x".repeat(501),
+          ]
+        )
       );
     }
   );
@@ -572,13 +855,29 @@ try {
     }
   );
   await check(
-    "force-ending source stream clears matching lease and signals",
+    "force-ending source stream clears only its matching lease and signals",
     async () => {
-      await run({
+      const liveViewersBefore = Number(
+        (
+          await owner.query(
+            `SELECT count(*) AS n FROM circles_app."liveViewers" WHERE "streamId"=1 LIMIT 1`
+          )
+        ).rows[0].n
+      );
+      const forceEnd = {
         type: "stream.forceEnd",
         id: "1",
         note: "Terminate synthetic source broadcast",
-      });
+      } as const;
+      const requestId = randomUUID();
+      assert.equal((await run(forceEnd, requestId)).sourceApplied, true);
+      assert.equal((await run(forceEnd, requestId)).idempotent, true);
+      await assert.rejects(
+        run(
+          { ...forceEnd, note: "Different force-end replay payload" },
+          requestId
+        )
+      );
       assert.equal(
         (
           await owner.query(
@@ -603,16 +902,134 @@ try {
         ).rows[0].streamId,
         null
       );
+      assert.equal(
+        Number(
+          (
+            await owner.query(
+              `SELECT count(*) AS n FROM circles_app."liveViewers" WHERE "streamId"=1 LIMIT 1`
+            )
+          ).rows[0].n
+        ),
+        liveViewersBefore
+      );
     }
   );
   await check(
-    "force-end converges with mobile-equivalent lease-first heartbeat",
+    "force-end creates a missing lease and preserves a replacement lease",
     async () => {
-      await owner.query(
-        `UPDATE circles_app.streams SET status='live',"endedAt"=NULL,"readyAt"=now() WHERE id=1`
+      const liveViewersBefore = Number(
+        (
+          await owner.query(
+            `SELECT count(*) AS n FROM circles_app."liveViewers" WHERE "streamId"=1 LIMIT 1`
+          )
+        ).rows[0].n
       );
       await owner.query(
-        `UPDATE circles_app."activeHostLeases" SET "streamId"=1,"lastHeartbeatAt"=now() WHERE "hostId"=2`
+        `UPDATE circles_app.streams SET status='live',"endedAt"=NULL,"readyAt"=now() WHERE id=1;
+         DELETE FROM circles_app."activeHostLeases" WHERE "hostId"=2;
+         INSERT INTO circles_app."liveSignals"("streamId","fromId",kind,payload) VALUES(1,2,'offer','missing-lease-signal');`
+      );
+      await run({
+        type: "stream.forceEnd",
+        id: "1",
+        note: "Missing lease native force end fixture",
+      });
+      const createdThenClearedLease = (
+        await owner.query(
+          `SELECT "streamId","lastHeartbeatAt" FROM circles_app."activeHostLeases" WHERE "hostId"=2 LIMIT 1`
+        )
+      ).rows[0];
+      assert(createdThenClearedLease);
+      assert.equal(createdThenClearedLease.streamId, null);
+      assert.equal(createdThenClearedLease.lastHeartbeatAt, null);
+      assert.equal(
+        (
+          await owner.query(
+            `SELECT status FROM circles_app.streams WHERE id=1 LIMIT 1`
+          )
+        ).rows[0].status,
+        "ended"
+      );
+      assert.equal(
+        Number(
+          (
+            await owner.query(
+              `SELECT count(*) AS n FROM circles_app."liveSignals" WHERE "streamId"=1 LIMIT 1`
+            )
+          ).rows[0].n
+        ),
+        0
+      );
+
+      await owner.query(
+        `INSERT INTO circles_app.streams(id,"hostId",title,"circleId",status,"readyAt") VALUES(2,2,'Replacement fixture stream',1,'live',now())
+         ON CONFLICT (id) DO UPDATE SET status='live',"endedAt"=NULL,"readyAt"=now();
+         UPDATE circles_app.streams SET status='live',"endedAt"=NULL,"readyAt"=now() WHERE id=1;
+         UPDATE circles_app."activeHostLeases" SET "streamId"=2,"lastHeartbeatAt"=now() WHERE "hostId"=2;
+         INSERT INTO circles_app."liveSignals"("streamId","fromId",kind,payload) VALUES(1,2,'offer','replacement-lease-signal');`
+      );
+      await run({
+        type: "stream.forceEnd",
+        id: "1",
+        note: "Replacement lease native force end fixture",
+      });
+      assert.equal(
+        (
+          await owner.query(
+            `SELECT "streamId" FROM circles_app."activeHostLeases" WHERE "hostId"=2 LIMIT 1`
+          )
+        ).rows[0].streamId,
+        2
+      );
+      assert.equal(
+        Number(
+          (
+            await owner.query(
+              `SELECT count(*) AS n FROM circles_app."liveViewers" WHERE "streamId"=1 LIMIT 1`
+            )
+          ).rows[0].n
+        ),
+        liveViewersBefore
+      );
+      await assert.rejects(
+        run({
+          type: "stream.forceEnd",
+          id: "999",
+          note: "Missing stream native force-end fixture",
+        })
+      );
+      await assert.rejects(
+        run(
+          {
+            type: "stream.forceEnd",
+            id: "1",
+            note: "Source non-admin force-end fixture",
+          },
+          randomUUID(),
+          moderator
+        )
+      );
+      await assert.rejects(
+        run(
+          {
+            type: "stream.forceEnd",
+            id: "1",
+            note: "Analyst force-end fixture",
+          },
+          randomUUID(),
+          analyst
+        )
+      );
+    }
+  );
+  await check(
+    "force-end serializes with consumer-equivalent lease creation and heartbeat",
+    async () => {
+      await owner.query(
+        `UPDATE circles_app.streams SET status='ended',"endedAt"=now() WHERE id=2;
+         UPDATE circles_app.streams SET status='live',"endedAt"=NULL,"readyAt"=now() WHERE id=1;
+         DELETE FROM circles_app."activeHostLeases" WHERE "hostId"=2;
+         INSERT INTO circles_app."liveSignals"("streamId","fromId",kind,payload) VALUES(1,2,'offer','concurrent-lease-signal');`
       );
       const heartbeat = await owner.connect();
       const stopper = await runtime.connect();
@@ -620,6 +1037,10 @@ try {
         await heartbeat.query("BEGIN");
         await heartbeat.query(
           "SET LOCAL lock_timeout='3s'; SET LOCAL statement_timeout='5s'"
+        );
+        await heartbeat.query(
+          `INSERT INTO circles_app."activeHostLeases"("hostId") VALUES(2)
+           ON CONFLICT ("hostId") DO UPDATE SET "hostId"=EXCLUDED."hostId"`
         );
         await heartbeat.query(
           `SELECT "hostId" FROM circles_app."activeHostLeases" WHERE "hostId"=2 FOR UPDATE`
@@ -665,7 +1086,8 @@ try {
           .query(`SELECT id FROM circles_app.streams WHERE id=1 FOR UPDATE`)
           .then(async () => {
             await heartbeat.query(
-              `UPDATE circles_app."activeHostLeases" SET "lastHeartbeatAt"=now() WHERE "hostId"=2 AND "streamId"=1`
+              `UPDATE circles_app.streams SET "lastHeartbeatAt"=now() WHERE id=1 AND status='live';
+               UPDATE circles_app."activeHostLeases" SET "streamId"=1,"lastHeartbeatAt"=now() WHERE "hostId"=2`
             );
             await heartbeat.query("COMMIT");
           });

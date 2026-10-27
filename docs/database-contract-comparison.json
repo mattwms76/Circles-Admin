@@ -1,0 +1,25 @@
+{
+  "schema": "circles_app",
+  "metadata_only": true,
+  "captured_definitions": 227,
+  "current_definitions": 227,
+  "captured_counts": {
+    "enum": 8,
+    "constraint": 95,
+    "index": 70,
+    "rls": 27,
+    "policy": 27
+  },
+  "current_counts": {
+    "constraint": 95,
+    "enum": 8,
+    "index": 70,
+    "policy": 27,
+    "rls": 27
+  },
+  "missing": [],
+  "added": [],
+  "changed": [],
+  "matching": true,
+  "limits": "Catalog equivalence is not legacy-row validation, installed admin readiness, provider/session verification or deployment proof."
+}

@@ -176,6 +176,68 @@ function PageHeader({
   );
 }
 
+const LIVE_SOURCE_SNAPSHOT_PAGES = new Set<PageKey>([
+  "users",
+  "circles",
+  "content",
+  "reports",
+  "live",
+]);
+
+function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
+  return (
+    data.connection.mode === "live" &&
+    data.source?.projection === "private-projection"
+  );
+}
+
+function SourceWorkspaceNotice({
+  data,
+  page,
+}: {
+  data: AdminSnapshot;
+  page: PageKey;
+}) {
+  const source = data.source;
+  const title =
+    page === "users"
+      ? "Users"
+      : page === "circles"
+        ? "Circles"
+        : page === "content"
+          ? "Content"
+          : page === "reports"
+            ? "Reports"
+            : "Live streams";
+  return (
+    <section className="panel operations-page">
+      <PageHeader
+        title={title}
+        description="Live source records are intentionally not projected through this control-plane snapshot."
+        data={data}
+      />
+      <div className="empty-state" role="status">
+        <ShieldAlert aria-hidden="true" size={24} />
+        <h3>Use the Mobile data workspace</h3>
+        <p>
+          {source?.message ??
+            "This source scope is not included in the live control-plane snapshot."}
+        </p>
+        <p>
+          The empty legacy compatibility fields do not mean this source scope is
+          empty, available, or ready.
+          {page === "reports"
+            ? " Select an exact-circle moderation case in the Mobile data workspace and use moderation.resolve there."
+            : " Use the approved scoped reader or named native operation in the Mobile data workspace."}
+        </p>
+        <a className="btn btn-primary" href={source?.workspacePath ?? "/data"}>
+          Open Mobile data workspace
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function WriteNotice({
   data,
   canWrite,
@@ -1420,6 +1482,12 @@ function ReportsPage({ data, search, can, runAction, busy, error }: PageProps) {
         data={data}
         count={filtered.length}
       />
+      {data.connection.mode === "demo" ? (
+        <p className="page-note" role="status">
+          Demo-only legacy report records are isolated sample data. They are not
+          source moderation case state.
+        </p>
+      ) : null}
       <WriteNotice data={data} canWrite={canResolve || canRemove} />
       <ActionError error={error} />
       <div className="toolbar">
@@ -2857,6 +2925,7 @@ export default function Operations({
           "user.verify",
           "circle.status",
           "post.status",
+          "report.resolve",
           "stream.end",
         ].includes(type)),
     [data.actor.role, data.connection.writesReady, data.connection.mode]
@@ -2887,6 +2956,8 @@ export default function Operations({
     [can, onAction]
   );
   const common = { data, search, can, runAction, busy, error };
+  if (isPrivateLiveSourceSnapshot(data) && LIVE_SOURCE_SNAPSHOT_PAGES.has(page))
+    return <SourceWorkspaceNotice data={data} page={page} />;
   switch (page) {
     case "users":
       return <UsersPage {...common} />;

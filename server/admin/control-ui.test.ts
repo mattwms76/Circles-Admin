@@ -77,6 +77,52 @@ describe("scoped control page behavior", () => {
     }
   });
 
+  it("does not render empty source metrics, analytics export, or legacy report controls for a live private projection", () => {
+    const data = createDemo();
+    data.connection = {
+      mode: "live",
+      ready: true,
+      writesReady: true,
+      message: "Admin-local control plane only.",
+    };
+    data.analytics = [];
+    data.totals = null;
+    data.source = {
+      status: "unavailable",
+      projection: "private-projection",
+      readReady: false,
+      writesReady: false,
+      message: "Source records are intentionally outside this snapshot.",
+      workspacePath: "/data",
+    };
+
+    vi.stubGlobal("location", new URL("https://admin.example.test/"));
+    try {
+      const dashboard = renderToStaticMarkup(
+        createElement(Dashboard, { data, analyticsOnly: true })
+      );
+      const reports = renderToStaticMarkup(
+        createElement(Operations, {
+          page: "reports",
+          data,
+          search: "",
+          onAction: async () => {},
+        })
+      );
+
+      expect(dashboard).toContain("Source analytics are unavailable here");
+      expect(dashboard).toContain("Open Mobile data workspace");
+      expect(dashboard).not.toContain("Export report");
+      expect(dashboard).not.toContain("No activity in this date range");
+      expect(reports).toContain("Use the Mobile data workspace");
+      expect(reports).toContain("moderation.resolve");
+      expect(reports).not.toContain("Mark reviewing");
+      expect(reports).not.toContain("Remove and resolve");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps report threshold unavailable and unchanged in the demo workspace", () => {
     const data = createDemo();
     const next = applyDemoAction(data, {

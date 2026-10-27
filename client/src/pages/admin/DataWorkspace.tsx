@@ -1,11 +1,17 @@
 import SavedViewsPanel from "@/admin/SavedViewsPanel";
 import SchemaDriftPanel from "@/admin/SchemaDriftPanel";
 import { ReviewHandoffsPanel } from "@/admin/ReviewHandoffsPanel";
+import { AppParityPanel } from "@/admin/AppParityPanel";
 import {
   canLoadSavedView,
   validateSavedView,
   type SavedView,
 } from "@shared/enhancements/saved-views";
+import {
+  appParitySummary,
+  type AppCapabilityMapping,
+} from "@shared/app-parity";
+import mappings from "@shared/app-parity-mappings.json";
 import * as React from "react";
 import {
   AlertTriangle,
@@ -579,6 +585,90 @@ function RowDetailDialog({
   );
 }
 
+function ModerationConfirmationDialog({
+  open,
+  onOpenChange,
+  description,
+  note,
+  remove,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  description: string;
+  note: string;
+  remove: boolean;
+  onConfirm: () => Promise<void>;
+}) {
+  const [error, setError] = React.useState("");
+  const [submitting, setSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (open) {
+      setError("");
+      setSubmitting(false);
+    }
+  }, [open]);
+
+  async function confirm() {
+    setSubmitting(true);
+    setError("");
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The source resolution could not be completed. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="drawer drawer-content">
+        <DialogHeader>
+          <DialogTitle>Confirm source resolution?</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <p className="page-note">
+          <strong>Resolution note:</strong>{" "}
+          {note || "No source decision note will be stored."}
+        </p>
+        {error ? (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            onClick={() => onOpenChange(false)}
+            disabled={submitting}
+          >
+            Cancel
+          </button>
+          <button
+            className={`btn ${remove ? "btn-danger" : "btn-primary"}`}
+            type="button"
+            onClick={() => void confirm()}
+            disabled={submitting}
+          >
+            {submitting ? (
+              <LoaderCircle className="spin" aria-hidden="true" size={16} />
+            ) : null}
+            {remove ? "Remove permanently" : "Apply source action"}
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function NativeActionEditor({
   open,
   onOpenChange,
@@ -606,6 +696,7 @@ function NativeActionEditor({
   const [pinnedPostId, setPinnedPostId] = React.useState("");
   const [role, setRole] = React.useState<"member" | "moderator">("member");
   const [resolution, setResolution] = React.useState<"keep" | "remove">("keep");
+  const [moderationNote, setModerationNote] = React.useState("");
   const [formError, setFormError] = React.useState("");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const payloadRef = React.useRef<{
@@ -628,6 +719,7 @@ function NativeActionEditor({
     setPinnedPostId(positiveInteger(row.pinnedPostId));
     setRole(stringValue(row, "role") === "moderator" ? "moderator" : "member");
     setResolution("keep");
+    setModerationNote("");
     setFormError("");
     setConfirmOpen(false);
     payloadRef.current = null;
@@ -678,13 +770,13 @@ function NativeActionEditor({
       if (!name.trim() || !handle.trim())
         return "Name and handle are required.";
       if (
-        codePointLength(name.trim()) > 120 ||
-        codePointLength(handle.trim()) > 48 ||
-        codePointLength(bio.trim()) > 2000
+        name.trim().length > 120 ||
+        handle.trim().length > 48 ||
+        bio.trim().length > 2000
       )
-        return "Profile values exceed the captured source field limits.";
+        return "Profile values exceed the source character limits.";
       if (
-        codePointLength(handle.trim()) < 2 ||
+        handle.trim().length < 2 ||
         !/^@?[a-zA-Z0-9_.-]+$/.test(handle.trim())
       ) {
         return "Handle must contain 2–48 ASCII letters, digits, underscores, periods, or hyphens, with at most one leading @.";
@@ -721,6 +813,12 @@ function NativeActionEditor({
       return "Only a source member or moderator can receive this role change.";
     if (action === "moderation.resolve" && sourceStatus !== "open")
       return "Only a source moderation case with status open can be resolved.";
+    if (
+      action === "moderation.resolve" &&
+      codePointLength(moderationNote.trim()) > 500
+    ) {
+      return "Resolution note must contain at most 500 code points.";
+    }
     if (action === "stream.forceEnd" && sourceStatus !== "live")
       return "Only a source stream with status live can be force-ended.";
     return "";
@@ -817,7 +915,7 @@ function NativeActionEditor({
                     className="input"
                     value={name}
                     onChange={event => setName(event.target.value)}
-                    maxLength={240}
+                    maxLength={120}
                     required
                   />
                 </label>
@@ -837,7 +935,7 @@ function NativeActionEditor({
                     className="input"
                     value={bio}
                     onChange={event => setBio(event.target.value)}
-                    maxLength={4000}
+                    maxLength={2000}
                   />
                 </label>
               </>
@@ -938,25 +1036,43 @@ function NativeActionEditor({
               </label>
             ) : null}
             {action === "moderation.resolve" ? (
-              <label className="field">
-                <span className="field-label">Source resolution</span>
-                <select
-                  className="input"
-                  value={resolution}
-                  onChange={event =>
-                    setResolution(event.target.value as "keep" | "remove")
-                  }
-                >
-                  <option value="keep">keep</option>
-                  <option value="remove">
-                    remove — irreversible cascade, no restore
-                  </option>
-                </select>
-                <span className="field-help">
-                  Current source case status: {sourceStatus || "unavailable"}.
-                  Valid source statuses are open, kept, and removed.
-                </span>
-              </label>
+              <>
+                <label className="field">
+                  <span className="field-label">Source resolution</span>
+                  <select
+                    className="input"
+                    value={resolution}
+                    onChange={event =>
+                      setResolution(event.target.value as "keep" | "remove")
+                    }
+                  >
+                    <option value="keep">keep</option>
+                    <option value="remove">
+                      remove — irreversible cascade, no restore
+                    </option>
+                  </select>
+                  <span className="field-help">
+                    Current source case status: {sourceStatus || "unavailable"}.
+                    Valid source statuses are open, kept, and removed.
+                  </span>
+                </label>
+                <label className="field">
+                  <span className="field-label">
+                    Resolution note (optional)
+                  </span>
+                  <textarea
+                    className="input"
+                    value={moderationNote}
+                    onChange={event => setModerationNote(event.target.value)}
+                    maxLength={1000}
+                    aria-describedby="moderation-note-help"
+                  />
+                  <span id="moderation-note-help" className="field-help">
+                    Optional source decision note. Whitespace becomes blank; use
+                    at most 500 Unicode code points.
+                  </span>
+                </label>
+              </>
             ) : null}
             {action === "membership.approve" ||
             action === "membership.remove" ||
@@ -988,23 +1104,28 @@ function NativeActionEditor({
           </form>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={`Confirm ${actionLabel(action).toLowerCase()}?`}
-        description={confirmationDescription}
-        confirmLabel={
-          action === "moderation.resolve" && resolution === "remove"
-            ? "Remove permanently"
-            : "Apply source action"
-        }
-        danger={
-          action === "stream.forceEnd" ||
-          (action === "moderation.resolve" && resolution === "remove") ||
-          action === "membership.remove"
-        }
-        onConfirm={confirm}
-      />
+      {action === "moderation.resolve" ? (
+        <ModerationConfirmationDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          description={confirmationDescription}
+          note={moderationNote.trim()}
+          remove={resolution === "remove"}
+          onConfirm={() => confirm(moderationNote.trim())}
+        />
+      ) : (
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={`Confirm ${actionLabel(action).toLowerCase()}?`}
+          description={confirmationDescription}
+          confirmLabel="Apply source action"
+          danger={
+            action === "stream.forceEnd" || action === "membership.remove"
+          }
+          onConfirm={confirm}
+        />
+      )}
     </>
   );
 }
@@ -1103,7 +1224,7 @@ export function DataWorkspace({
   const availableActions = (policy.nativeActions ?? []).filter(action =>
     NATIVE_TABLES[selectedTable].includes(action)
   );
-  const viewContext = `${data.actor.id}:${data.connection.mode}:${selectedTable}:${query}:${scope}:${limit}`;
+  const viewContext = `${data.actor.id}:${data.connection.mode}:${selectedTable}:${effectiveQuery}:${scope}:${limit}`;
   const viewContextRef = React.useRef(viewContext);
   viewContextRef.current = viewContext;
 
@@ -1173,9 +1294,40 @@ export function DataWorkspace({
       limit !== savedLoad.view.limit
     )
       return;
+    if (schemaState === "idle" || schemaState === "loading") return;
+    if (
+      data.connection.mode !== "live" ||
+      schemaState !== "ready" ||
+      schema.source !== "live" ||
+      !schema.ready
+    ) {
+      if (pendingSavedLoadRef.current === savedLoad) {
+        rejectPendingSavedLoad(
+          new AdminDataError(
+            "The saved view could not be loaded because live source readiness is unavailable."
+          )
+        );
+      }
+      setSavedLoad(current => (current === savedLoad ? null : current));
+      return;
+    }
+    if (!canLoadSavedView(savedLoad.view, data.actor.role, schema.policies)) {
+      if (pendingSavedLoadRef.current === savedLoad) {
+        rejectPendingSavedLoad(
+          new AdminDataError(
+            "The saved view is unavailable with the current role. Its saved scope does not grant source access."
+          )
+        );
+      }
+      setSavedLoad(current => (current === savedLoad ? null : current));
+      return;
+    }
+    const savedPolicy = policyFor(schema, savedLoad.view.table);
+    const savedQuery =
+      savedPolicy.classification === "aggregate" ? "" : savedLoad.view.q.trim();
     const request = {
       table: savedLoad.view.table,
-      q: savedLoad.view.q,
+      q: savedQuery,
       scope: savedLoad.view.scope,
       limit: savedLoad.view.limit,
       offset: 0,
@@ -1210,6 +1362,10 @@ export function DataWorkspace({
     requestPage,
     workspaceIdentity,
     rejectPendingSavedLoad,
+    data.connection.mode,
+    data.actor.role,
+    schema,
+    schemaState,
   ]);
 
   function loadSavedView(view: SavedView): Promise<void> {
@@ -1405,6 +1561,10 @@ export function DataWorkspace({
         ) : null}
       </section>
 
+      <AppParityPanel
+        summary={appParitySummary(mappings as AppCapabilityMapping[], schema)}
+        mappings={mappings as AppCapabilityMapping[]}
+      />
       <SchemaDriftPanel status={schema} diagnostics={schema.diagnostics} />
       <SavedViewsPanel
         key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}

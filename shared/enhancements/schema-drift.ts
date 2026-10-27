@@ -1,4 +1,5 @@
 import type { MobileTable, SourceParityStatus } from "../parity";
+import type { AppParitySummary } from "../app-parity";
 
 /** A fixed upper bound for sanitized findings returned to the operator UI. */
 export const MAX_SCHEMA_DRIFT_DIAGNOSTICS = 100;
@@ -101,4 +102,5 @@ export interface SourceParityDiagnostics {
  */
 export type DecoratedSourceParityStatus = Omit<SourceParityStatus, "issues"> & {
   diagnostics: SourceParityDiagnostics;
+  appParity?: AppParitySummary;
 };

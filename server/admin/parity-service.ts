@@ -1,5 +1,8 @@
 import { ENV } from "../_core/env";
-import { nativeCapabilityIssues } from "./parity-capabilities";
+import {
+  isReadBoundaryCapabilityIssue,
+  nativeCapabilityIssues,
+} from "./parity-capabilities";
 import {
   type ScopedReadContext,
   scopedReadAuthorityIssues,
@@ -912,6 +915,18 @@ function normalizedNote(value: unknown): string {
   return note;
 }
 
+/** Source moderation permits a deliberately blank, trimmed decision note. */
+function normalizedModerationNote(value: unknown): string {
+  const note = asString(value, "note").trim();
+  if (codePointLength(note) > 500) {
+    throw new AdminServiceError(
+      400,
+      "moderation note must contain at most 500 code points"
+    );
+  }
+  return note;
+}
+
 function normalizedProfileValue(value: unknown): {
   name: string;
   handle: string;
@@ -924,19 +939,20 @@ function normalizedProfileValue(value: unknown): {
   const rawHandle = asString(value.handle, "handle").trim();
   const handle = rawHandle.replace(/^@+/, "").toLowerCase();
   const bio = asString(value.bio, "bio").trim();
-  if (!name || codePointLength(name) > 120)
-    throw new AdminServiceError(400, "name must contain 1 to 120 code points");
+  // Match the app router: JavaScript String#trim and UTF-16 String#length.
+  if (!name || name.length > 120)
+    throw new AdminServiceError(400, "name must contain 1 to 120 characters");
   if (
-    codePointLength(rawHandle) < 2 ||
-    codePointLength(rawHandle) > 48 ||
+    rawHandle.length < 2 ||
+    rawHandle.length > 48 ||
     !/^@?[a-zA-Z0-9_.-]+$/.test(rawHandle)
   ) {
     throw new AdminServiceError(400, "handle is invalid");
   }
-  if (codePointLength(bio) > 2000)
+  if (bio.length > 2000)
     throw new AdminServiceError(
       400,
-      "bio must contain at most 2000 code points"
+      "bio must contain at most 2000 characters"
     );
   return { name, handle, bio };
 }
@@ -984,7 +1000,10 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
   if (!isRecord(body))
     throw new AdminServiceError(400, "Native action body must be an object");
   const type = asString(body.type, "type");
-  const note = normalizedNote(body.note);
+  const note =
+    type === "moderation.resolve"
+      ? normalizedModerationNote(body.note)
+      : normalizedNote(body.note);
   switch (type) {
     case "profile.correct": {
       requireExactKeys(body, ["type", "id", "value", "note"]);
@@ -1139,7 +1158,12 @@ async function callNativeOperation(
           ...context,
           positiveId(action.id, "profile user identifier"),
           action.value.name,
-          action.value.handle,
+          // The app validates the raw handle before removing an optional @.
+          // Canonical "a" is therefore valid only via raw "@a". Preserve a
+          // valid raw representation for the independently defensive SQL gate.
+          action.value.handle.length === 1
+            ? `@${action.value.handle}`
+            : action.value.handle,
           action.value.bio,
         ]
       );
@@ -1630,6 +1654,10 @@ async function inspectSourceParityStatus(
         [NATIVE_FUNCTIONS]
       ),
     ]);
+    const nativeIssues = await nativeCapabilityIssues(pool);
+    const readBoundaryIssues = nativeIssues.filter(
+      isReadBoundaryCapabilityIssue
+    );
     const schemaIssues = [
       ...compareSourceContract({
         tables: tableRows.rows,
@@ -1640,6 +1668,7 @@ async function inspectSourceParityStatus(
         indexes: indexRows.rows,
       }),
       ...(await scopedReadAuthorityIssues(pool)),
+      ...readBoundaryIssues,
     ];
     const executable = new Map(
       operationRows.rows.map(row => [
@@ -1653,7 +1682,7 @@ async function inspectSourceParityStatus(
           ? []
           : [`${name}: named operation is not executable by the admin runtime`]
       ),
-      ...(await nativeCapabilityIssues(pool)),
+      ...nativeIssues.filter(issue => !isReadBoundaryCapabilityIssue(issue)),
     ];
     const checked = checkedRows.rows[0]?.checked_at;
     const checkedAt =

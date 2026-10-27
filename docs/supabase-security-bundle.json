@@ -1,6 +1,6 @@
 {
   "bundle": "integration/circles-admin-security-install.sql",
-  "sha256": "fbbe5b7053fa064b1c96a74dc81869e629044f171ab746649ea971fafed435d6",
+  "sha256": "db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5",
   "sources": [
     {
       "path": "integration/circles-admin-runtime-preflight.sql",
@@ -16,7 +16,7 @@
     },
     {
       "path": "integration/circles-admin-parity-grants.sql",
-      "sha256": "47196d10adb80b042c099f90440f7374bccf20f896b4d878b88b4637978b538b"
+      "sha256": "10a2df321fb88ed6ec88935e746f76037fc48f111f7fccb6e15e1023ec2504dc"
     },
     {
       "path": "drizzle/migrations/0002_supabase_admin_security.sql",
@@ -24,7 +24,7 @@
     },
     {
       "path": "drizzle/migrations/0003_native_executor_sealing.sql",
-      "sha256": "fd6b5ba737bbb51cd7ec5572cea997fcc5a78b4c6fed8d58b4bdec07be247f67"
+      "sha256": "a134e8fba16fb941564c957001a62b03f86642b2afd761c43243d57d15147b48"
     },
     {
       "path": "drizzle/migrations/0005_admin_runtime_boundary.sql",

@@ -29,6 +29,11 @@ PSQL=("$BIN/psql" -X -h "$CLUSTER" -p 55439 -U postgres -d postgres -v ON_ERROR_
 "${PSQL[@]}" -q -f "$ROOT/fixtures/supabase-auth.sql" >/dev/null
 # Owner matches verified Supabase postgres: not SUPERUSER, but CREATEROLE/BYPASSRLS.
 cd "$ROOT"
+if [[ "${REHEARSE_LEGACY_REPORT_RETIREMENT:-0}" == "1" ]]; then
+  # Harmless owner-owned fixture, never production; verify exact helper cleanup.
+  "${PSQL[@]}" -q -c 'CREATE SCHEMA circles_admin; CREATE FUNCTION circles_admin.native_report_review_allowed(uuid,text,text,integer) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,circles_admin,circles_app AS $$ SELECT false $$;'
+  echo 'Synthetic obsolete report helper seeded before atomic installation.'
+fi
 if [[ "${REHEARSE_SECURITY_BUNDLE:-0}" == "1" ]]; then
   "${PSQL[@]}" -q -f "$ROOT/integration/circles-admin-security-install.sql" >/dev/null
 else
