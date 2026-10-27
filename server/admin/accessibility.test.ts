@@ -288,6 +288,32 @@ describe("accessibility enhancement DOM seams", () => {
     expect(navigation.getAttribute("inert")).not.toBeNull();
   });
 
+  it("keeps compact navigation focus when the global search shortcut is pressed", async () => {
+    const user = userEvent.setup();
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false;
+      },
+    })) as typeof window.matchMedia;
+    setAdmin();
+    render(React.createElement(App));
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    const dialog = screen.getByRole("dialog", { name: "Main navigation" });
+    const search = document.querySelector("[data-global-search-input]");
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })
+    );
+    expect(document.activeElement).not.toBe(search);
+    expect(dialog.isConnected).toBe(true);
+  });
+
   it("closes compact navigation after a route selection", async () => {
     const user = userEvent.setup();
     render(React.createElement(NavigationHarness));

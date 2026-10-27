@@ -213,12 +213,16 @@ export function Console() {
   );
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      const dialog = document.querySelector("[role='dialog']");
+      const navigationOpen =
+        dialog?.getAttribute("aria-label") === "Main navigation";
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (dialog) return;
         e.preventDefault();
         document
           .querySelector<HTMLInputElement>("[data-global-search-input]")
           ?.focus();
-      } else if (e.key === "Escape") {
+      } else if (e.key === "Escape" && navigationOpen) {
         setMobile(false);
       }
     };

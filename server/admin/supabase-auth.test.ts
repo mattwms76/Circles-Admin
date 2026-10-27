@@ -88,7 +88,7 @@ function configureEnabledExchange(): void {
   vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", browserOrigin);
   vi.stubEnv(
     "CIRCLES_ADMIN_DATABASE_URL",
-    "postgresql://admin:unit-only-password@db.example.test:5432/circles"
+    "postgresql://circles_admin_runtime:unit-only-password@db.example.test:5432/circles"
   );
 }
 
