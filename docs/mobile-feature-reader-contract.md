@@ -1,5 +1,7 @@
 # Mobile feature settings: prepared-only contract
 
+**Catalog status (27 October 2026):** `circles_admin.read_mobile_feature_settings()` is installed and returns the five keys below. Admin edits of those keys stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`. The app calls the function only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is not returned or enforced.
+
 The Circles mobile task and standalone admin task agreed this contract on 24 October 2026. The panel remains separate. This is not permission to provision production grants, enable either application, or introduce global app administration.
 
 `circles_admin.read_mobile_feature_settings()` returns JSON containing **exactly** `registrationsOpen`, `circleCreationEnabled`, `liveStreamingEnabled`, `maintenanceMode` (booleans), and `maxUploadMb` (integer 1–20). It returns no report threshold, branding, support email, operator role, personal data or provider identity.

@@ -2,6 +2,8 @@
 
 Status checked on 26 October 2026 at 09:40 UTC. This report concerns the mobile app’s ordinary-user authentication, not the standalone administrator’s protected Supabase/MFA enrollment.
 
+**Later catalog note (27 October 2026):** `circles_identity.provider_links` is present in the live database. It maps a provider subject to a numeric app user for ordinary email sign-in. It does not link admin operators to consumer email, and the console does not query it. The notes below describe the 26 October source state.
+
 **Latest accepted-source status (12:17 UTC):** the app email-auth code is now accepted and pushed to GitHub at `3d0602e056a9443bcba39c54d45a5e465fc51687`. See the final source-and-push confirmation section. Earlier WIP entries below are retained as history; exact-source CI remains pending and runtime/production activation did not occur.
 
 ## Exact accepted source versus dirty candidate

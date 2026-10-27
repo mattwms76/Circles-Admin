@@ -54,7 +54,7 @@ Role-targeted permissive policies do not grant generic console or browser source
 
 ## Explicitly not installed or activated
 
-Confirmed absent after the installation:
+This list is the state immediately after migration `20261027090357`. Later the same day, child indexes, review handoffs, and the feature reader were installed separately. `circles_identity.provider_links` and a runtime password were already present by the later catalog check. See `docs/production-activation.md`. Confirmed absent at this install:
 
 - ordinary `circles_identity` provider-link mapping / app migration `0014`;
 - optional `circles_admin.review_handoffs` migration `0004`;

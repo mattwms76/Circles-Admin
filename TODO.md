@@ -13,7 +13,7 @@ The confirmed blueprint is the approved plan. The existing Circles coral (#ED604
 - [x] Audit log recording administrator actions with actor, target, action, and timestamp details, filters and CSV export. Live database role cannot update or delete audit records.
 - [x] Responsive, accessible standalone console with navigation, global search, detail drawers, loading/error/empty states, role permissions and live connection status. Include a read-only integration reviewer after implementation.
 - [x] Integration delivery: credential-free build/tests, additive PostgreSQL migration and activation documentation, health/readiness endpoints and unchanged mobile source. Standalone source committed and accepted on canonical main.
-- [x] Version history confirmation: GitHub `circles-admin` branch `cursor/admin-panel-fixes-df17` and app `034ba6597f82ae7c5289c1f77f0b5410211197e7` are the accepted histories. No structured Manus checkpoint receipt was returned, and none was invented.
+- [x] Version history confirmation: GitHub `circles-admin` branch `cursor/admin-panel-fixes-df17` is the admin work history. The accepted app pin is `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`. No structured Manus checkpoint receipt was returned, and none was invented.
 - [ ] Production activation: dedicated PostgreSQL credentials, applied migration, explicitly provisioned operator roles, mobile enforcement integration and real-account verification. Remains open until genuinely completed; no demo rows are inserted into production.
 
 ## Evidence
