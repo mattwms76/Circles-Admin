@@ -40,3 +40,7 @@ pnpm build
 Installed SQL SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5` is unchanged. No SQL or Supabase role/grant/provider operation, application opt-in, owner enrollment, account creation, service restart command, deployment or publication was performed. Runtime credential/first-owner/real-session checks and optional integrations remain separately authorized work. Native/provider/production validation and remaining Phase2/3 items are not claimed complete.
 
 The independent [integration review](codebase-cleanup-review-20261027.md) passed with no blocker. A final formatter regression additionally reproduced and fixed an external symlinked-parent escape; leaf and parent links are now both excluded. The existing seven tooling cases are rechecked after this hardening, without claiming a new full database rehearsal is needed for a CLI-only guard. GitHub saving is recorded only after push completion.
+
+## Saved source
+
+Verified cleanup implementation **`19ecd65646974948a37833ec58c78806616d216f`** was pushed to `mattwms76/Circles-Admin/main`. The subsequent save-status note changes no application code or SQL. Frozen-lockfile installation also succeeded after pruning; the final seven formatter tests, strict typecheck, format check and exact manifest check passed after parent-symlink hardening.
