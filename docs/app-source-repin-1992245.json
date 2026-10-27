@@ -43,5 +43,7 @@
     "production_schema_dependencies_unchanged": true,
     "successor_ci": "pending",
     "managed_checkpoint": "not_verified"
-  }
+  },
+  "changed_procedure_declaration_count": 12,
+  "changed_live_declaration_count": 11
 }

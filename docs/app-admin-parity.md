@@ -49,7 +49,7 @@ Approved unscoped private-post/platform and exact-content helper exceptions rema
 
 The new app source changes protected parent/current-role serialization, optional backward-compatible six-digit membership cursors, ordinary live parent-before-lease/stream checks, signed OpenID/missing-source guards and actor/cache/editor fences. The admin material-contract review found no new mandatory mapping/table/native control/SQL/grant blocker. The console offset-based exact-circle membership directory is not required to adopt the ordinary app cursor protocol; consumer state remains private.
 
-The generated inventory and all 84 mappings were revalidated against the actual accepted source. Six production module hashes and 11 procedure declarations changed; 84 IDs and all 15 source SQL hashes are unchanged. The generator's code baseline now equals its selected accepted commit rather than the superseded October26 constant.
+The generated inventory and all 84 mappings were revalidated against the actual accepted source. Six production module hashes and 12 procedure declarations changed; 84 IDs and all 15 source SQL hashes are unchanged. The generator's code baseline now equals its selected accepted commit rather than the superseded October26 constant.
 
 [Accepted-source delta and test receipt](app-repin-1992245-20261027.md) and [circle-directory privacy proof](circle-directory-privacy-20261027.md) record current execution. The app's blocked canonical transport and a reported fixture-only CI failure are not falsely reported as a new checkpoint or overall CI success. No future successor SHA is guessed.
 
