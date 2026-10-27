@@ -65,3 +65,18 @@ The owner-approved exact security bundle SHA256 **`db5ba7c69e8b4e403359c8721c2aa
 ## Structure
 
 `client/src/admin/` owns REST requests and permission-safe UI; `client/src/pages/admin/` contains the three console workspaces. Minimal reusable components remain in `client/src/components/`. `shared/` defines DTOs, source schema/policies and capability mappings. `server/admin/` owns verified sessions, scoped authorization, data and native operations; `server/_core/` keeps active infrastructure and explicitly tested compatibility helpers. `integration/` contains reviewed SQL; `fixtures/` and `scripts/` provide local-only reproducible verification, never production test fixtures.
+
+## Prepared database maintenance — not applied
+
+The [read-only database audit](docs/database-audit-20261027/read-only-audit.md) and [trigger/index/policy details](docs/database-audit-20261027/trigger-index-policy-details.md) led to three [prepared successor SQL files](integration/prepared-maintenance-20261027/), with [execution notes](docs/database-audit-20261027/migration-notes.md) and an [exact-hash manifest](docs/database-audit-20261027/migration-manifest.json). They fix two invoker-helper search paths, propose four concurrent child FK indexes, and consolidate twelve exact duplicate policies. They are outside registered migrations and are **not applied**.
+
+The index proposal changes the captured source inventory from 70 to 74 and currently fails the exact readiness contract. Accepted app/admin schema and backup/readiness coordination, PostgreSQL 17.11 rehearsal and separate exact-payload approval remain prerequisites. Concurrent index commands must be separate top-level autocommit statements, never an `apply_migration`/ORM transaction. Preserve the installed `db5ba7c…` bundle unchanged.
+
+The complete [reusable audit/preparation skill](skills/supabase-readonly-audit/SKILL.md) includes privacy boundaries, safe catalog parsing, policy analysis, templates and 26 offline regression tests. The standalone credential-stripped fixture runner accepts no deployment DSN and writes evidence only to a new private directory outside the repository:
+
+```bash
+python3 -m unittest discover -s skills/supabase-readonly-audit/scripts -p test_tools.py -v
+python3 scripts/rehearse-prepared-maintenance.py --output /tmp/circles-maintenance-evidence --postgres-bin /usr/lib/postgresql/16/bin
+```
+
+The recorded PostgreSQL 16.15 rehearsal passes 39 executed checks, confirms unchanged native/runtime boundaries, and explicitly treats the four-index readiness failure as the required coordination gate—not live operational parity. Raw Supabase query envelopes, exact usage statistics, credentials and failed-attempt logs remain private and are not included in GitHub.

@@ -1,0 +1,91 @@
+{
+  "status": "prepared_only_not_applied",
+  "baseline_admin_commit": "9535ce20ae3be6df79138bd480adc3d5b1763b6f",
+  "immutable_installed_bundle_sha256": "db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5",
+  "files": [
+    {
+      "file": "001_admin_trigger_search_paths.sql",
+      "bytes": 11320,
+      "sha256": "aaea0a111292fc209c45c8db6b64d2546603f05365d4e2c93d2f58fcd5a11516",
+      "production_applied": false,
+      "repository_path": "integration/prepared-maintenance-20261027/001_admin_trigger_search_paths.sql"
+    },
+    {
+      "file": "002_high_priority_fk_indexes.sql",
+      "bytes": 12082,
+      "sha256": "3bc4632b55dc8ad122485034da78ea75bc72610d27067c8b9629a685e543b0cd",
+      "production_applied": false,
+      "repository_path": "integration/prepared-maintenance-20261027/002_high_priority_fk_indexes.sql"
+    },
+    {
+      "file": "003_consolidate_duplicate_rls.sql",
+      "bytes": 28231,
+      "sha256": "26a717215fdbf3f62c7e1ae32c107b7ad42ee5eb7d23cdf30060f5ef1d17fb02",
+      "production_applied": false,
+      "repository_path": "integration/prepared-maintenance-20261027/003_consolidate_duplicate_rls.sql"
+    }
+  ],
+  "validation": {
+    "status": "passed",
+    "postgres_version": "psql (PostgreSQL) 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "production_postgres_version": "17.11 (prior audit)",
+    "version_mismatch_disclosed": true,
+    "executed_assertions": 39,
+    "checks": [
+      "fixture has no TCP listener",
+      "fixture source index baseline is 70",
+      "fixture source policy baseline is 96",
+      "search-path migration rejects SECURITY DEFINER drift",
+      "failed helper guard leaves both paths unset",
+      "both helper paths fixed to pg_catalog",
+      "helper bodies/owners/ACLs/security/language/result types unchanged",
+      "helper migration guarded replay is unchanged",
+      "policy migration rejects candidate predicate drift",
+      "failed policy guard does not remove other duplicates",
+      "policy migration rejects broadened canonical audit predicate",
+      "policy guard preserves quoted literal whitespace",
+      "exactly twelve enumerated duplicate policies removed",
+      "all remaining policies unchanged",
+      "source policy successor count is 86",
+      "admin policy successor count is 26",
+      "policy migration guarded replay unchanged",
+      "runtime-authorized metadata UPDATE still invokes fixed-path timestamp trigger",
+      "timestamp trigger still overwrites supplied update timestamp",
+      "matching active operator audit INSERT still allowed",
+      "audit INSERT rejects mismatched declared role",
+      "audit INSERT rejects nonexistent operator",
+      "audit INSERT rejects inactive operator",
+      "runtime audit mutation denied: UPDATE",
+      "owner audit immutable trigger rejects: UPDATE",
+      "runtime audit mutation denied: DELETE",
+      "owner audit immutable trigger rejects: DELETE",
+      "runtime audit mutation denied: TRUNCATE",
+      "owner audit immutable trigger rejects: TRUNCATE",
+      "runtime cannot read private source messages",
+      "runtime source role UPDATE remains denied",
+      "index preflight rejects a wrong-definition name collision",
+      "failed index preflight does not partially build other indexes",
+      "four concurrent indexes are valid and ready",
+      "source index successor count is 74",
+      "index rerun fails safely rather than accepting arbitrary existing names",
+      "all table/column ACLs and RLS flags unchanged",
+      "all policies unchanged by index creation",
+      "native/runtime catalog checks pass and exactly four new-index readiness gates are documented"
+    ],
+    "production_connections": false,
+    "production_changes": false,
+    "synthetic_fixture_only": true,
+    "real_http_session_or_provider_tested": false,
+    "cleanup_complete": true
+  },
+  "deployment_gates": [
+    "Separate exact-payload owner approval",
+    "PostgreSQL 17.11 isolated rehearsal",
+    "Accepted app/admin source index contracts and backup/readiness expectations for 70-to-74 index additions",
+    "Fresh metadata preflight and owner connection",
+    "Concurrent index commands must be top-level autocommit, not an apply_migration transaction"
+  ],
+  "skill_path": "skills/supabase-readonly-audit/SKILL.md",
+  "rehearsal_script_path": "scripts/rehearse-prepared-maintenance.py",
+  "private_raw_evidence_committed": false
+}
