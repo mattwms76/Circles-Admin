@@ -312,6 +312,52 @@ describe("accessibility enhancement DOM seams", () => {
     );
     expect(document.activeElement).not.toBe(search);
     expect(dialog.isConnected).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Close navigation" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Main navigation" })
+    ).toBeNull();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })
+    );
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("closes the compact drawer before Help or Connection takes focus", async () => {
+    const user = userEvent.setup();
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false;
+      },
+    })) as typeof window.matchMedia;
+    setAdmin();
+    render(React.createElement(App));
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    await user.click(screen.getByRole("button", { name: "Help & resources" }));
+
+    const guide = await screen.findByRole("dialog", {
+      name: "Thoughtful care, clear controls.",
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Main navigation" })
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Close navigation" })
+      ).toBeNull();
+      expect(guide.contains(document.activeElement)).toBe(true);
+    });
+    expect(document.querySelectorAll("[role='dialog']")).toHaveLength(1);
+    expect(document.activeElement).not.toBe(
+      document.querySelector("[aria-label='Open navigation']")
+    );
   });
 
   it("closes compact navigation after a route selection", async () => {
