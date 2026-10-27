@@ -536,8 +536,9 @@ async function loadDataPageForReader(
       );
     }
     case "circles": {
-      const allowPrivateCircle =
-        canReadPrivateBroadly(reader) || page.scope !== null;
+      // Exact scopes have already passed serialized scoped-read authority.
+      // Platform authority does not expand the unscoped directory or its count.
+      const allowPrivateCircle = page.scope !== null;
       const result = await paged(
         client,
         page,
@@ -560,7 +561,7 @@ async function loadDataPageForReader(
         page,
         result.rows,
         result.total,
-        "Private circle metadata is withheld except for exact authorized scope or source-platform administrators."
+        "Private circle metadata is withheld except for exact authorized scope."
       );
       if (
         reader.operatorRole !== "analyst" &&
