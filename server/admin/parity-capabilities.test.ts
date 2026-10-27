@@ -18,39 +18,45 @@ type Metadata = {
 };
 
 const functionContracts = [
-  ["native_require_actor", "uuid, text, text"],
+  ["native_require_actor", "uuid, text, text, text"],
   [
     "native_append_audit",
     "uuid, text, text, integer, uuid, text, text, text, text, text, jsonb",
   ],
   [
     "native_profile_correct",
-    "uuid, text, text, uuid, text, text, integer, text, text, text",
+    "uuid, text, text, text, uuid, text, text, integer, text, text, text",
   ],
   [
     "native_circle_home",
-    "uuid, text, text, uuid, text, text, integer, text, jsonb",
+    "uuid, text, text, text, uuid, text, text, integer, text, jsonb",
   ],
-  ["native_circle_pin", "uuid, text, text, uuid, text, text, integer, integer"],
+  [
+    "native_circle_pin",
+    "uuid, text, text, text, uuid, text, text, integer, integer",
+  ],
   [
     "native_membership_approve",
-    "uuid, text, text, uuid, text, text, integer, integer",
+    "uuid, text, text, text, uuid, text, text, integer, integer",
   ],
   [
     "native_membership_role",
-    "uuid, text, text, uuid, text, text, integer, integer, text",
+    "uuid, text, text, text, uuid, text, text, integer, integer, text",
   ],
   [
     "native_membership_remove",
-    "uuid, text, text, uuid, text, text, integer, integer",
+    "uuid, text, text, text, uuid, text, text, integer, integer",
   ],
   [
     "native_moderation_resolve",
-    "uuid, text, text, uuid, text, text, integer, integer, text",
+    "uuid, text, text, text, uuid, text, text, integer, integer, text",
   ],
-  ["native_stream_force_end", "uuid, text, text, uuid, text, text, integer"],
-  ["native_circle_home_read", "uuid, text, text, integer"],
-  ["native_assert_replay", "uuid, text, text, text, integer, integer"],
+  [
+    "native_stream_force_end",
+    "uuid, text, text, text, uuid, text, text, integer",
+  ],
+  ["native_circle_home_read", "uuid, text, text, text, integer"],
+  ["native_assert_replay", "uuid, text, text, text, text, integer, integer"],
 ] as const;
 
 const tableSelect = new Set([
@@ -571,7 +577,8 @@ describe("native capability catalogue readiness", () => {
     metadata.executorOwnedFunctions.push({
       schema_name: "public",
       proname: "native_circle_home",
-      argtypes: "uuid, text, text, uuid, text, text, integer, text, jsonb",
+      argtypes:
+        "uuid, text, text, text, uuid, text, text, integer, text, jsonb",
     });
     await expect(
       nativeCapabilityIssues(new MockCatalogClient(metadata))

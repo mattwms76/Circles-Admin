@@ -1,6 +1,11 @@
 import type { AdminOperator, AdminRole, AuditEntry } from "@shared/admin";
+import { ENV } from "../_core/env";
 import { AdminServiceError } from "./service";
-import type { AdminIdentity, AdminQueryClient } from "./types";
+import type {
+  AdminIdentity,
+  AdminQueryClient,
+  AdminTransactionalPool,
+} from "./types";
 
 const MAX_PAGE = 100_000;
 const MAX_PAGE_SIZE = 100;
@@ -131,21 +136,24 @@ async function rows(
  */
 async function requireCurrentControlOperator(
   client: AdminQueryClient,
-  actor: AdminIdentity
+  actor: AdminIdentity,
+  appId: string
 ): Promise<CurrentControlOperator> {
   const current = await rows(
     client,
     `SELECT o.role
-       FROM circles_admin.sessions s
-       JOIN circles_admin.operators o ON o.id = s.operator_id
+       FROM circles_admin.operators o
+       JOIN circles_admin.sessions s ON s.operator_id = o.id
       WHERE o.id = $1::uuid
         AND o.open_id = $2
         AND s.fingerprint = $3
+        AND s.app_id = $4
         AND s.revoked_at IS NULL
         AND s.expires_at > now()
         AND o.status = 'active'
-      LIMIT 1`,
-    [actor.operatorId, actor.openId, actor.sessionFingerprint]
+      LIMIT 1
+      FOR UPDATE OF o, s`,
+    [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const role = text(current[0]?.role);
   if (!ADMIN_ROLES.includes(role as AdminRole)) {
@@ -155,6 +163,48 @@ async function requireCurrentControlOperator(
     );
   }
   return { role: role as AdminRole };
+}
+
+function controlPageApplicationId(): string {
+  const appId = ENV.appId;
+  if (!appId)
+    throw new AdminServiceError(
+      503,
+      "Administrative control page is unavailable"
+    );
+  return appId;
+}
+
+/**
+ * Authorize and project through one client after operator-first/session-second
+ * row locks. READ COMMITTED makes a writer that commits while authorization is
+ * waiting visible to the fresh check; a writer that waits is serialized after
+ * the projection. Callers must use this client rather than the pool.
+ */
+async function withCurrentControlProjection<T>(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  work: (
+    client: AdminQueryClient,
+    current: CurrentControlOperator
+  ) => Promise<T>
+): Promise<T> {
+  const appId = controlPageApplicationId();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await client.query("SET LOCAL statement_timeout = '8s'");
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    const current = await requireCurrentControlOperator(client, actor, appId);
+    const result = await work(client, current);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 function pageOffset(page: number, pageSize: number): number {
@@ -189,96 +239,98 @@ function auditItem(row: Row): AuditEntry {
 }
 
 export async function loadTeamControlPage(
-  client: AdminQueryClient,
+  pool: AdminTransactionalPool,
   actor: AdminIdentity,
   rawQuery: unknown
 ): Promise<AdminControlPage<AdminOperator>> {
   const query = parsePageQuery(rawQuery);
-  const current = await requireCurrentControlOperator(client, actor);
-  if (current.role !== "owner" && current.role !== "admin") {
-    throw new AdminServiceError(
-      403,
-      "Admin team access is restricted to owners and admins"
-    );
-  }
+  return withCurrentControlProjection(pool, actor, async (client, current) => {
+    if (current.role !== "owner" && current.role !== "admin") {
+      throw new AdminServiceError(
+        403,
+        "Admin team access is restricted to owners and admins"
+      );
+    }
 
-  const items = await rows(
-    client,
-    `SELECT o.id::text, o.name, o.email, o.open_id, o.role, o.status, o.last_active_at
-       FROM circles_admin.operators o
-      WHERE ($1::text IS NULL OR o.role = $1)
-        AND ($2::text IS NULL OR (
-          o.name ILIKE $2 ESCAPE '\\'
-          OR o.email ILIKE $2 ESCAPE '\\'
-          OR o.open_id ILIKE $2 ESCAPE '\\'
-        ))
-      ORDER BY o.created_at DESC, o.id DESC
-      LIMIT $3 OFFSET $4`,
-    [
-      query.role ?? null,
-      query.q ? escapeLike(query.q) : null,
-      query.pageSize + 1,
-      pageOffset(query.page, query.pageSize),
-    ]
-  );
-  return {
-    items: items.slice(0, query.pageSize).map(teamItem),
-    page: query.page,
-    pageSize: query.pageSize,
-    hasNext: items.length > query.pageSize,
-  };
+    const items = await rows(
+      client,
+      `SELECT o.id::text, o.name, o.email, o.open_id, o.role, o.status, o.last_active_at
+         FROM circles_admin.operators o
+        WHERE ($1::text IS NULL OR o.role = $1)
+          AND ($2::text IS NULL OR (
+            o.name ILIKE $2 ESCAPE '\\'
+            OR o.email ILIKE $2 ESCAPE '\\'
+            OR o.open_id ILIKE $2 ESCAPE '\\'
+          ))
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT $3 OFFSET $4`,
+      [
+        query.role ?? null,
+        query.q ? escapeLike(query.q) : null,
+        query.pageSize + 1,
+        pageOffset(query.page, query.pageSize),
+      ]
+    );
+    return {
+      items: items.slice(0, query.pageSize).map(teamItem),
+      page: query.page,
+      pageSize: query.pageSize,
+      hasNext: items.length > query.pageSize,
+    };
+  });
 }
 
 export async function loadAuditControlPage(
-  client: AdminQueryClient,
+  pool: AdminTransactionalPool,
   actor: AdminIdentity,
   rawQuery: unknown
 ): Promise<AdminControlPage<AuditEntry>> {
   const query = parsePageQuery(rawQuery);
-  const current = await requireCurrentControlOperator(client, actor);
-  if (current.role === "analyst") {
-    throw new AdminServiceError(
-      403,
-      "Audit log access is not available to analysts"
+  return withCurrentControlProjection(pool, actor, async (client, current) => {
+    if (current.role === "analyst") {
+      throw new AdminServiceError(
+        403,
+        "Audit log access is not available to analysts"
+      );
+    }
+    const summaryOnly = current.role === "moderator";
+    const queryPattern = query.q ? escapeLike(query.q) : null;
+    const searchableColumns = summaryOnly
+      ? `a.actor_role ILIKE $2 ESCAPE '\\'
+            OR a.action ILIKE $2 ESCAPE '\\'
+            OR a.target_kind ILIKE $2 ESCAPE '\\'`
+      : `a.actor_name ILIKE $2 ESCAPE '\\'
+            OR a.action ILIKE $2 ESCAPE '\\'
+            OR a.target_kind ILIKE $2 ESCAPE '\\'
+            OR a.target_id ILIKE $2 ESCAPE '\\'
+            OR a.note ILIKE $2 ESCAPE '\\'`;
+    const items = await rows(
+      client,
+      `SELECT a.id::text,
+          ${summaryOnly ? "''::text" : "a.actor_name"} AS actor_name,
+          a.actor_role,
+          a.action,
+          a.target_kind,
+          ${summaryOnly ? "''::text" : "a.target_id"} AS target_id,
+          ${summaryOnly ? "'Audit details are redacted'::text" : "a.note"} AS note,
+          a.created_at
+         FROM circles_admin.audit a
+        WHERE ($1::text IS NULL OR a.actor_role = $1)
+          AND ($2::text IS NULL OR (${searchableColumns}))
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT $3 OFFSET $4`,
+      [
+        query.role ?? null,
+        queryPattern,
+        query.pageSize + 1,
+        pageOffset(query.page, query.pageSize),
+      ]
     );
-  }
-  const summaryOnly = current.role === "moderator";
-  const queryPattern = query.q ? escapeLike(query.q) : null;
-  const searchableColumns = summaryOnly
-    ? `a.actor_role ILIKE $2 ESCAPE '\\'
-          OR a.action ILIKE $2 ESCAPE '\\'
-          OR a.target_kind ILIKE $2 ESCAPE '\\'`
-    : `a.actor_name ILIKE $2 ESCAPE '\\'
-          OR a.action ILIKE $2 ESCAPE '\\'
-          OR a.target_kind ILIKE $2 ESCAPE '\\'
-          OR a.target_id ILIKE $2 ESCAPE '\\'
-          OR a.note ILIKE $2 ESCAPE '\\'`;
-  const items = await rows(
-    client,
-    `SELECT a.id::text,
-        ${summaryOnly ? "''::text" : "a.actor_name"} AS actor_name,
-        a.actor_role,
-        a.action,
-        a.target_kind,
-        ${summaryOnly ? "''::text" : "a.target_id"} AS target_id,
-        ${summaryOnly ? "'Audit details are redacted'::text" : "a.note"} AS note,
-        a.created_at
-       FROM circles_admin.audit a
-      WHERE ($1::text IS NULL OR a.actor_role = $1)
-        AND ($2::text IS NULL OR (${searchableColumns}))
-      ORDER BY a.created_at DESC, a.id DESC
-      LIMIT $3 OFFSET $4`,
-    [
-      query.role ?? null,
-      queryPattern,
-      query.pageSize + 1,
-      pageOffset(query.page, query.pageSize),
-    ]
-  );
-  return {
-    items: items.slice(0, query.pageSize).map(auditItem),
-    page: query.page,
-    pageSize: query.pageSize,
-    hasNext: items.length > query.pageSize,
-  };
+    return {
+      items: items.slice(0, query.pageSize).map(auditItem),
+      page: query.page,
+      pageSize: query.pageSize,
+      hasNext: items.length > query.pageSize,
+    };
+  });
 }

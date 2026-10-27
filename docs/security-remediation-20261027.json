@@ -1,0 +1,532 @@
+{
+  "baseline": "42b65063f8f09f2046df604f9f610cd036f2181f",
+  "issue_count": 29,
+  "status_counts": {
+    "source_fixed": 22,
+    "prepared_verified_not_applied": 4,
+    "partially_prepared_owner_gated": 1,
+    "decision_blocked": 2
+  },
+  "tests": {
+    "vitest_files": 51,
+    "vitest_tests": 388,
+    "full_pg17_pass_lines": 83,
+    "runtime_boundary_pass_lines": 18,
+    "executor_sealing_pass_lines": 8,
+    "production_only_runtime_assertions": 14,
+    "skill_tests": 26,
+    "index_review_tests": 5
+  },
+  "dependency_audit": {
+    "full": 0,
+    "production": 0,
+    "muted": false
+  },
+  "verification_stages": [
+    {
+      "name": "frozen-install",
+      "command": ["pnpm", "install", "--frozen-lockfile"],
+      "exit_code": 0,
+      "seconds": 2.57,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/frozen-install.log"
+    },
+    {
+      "name": "typescript",
+      "command": ["pnpm", "check"],
+      "exit_code": 0,
+      "seconds": 5.13,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/typescript.log"
+    },
+    {
+      "name": "tests",
+      "command": ["pnpm", "test"],
+      "exit_code": 0,
+      "seconds": 15.21,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/tests.log"
+    },
+    {
+      "name": "format",
+      "command": ["pnpm", "format:check"],
+      "exit_code": 0,
+      "seconds": 9.44,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/format.log"
+    },
+    {
+      "name": "release-policy",
+      "command": ["node", "scripts/check-release-security.mjs"],
+      "exit_code": 0,
+      "seconds": 0.06,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/release-policy.log"
+    },
+    {
+      "name": "build",
+      "command": ["pnpm", "build"],
+      "exit_code": 0,
+      "seconds": 9.23,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/build.log"
+    },
+    {
+      "name": "production-runtime",
+      "command": [
+        "python3",
+        "scripts/verify-production-runtime.py",
+        "--output",
+        "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/production-runtime"
+      ],
+      "exit_code": 0,
+      "seconds": 4.23,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/production-runtime.log"
+    },
+    {
+      "name": "postgres",
+      "command": ["bash", "scripts/rehearse-admin.sh"],
+      "exit_code": 0,
+      "seconds": 19.98,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/postgres.log"
+    },
+    {
+      "name": "runtime-boundary",
+      "exit_code": 0,
+      "seconds": 8.39,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-runtime-repair-1217/runtime-boundary.log",
+      "production_connected": false,
+      "replaces_failed_stage_only": true
+    },
+    {
+      "name": "executor-sealing",
+      "command": ["bash", "scripts/rehearse-executor-sealing.sh"],
+      "exit_code": 0,
+      "seconds": 4.07,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/executor-sealing.log"
+    },
+    {
+      "name": "dependency-audit-full",
+      "command": ["pnpm", "audit", "--json"],
+      "exit_code": 0,
+      "seconds": 1.92,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/dependency-audit-full.log"
+    },
+    {
+      "name": "dependency-audit-production",
+      "command": ["pnpm", "audit", "--prod", "--json"],
+      "exit_code": 0,
+      "seconds": 1.57,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/dependency-audit-production.log"
+    },
+    {
+      "name": "whitespace",
+      "command": ["git", "diff", "--check"],
+      "exit_code": 0,
+      "seconds": 0.03,
+      "log": "/home/ubuntu/audits/circles-security-fixes-20261027/final-verification-1213/whitespace.log"
+    }
+  ],
+  "original_full_verifier_exit": 1,
+  "reconciliation": "Original failed runtime-boundary stage is retained; repaired stage reran successfully. All other successful stages are reused without fabricated reruns.",
+  "immutable_sha256": {
+    "integration/circles-admin-security-install.sql": "db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5",
+    "shared/app-capabilities.generated.json": "d93efb58b44324deb30be09af70da1de711315b0550fc2eb61952f2d1221caa4",
+    "shared/app-parity-mappings.json": "f74136113bff4c7f9551f664f8efa4b76751e21fb3ee334000e062207454fc02",
+    "docs/supabase-schema-snapshot.json": "99445dc7584e050163f17d1ad481e27b139f773fb501151f75682c05aa68deef"
+  },
+  "sql_artifacts": [
+    {
+      "path": "integration/prepared-maintenance-20261027/001_admin_trigger_search_paths.sql",
+      "sha256": "da0e0817ff65738c7665da5fe2ce0248cd5014848cfcbe3a77b4126079f3d201",
+      "bytes": 11926,
+      "production_applied": false,
+      "artifact_type": "guarded_prepared_sql"
+    },
+    {
+      "path": "integration/prepared-maintenance-20261027/002_high_priority_fk_indexes.sql",
+      "sha256": "44c63070a9aea7954b2e4f9215eef3083111d9c0104a86fb200fed6d2c11e33b",
+      "bytes": 12774,
+      "production_applied": false,
+      "artifact_type": "guarded_prepared_sql"
+    },
+    {
+      "path": "integration/prepared-maintenance-20261027/003_consolidate_duplicate_rls.sql",
+      "sha256": "80a849d4ccfe875f79925c921fb0de38ba4b5ec58f3a097fee47cef14498caf5",
+      "bytes": 29395,
+      "production_applied": false,
+      "artifact_type": "guarded_prepared_sql"
+    },
+    {
+      "path": "integration/prepared-security-20261027/004_native_application_binding.sql",
+      "sha256": "8ceed766315fdd281239c2953751e158d304dce6e02fa96643eb96523e863793",
+      "bytes": 55273,
+      "production_applied": false,
+      "artifact_type": "guarded_prepared_sql"
+    },
+    {
+      "path": "integration/prepared-security-20261027/005_remaining_fk_indexes.sql",
+      "sha256": "80713005e312d82ed814c72d6d22ba93d075d6ac60166fdbb3976a97698ff250",
+      "bytes": 10570,
+      "production_applied": false,
+      "artifact_type": "guarded_prepared_sql"
+    },
+    {
+      "path": "integration/prepared-security-20261027/006_validate_source_constraints.sql",
+      "sha256": "c61a06b11ad8bf298226e2acf643259658f6bf96bedeb5d38f73395372d335ce",
+      "bytes": 13578,
+      "production_applied": false,
+      "artifact_type": "guarded_prepared_sql"
+    },
+    {
+      "path": "integration/prepared-security-20261027/007_publish_receipt_primary_key.sql",
+      "sha256": "0cd206c8c7da747ea8cd00770814e11082154d48aba58ff882300595d800b310",
+      "bytes": 9285,
+      "production_applied": false,
+      "artifact_type": "read_only_owner_decision_preflight"
+    }
+  ],
+  "source_review": "PASS_CONDITIONAL, no confirmed source blocker; later actual production-smoke and repaired runtime-boundary evidence are appended by parent",
+  "remote_ci": "not_yet_verified",
+  "docker_runtime": "not_locally_verified",
+  "live_database_modified": false,
+  "provider_accounts_modified": false,
+  "deployment_or_publication": false,
+  "issues": [
+    {
+      "id": "DEP-002",
+      "original_title": "Express resolves proxy-addr@2.0.7 affected by IPv4-mapped IPv6 trust-subnet spoofing",
+      "original_severity": "critical",
+      "status": "source_fixed",
+      "change": "Express4.22.3 resolves patched proxy-addr2.0.8 without a major-version routing migration.",
+      "source_paths": ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
+      "verification": "Resolved dependency graph and zero full/production audits; existing origin/route checks pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-001",
+      "original_title": "Outdated Axios dependency root resolves 34 advisories across Axios and HTTP helpers",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Axios1.21.0 with follow-redirects1.16.2 and form-data4.0.6 replaces affected HTTP resolutions.",
+      "source_paths": ["package.json", "pnpm-lock.yaml"],
+      "verification": "Fresh full and production audits report zero advisory entries; regression/types/build pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "C-AUTH-001",
+      "original_title": "Plain HTTP allowed origin",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Public allowed origins must be canonical HTTPS. Explicit loopback HTTP is local-only; public secure cross-site cookies are not downgraded from internal proxy transport.",
+      "source_paths": ["server/admin/config.ts", ".env.example"],
+      "verification": "HTTPS/HTTP allowlist, local-host and HSTS trust-config tests pass; no live origin/TLS configuration changed.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-003",
+      "original_title": "Express resolves path-to-regexp@0.1.12 with a multi-parameter route ReDoS condition",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Express resolves patched path-to-regexp0.1.13.",
+      "source_paths": ["pnpm-lock.yaml"],
+      "verification": "Fresh graph/audits and route regressions pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-005",
+      "original_title": "Drizzle ORM 0.44.6 is below the identifier-escaping SQL injection fix",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Retained Drizzle ORM updated to0.45.4; no live schema generation or migration was performed.",
+      "source_paths": ["package.json", "pnpm-lock.yaml"],
+      "verification": "Synthetic no-DB Drizzle Kit generation, fresh audits, strict TypeScript and build pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-006",
+      "original_title": "tRPC 11.6.0 remains below the Next App Router experimental caller fix",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Retained tRPC compatibility dependency updated to11.19.0; active standalone REST behavior remains unchanged.",
+      "source_paths": ["package.json", "pnpm-lock.yaml"],
+      "verification": "Fresh audits and regression/build checks pass; no Next App Router runtime claim.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-007",
+      "original_title": "Browser dashboard dependency chain includes lodash@4.17.21 through Recharts",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Recharts2 remains behavior-compatible and its Lodash resolution is4.18.0.",
+      "source_paths": ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
+      "verification": "Resolved graph, fresh audits and build pass; no Recharts3 migration.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-008",
+      "original_title": "mysql2@3.15.1 is affected but no active MySQL client path was found",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Retained mysql2 tooling updated to3.24.6; the admin runtime remains PostgreSQL-only.",
+      "source_paths": ["package.json", "pnpm-lock.yaml"],
+      "verification": "Fresh audits, synthetic Drizzle tooling and build pass; no MySQL service used.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-009",
+      "original_title": "Zod 4.1.12 is below the constrained-array memory exhaustion fix",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Zod updated to4.6.7 while retaining bounded input contracts.",
+      "source_paths": ["package.json", "pnpm-lock.yaml"],
+      "verification": "Validation regressions, strict TypeScript and fresh audits pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-010",
+      "original_title": "nanoid@5.1.6 is vulnerable but is used only in the development Vite branch",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Patched Nanoid5.1.16 and transitive3.3.20 replace the affected development resolutions.",
+      "source_paths": ["package.json", "pnpm-lock.yaml"],
+      "verification": "Fresh graph/audits and build pass; no development service restart.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-011",
+      "original_title": "Development and build tooling retains vulnerable roots excluded from the production-only audit",
+      "original_severity": "high",
+      "status": "source_fixed",
+      "change": "Vitest4.1.12 and reviewed scoped build-tool overrides eliminate remaining scan findings; package manager is pinned to pnpm10.34.5.",
+      "source_paths": ["package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"],
+      "verification": "Frozen install, full development-inclusive audit and production audit all pass with zero findings. No mute/allowlist or ignored install scripts.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "UI-01",
+      "original_title": "Browser-readable session-storage bearer compatibility path",
+      "original_severity": "medium",
+      "status": "source_fixed",
+      "change": "Browser-readable privileged bearer fallback is removed; requests use the HttpOnly application cookie, and retired storage is scrubbed without reading or transmitting it.",
+      "source_paths": [
+        "client/src/admin/useAdmin.ts",
+        "client/src/admin/SupabaseLogin.tsx"
+      ],
+      "verification": "DOM/storage regressions prove no Authorization fallback and early legacy-entry cleanup.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "UI-02",
+      "original_title": "Local logout cleanup waits for the network logout request to settle",
+      "original_severity": "medium",
+      "status": "source_fixed",
+      "change": "Local data/cache and request epochs are cleared before bounded remote revocation. Late completions cannot restore prior data; neither active logout route nor retained tRPC emits a late session-cookie deletion.",
+      "source_paths": [
+        "client/src/admin/useAdmin.ts",
+        "server/admin/routes.ts",
+        "server/_core/oauth.ts",
+        "server/routers.ts"
+      ],
+      "verification": "Stalled/rejected/aborted logout, newer-login epochs and both active-route delayed success/failure cookie-jar tests pass. A revoked cookie may remain physically present but is denied server-side; transport failure is visibly unconfirmed.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEP-004",
+      "original_title": "Express query parser resolves qs@6.13.0 despite the body-parser override resolving qs@6.16.1",
+      "original_severity": "medium",
+      "status": "source_fixed",
+      "change": "Both Express query parsing and retained body-parser protections resolve qs6.16.1.",
+      "source_paths": ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
+      "verification": "Fresh graph/audits and request-body/route regressions pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEL-002",
+      "original_title": "Dockerfile does not establish a non-root runtime identity",
+      "original_severity": "medium",
+      "status": "source_fixed",
+      "change": "Four-stage image source installs production-only dependencies and selects UID/GID10001 with owned dist/certificates. Development Vite/plugins load only within the development path.",
+      "source_paths": [
+        "Dockerfile",
+        "server/_core/vite.ts",
+        "scripts/verify-production-runtime.py"
+      ],
+      "verification": "Static image policy and14-check copied production-only runtime smoke pass. Actual Docker image construction/UID is still pending a Docker-capable CI runner.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEL-003",
+      "original_title": "Network-reachable development collector buffers request bodies without a limit or admission control",
+      "original_severity": "medium",
+      "status": "source_fixed",
+      "change": "Unused browser debug collector, HTML injection and unbounded log-ingest/file-write middleware are removed; required Vite/platform/Preview hooks remain.",
+      "source_paths": [
+        "vite.config.ts",
+        "client/public/__manus__/debug-collector.js deleted"
+      ],
+      "verification": "In-process Vite plus clean temporary production-build regression passes; no collector asset is emitted.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DB-OPS-04",
+      "original_title": "Eleven selected source constraints remain NOT VALID",
+      "original_severity": "medium",
+      "status": "prepared_verified_not_applied",
+      "change": "Prepared006 atomically validates exactly eleven named NOT VALID constraints only after exact metadata/owner guards; it never repairs or deletes rows.",
+      "source_paths": [
+        "integration/prepared-security-20261027/006_validate_source_constraints.sql"
+      ],
+      "verification": "Final PG17 matching-client17-check valid-history/future-write/invalid-history/rollback/definition-drift proof passes. Historical production conformance remains unknown; live validation changes convalidated expectations and needs coordinated approval.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "C-AUTH-002",
+      "original_title": "No source-visible exchange rate control",
+      "original_severity": "medium",
+      "status": "source_fixed",
+      "change": "Process-local auth admission bounds concurrency, socket-peer windows and memory. Forwarded IP headers are not trusted; provider work retains its lease until it settles after client disconnect.",
+      "source_paths": [
+        "server/_core/rate-limit.ts",
+        "server/_core/index.ts",
+        "server/admin/routes.ts",
+        "server/_core/oauth.ts"
+      ],
+      "verification": "Real local HTTP rejection, spoofed-header, disconnect/deferred-work, completion/error and map-cap tests pass; multi-instance WAF policy remains open.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "AUTH-20261027-01",
+      "original_title": "Snapshot projection does not recheck durable session/role at its data boundary",
+      "original_severity": "low",
+      "status": "source_fixed",
+      "change": "Snapshot and Team/Audit projections lock and recheck the current exact operator/OpenID/fingerprint/app tuple, active status, expiry and revocation before projection; current database role controls redaction.",
+      "source_paths": [
+        "server/admin/service.ts",
+        "server/admin/control-pages.ts",
+        "server/admin/routes.ts"
+      ],
+      "verification": "Real PG17 restricted-runtime7-check snapshot proof includes mixed tuple, revoked/foreign-app denial and serialized demotion. Trusted route fingerprint provenance and full PG17 source-runtime fixtures pass.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "X-UI-STACK-01",
+      "original_title": "Client error boundary renders raw exception stacks",
+      "original_severity": "low",
+      "status": "source_fixed",
+      "change": "Default error UI shows generic recovery copy and an opaque incident reference, not exception text/stack or automatic sensitive console logging.",
+      "source_paths": ["client/src/components/ErrorBoundary.tsx"],
+      "verification": "Synthetic credential-like sentinel and raw stack/pre elements are absent in DOM/static-render tests.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "X-EDGE-HEADERS-01",
+      "original_title": "Production HTTPS and browser response-security-header policy is not source-established and remains unverified at ingress",
+      "original_severity": "low",
+      "status": "source_fixed",
+      "change": "Versioned production nonce/self script CSP, nosniff, no-referrer and permissions policy are source-established. Only inline STYLE ATTRIBUTES are accommodated for React UI; script attributes/unsafe-eval remain blocked. Preview embedding remains allowed.",
+      "source_paths": [
+        "server/_core/http-security.ts",
+        "server/admin/config.ts",
+        ".env.example"
+      ],
+      "verification": "HTTP/React-markup tests and the actual copied production-only runtime smoke pass. HSTS needs separately trusted public HTTPS configuration; deployed edge/browser enforcement is not certified.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "AUTH-20261027-02",
+      "original_title": "Native action recheck is not independently application-ID bound",
+      "original_severity": "low",
+      "status": "prepared_verified_not_applied",
+      "change": "Prepared004 binds all eight native actions plus read/replay helpers to the server-derived app ID, removes eleven old unbound overloads atomically and preserves sealed roles/ACLs/locks.",
+      "source_paths": [
+        "integration/prepared-security-20261027/004_native_application_binding.sql",
+        "server/admin/parity-service.ts",
+        "server/admin/parity-capabilities.ts"
+      ],
+      "verification": "Real PG17 successor catalog passes with zero issues and own-app effects/foreign-app/revoked/expired/provider denials. Full integrated fixture loads the exact successor after immutable installer. Uninstalled live legacy catalog remains deliberately native-write-unready; no fallback.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DB-RLS-01",
+      "original_title": "Two invoker trigger helpers lack a fixed function search path",
+      "original_severity": "low",
+      "status": "prepared_verified_not_applied",
+      "change": "Prepared001 fixes only the two invoker-helper search paths while preserving bodies, ownership, security, ACLs and trigger wiring.",
+      "source_paths": [
+        "integration/prepared-maintenance-20261027/001_admin_trigger_search_paths.sql"
+      ],
+      "verification": "Final PG17 matching-client39-check maintenance fixture includes path/body/rollback/replay/audit/timestamp behavior; real PG16 rejects before persistent changes.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DB-PERF-02",
+      "original_title": "Twelve exact duplicate permissive RLS-policy combinations remain installed",
+      "original_severity": "low",
+      "status": "prepared_verified_not_applied",
+      "change": "Prepared003 retires exactly twelve equivalent permissive policies, preserves canonical predicates/restrictive client denial/native seals and immutable audit, and fails on drift.",
+      "source_paths": [
+        "integration/prepared-maintenance-20261027/003_consolidate_duplicate_rls.sql"
+      ],
+      "verification": "Final PG17 policy33-check and maintenance39-check rehearsals pass; predicate/collision/rollback/replay/version negatives pass. No live policy was removed.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DB-PERF-03",
+      "original_title": "Nine foreign keys lack a covering child-side index",
+      "original_severity": "low",
+      "status": "partially_prepared_owner_gated",
+      "change": "Five of nine FK candidates have guarded prepared statements: existing messages/comments/reports/moderationCases four plus circles.pinnedPostId. Three admin candidates remain recommendations; private.store_transactions requires its separate owner. No index was installed.",
+      "source_paths": [
+        "integration/prepared-maintenance-20261027/002_high_priority_fk_indexes.sql",
+        "integration/prepared-security-20261027/005_remaining_fk_indexes.sql",
+        "docs/security-fk-indexes-20261027.md"
+      ],
+      "verification": "Final PG17 matching-client18-check covering-index fixture and real PG16 version rejection pass. Combined optional selected-app expectation is70\u219275; current70-index app/admin/backup contract is unchanged. Individual concurrent commands require top-level autocommit.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEL-005",
+      "original_title": "Container base image is tag-pinned rather than digest-pinned",
+      "original_severity": "low",
+      "status": "source_fixed",
+      "change": "All four container stages use the verified official Node22-bookworm-slim multiarchitecture OCI digest, not a mutable tag alone.",
+      "source_paths": ["Dockerfile", "scripts/check-release-security.mjs"],
+      "verification": "Official registry digest/platform lookup and source policy checker pass; actual image build awaits CI.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DB-PERF-05",
+      "original_title": "Unused-index advisor notices lack sufficient workload context for removal",
+      "original_severity": "informational",
+      "status": "decision_blocked",
+      "change": "Added bounded offline dependency/workload-aware index review. Primary/unique/FK/constraint/replica identity/ambiguous-stat objects are kept; no automatic DDL/drop/action is emitted.",
+      "source_paths": [
+        "scripts/review-unused-indexes.py",
+        "docs/security-unused-index-review-20261027.md"
+      ],
+      "verification": "Five synthetic offline tests pass. The historical98 zero-scan notices remain observation-window/workload/reviewer/rollback decisions, not indexes safe to delete.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DB-DESIGN-06",
+      "original_title": "Publish receipt table has no primary key but has validated business uniqueness",
+      "original_severity": "informational",
+      "status": "decision_blocked",
+      "change": "Prepared007 is read-only catalog/aggregate preflight only. Existing publish-receipt business uniqueness does not justify inventing a surrogate key or changing another workflow owner\u2019s consumer contract.",
+      "source_paths": [
+        "integration/prepared-security-20261027/007_publish_receipt_primary_key.sql",
+        "docs/security-publish-key-20261027.md"
+      ],
+      "verification": "Synthetic PG17 preflight, shell syntax and read-only scan pass. No primary-key DDL is implemented; nullability/consumer/replication/owner decision remains required.",
+      "live_fixed_certified": false
+    },
+    {
+      "id": "DEL-006",
+      "original_title": "No versioned CI or deploy-policy configuration is present in the repository",
+      "original_severity": "informational",
+      "status": "source_fixed",
+      "change": "Validation-only GitHub workflow uses full-SHA action pins and contents:read permissions, frozen install, type/test/format/build/audit/production-smoke gates, isolated Buildx OCI SBOM/provenance checks and non-root network-isolated liveness.",
+      "source_paths": [
+        ".github/workflows/security.yml",
+        "scripts/check-release-security.mjs"
+      ],
+      "verification": "Local release policy and source checks pass. No exact-source hosted run/OCI artifact is claimed in this receipt; workflow contains no deployment/publication or secret references.",
+      "live_fixed_certified": false
+    }
+  ]
+}

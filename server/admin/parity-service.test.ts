@@ -658,7 +658,7 @@ describe("native actions", () => {
     const nativeCall = client.calls.find(call =>
       call.sql.includes("native_profile_correct")
     );
-    expect(nativeCall?.values?.slice(6)).toEqual([
+    expect(nativeCall?.values?.slice(7)).toEqual([
       42,
       astral.repeat(60),
       "@a",
@@ -678,7 +678,7 @@ describe("native actions", () => {
     const blankBioCall = client.calls
       .filter(call => call.sql.includes("native_profile_correct"))
       .at(-1);
-    expect(blankBioCall?.values?.[9]).toBe("");
+    expect(blankBioCall?.values?.[10]).toBe("");
 
     const rejected = poolFor(() => []);
     await expect(
@@ -796,7 +796,7 @@ describe("native actions", () => {
     const resolveCall = direct.client.calls.find(call =>
       call.sql.includes("native_moderation_resolve")
     );
-    expect(resolveCall?.values?.[5]).toBe("😀".repeat(500));
+    expect(resolveCall?.values?.[6]).toBe("😀".repeat(500));
 
     const rejected = poolFor(() => []);
     await expect(

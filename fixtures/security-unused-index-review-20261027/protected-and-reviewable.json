@@ -1,0 +1,164 @@
+{
+  "capture": {
+    "complete": true,
+    "source": "synthetic fixture only"
+  },
+  "review_context": {
+    "baseline": {
+      "reference": "fixture-baseline",
+      "captured_at": "2026-10-01T00:01:00Z"
+    },
+    "statistics_reset": {
+      "reference": "fixture-statistics-reset",
+      "observed_at": "2026-10-01T00:00:00Z"
+    },
+    "observation_window": {
+      "reference": "fixture-observation-window",
+      "started_at": "2026-10-02T00:00:00Z",
+      "ended_at": "2026-10-27T00:00:00Z",
+      "representative": true
+    },
+    "workload": {
+      "reference": "fixture-representative-workload",
+      "representative": true
+    },
+    "reviewer": {
+      "reference": "fixture-reviewer-decision",
+      "decision": "review"
+    },
+    "rollback": {
+      "reference": "fixture-rollback-plan",
+      "known": true
+    }
+  },
+  "indexes": [
+    {
+      "index_oid": "101",
+      "schema_name": "app",
+      "table_name": "accounts",
+      "index_name": "accounts_pkey",
+      "key_attnums": [1],
+      "is_primary": true,
+      "is_unique": true,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    },
+    {
+      "index_oid": "102",
+      "schema_name": "app",
+      "table_name": "accounts",
+      "index_name": "accounts_email_key",
+      "key_attnums": [2],
+      "is_primary": false,
+      "is_unique": true,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    },
+    {
+      "index_oid": "103",
+      "schema_name": "app",
+      "table_name": "orders",
+      "index_name": "orders_account_created_idx",
+      "key_attnums": [3, 4],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    },
+    {
+      "index_oid": "104",
+      "schema_name": "app",
+      "table_name": "orders",
+      "index_name": "orders_zero_scan_idx",
+      "key_attnums": [5],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    },
+    {
+      "index_oid": "105",
+      "schema_name": "app",
+      "table_name": "events",
+      "index_name": "events_exclusion_backing_idx",
+      "key_attnums": [6],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    },
+    {
+      "index_oid": "106",
+      "schema_name": "app",
+      "table_name": "events",
+      "index_name": "events_replica_identity_idx",
+      "key_attnums": [7],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": true,
+      "is_live": true
+    },
+    {
+      "index_oid": "107",
+      "schema_name": "app",
+      "table_name": "events",
+      "index_name": "events_invalid_idx",
+      "key_attnums": [8],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": false,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    },
+    {
+      "index_oid": "108",
+      "schema_name": "app",
+      "table_name": "events",
+      "index_name": "events_used_idx",
+      "key_attnums": [9],
+      "is_primary": false,
+      "is_unique": false,
+      "is_valid": true,
+      "is_ready": true,
+      "is_replica_identity": false,
+      "is_live": true
+    }
+  ],
+  "foreign_keys": [
+    {
+      "constraint_name": "orders_account_id_fkey",
+      "schema_name": "app",
+      "table_name": "orders",
+      "key_attnums": [3]
+    }
+  ],
+  "constraint_dependencies": [
+    {
+      "constraint_name": "events_no_overlap",
+      "index_oid": "105"
+    }
+  ],
+  "stats": [
+    { "index_oid": "101", "idx_scan": 0 },
+    { "index_oid": "102", "idx_scan": 0 },
+    { "index_oid": "103", "idx_scan": 0 },
+    { "index_oid": "104", "idx_scan": 0 },
+    { "index_oid": "105", "idx_scan": 0 },
+    { "index_oid": "106", "idx_scan": 0 },
+    { "index_oid": "107", "idx_scan": 0 },
+    { "index_oid": "108", "idx_scan": 4 }
+  ]
+}

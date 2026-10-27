@@ -3,8 +3,9 @@
 -- Purpose: consolidate exactly twelve duplicate PERMISSIVE RLS policies without
 -- changing policy semantics. This file is an approval/rehearsal artifact only.
 -- It does not edit the immutable installer or any applied migration.
--- Isolated PostgreSQL 16.15 rehearsal passed; PostgreSQL 17.11 rehearsal remains
--- outstanding. No production application or real-account validation was performed.
+-- The historical PostgreSQL 16.15 rehearsal is retained; the final guard-bearing
+-- artifact passed an isolated PostgreSQL 17.11 rehearsal. No production application
+-- or real-account validation was performed.
 -- Expected successor counts: circles_app 96 -> 86, circles_admin 28 -> 26 policies.
 -- Preserve historical approval receipts; record a separately approved successor.
 --
@@ -29,8 +30,9 @@
 --   * one transaction; bounded lock and statement waits;
 --   * ACCESS EXCLUSIVE locks on only the eleven relations whose policies are
 --     examined or changed, preventing concurrent policy DDL between guard/drop;
---   * current session must be table owner or a member of each table-owner role
---     (a superuser is also accepted);
+--   * every target table must retain the captured postgres owner, and the current
+--     session must be that owner or a member of its role (a superuser is also
+--     accepted);
 --   * every survivor must exactly match the approved role/kind/command/predicate;
 --   * a retirement policy may already be absent for safe replay, but it is never
 --     silently ignored when present with a mismatching definition;
@@ -40,6 +42,21 @@
 -- No SELECT below reads application rows. All reads are pg_catalog metadata.
 
 BEGIN;
+
+-- Execution is approved only for PostgreSQL 17.x. This must run before every
+-- persistent DROP POLICY in this prepared-only transaction.
+DO $pg17_version_preflight$
+DECLARE
+  v_server_version_num integer := pg_catalog.current_setting('server_version_num')::integer;
+BEGIN
+  IF v_server_version_num < 170000 OR v_server_version_num >= 180000 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'PostgreSQL 17.x is required for this prepared artifact',
+      DETAIL = 'server_version_num must be >= 170000 and < 180000.';
+  END IF;
+END;
+$pg17_version_preflight$;
 
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
@@ -64,6 +81,7 @@ DECLARE
   v_targets pg_catalog.jsonb;
   v_relations pg_catalog.jsonb;
   v_runtime_role_oid pg_catalog.oid;
+  v_expected_owner_role_oid pg_catalog.oid;
   v_audit_insert_check_expected_normalized pg_catalog.text;
 
   v_before_policy_json pg_catalog.jsonb;
@@ -224,8 +242,20 @@ $approved_audit_insert_check$,
       MESSAGE = 'required role circles_admin_runtime is absent; refusing RLS policy changes';
   END IF;
 
-  -- Verify exact table identity and that this session can act as every owner.
-  -- The superuser branch accommodates controlled DBA migration sessions.
+  SELECT r.oid
+    INTO v_expected_owner_role_oid
+    FROM pg_catalog.pg_roles AS r
+   WHERE r.rolname = 'postgres';
+
+  IF v_expected_owner_role_oid IS NULL THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'required postgres owner role is absent; refusing RLS policy changes';
+  END IF;
+
+  -- Verify exact table identity, the captured postgres owner identity, and
+  -- that this session can act as every owner. The superuser branch accommodates
+  -- controlled DBA migration sessions.
   WITH expected_relations AS (
     SELECT t.schemaname, t.tablename
       FROM pg_catalog.jsonb_to_recordset(v_relations)
@@ -249,6 +279,7 @@ $approved_audit_insert_check$,
     FROM actual_relations AS a
    WHERE a.relation_oid IS NULL
       OR a.relkind NOT IN ('r', 'p')
+      OR a.relowner <> v_expected_owner_role_oid
       OR NOT (
         pg_catalog.pg_has_role(current_user, a.relowner, 'USAGE')
         OR COALESCE((
@@ -261,7 +292,7 @@ $approved_audit_insert_check$,
   IF v_bad_count <> 0 THEN
     RAISE EXCEPTION USING
       ERRCODE = 'P0001',
-      MESSAGE = 'target relation is missing, not a table, or current session lacks table-owner authority';
+      MESSAGE = 'target relation is missing, not a table, has an unexpected owner, or current session lacks table-owner authority';
   END IF;
 
   -- Complete policy catalog snapshot for the eleven touched relations. It

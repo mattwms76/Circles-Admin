@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { nativeCapabilityIssues } from "../server/admin/parity-capabilities";
 import { runtimeBoundaryIssues } from "../server/admin/runtime-boundary";
+import {
+  EXPECTED_SUCCESSOR_STAGE_ISSUES,
+  legacyNativeBaselineIssues,
+} from "./prepared-maintenance-legacy-native-catalog";
 
 const socket = process.env.REHEARSAL_SOCKET;
 const port = Number(process.env.REHEARSAL_PORT ?? "55479");
@@ -75,12 +80,43 @@ try {
   );
 
   await check(
-    "authenticated readiness sees the sealed runtime and executor catalogues",
+    "installed runtime and legacy executor are sealed; successor absence is explicit",
     async () => {
       assert.deepEqual(await runtimeBoundaryIssues(runtime), []);
-      assert.deepEqual(await nativeCapabilityIssues(runtime), []);
+      assert.deepEqual(await legacyNativeBaselineIssues(owner), []);
+      assert.deepEqual(
+        [...(await nativeCapabilityIssues(runtime))].sort(),
+        [...EXPECTED_SUCCESSOR_STAGE_ISSUES].sort()
+      );
     }
   );
+
+  if (process.env.REHEARSE_APP_BOUND_NATIVE === "1") {
+    await check(
+      "fixture-only PostgreSQL17 successor retains runtime and executor sealing",
+      async () => {
+        const version = Number(
+          (await owner.query("SHOW server_version_num")).rows[0]
+            .server_version_num
+        );
+        assert(
+          version >= 170000 && version < 180000,
+          "Prepared successor requires PostgreSQL17"
+        );
+        await owner.query(
+          readFileSync(
+            new URL(
+              "../integration/prepared-security-20261027/004_native_application_binding.sql",
+              import.meta.url
+            ),
+            "utf8"
+          )
+        );
+        assert.deepEqual(await runtimeBoundaryIssues(runtime), []);
+        assert.deepEqual(await nativeCapabilityIssues(runtime), []);
+      }
+    );
+  }
 
   // The installed parity ACL is SELECT-only on operators. Temporarily grant DML
   // in this disposable cluster so 0005's RLS and trigger denials are exercised

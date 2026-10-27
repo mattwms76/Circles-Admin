@@ -1,6 +1,4 @@
 import { TRPCError } from "@trpc/server";
-import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
@@ -22,17 +20,16 @@ export const appRouter = router({
           message: "Logout request was not accepted",
         });
       }
-      const cookieOptions = getSessionCookieOptions(ctx.req);
       try {
         await sdk.revokeRequestSessions(ctx.req);
       } catch {
-        ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
         throw new TRPCError({
           code: "SERVICE_UNAVAILABLE",
           message: "Logout is temporarily unavailable",
         });
       }
-      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      // Never let a delayed old response invalidate a newer same-name cookie.
+      // Durable revocation, not a browser cookie deletion, is the auth boundary.
       return { success: true } as const;
     }),
   }),

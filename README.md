@@ -4,7 +4,7 @@ A standalone React/TypeScript console for the Circles mobile app, with a separat
 
 ## Setup and maintenance
 
-Use Node.js 22 and pinned pnpm 10.18.0:
+Use Node.js 22 and pinned pnpm 10.34.5:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -76,7 +76,23 @@ The complete [reusable audit/preparation skill](skills/supabase-readonly-audit/S
 
 ```bash
 python3 -m unittest discover -s skills/supabase-readonly-audit/scripts -p test_tools.py -v
-python3 scripts/rehearse-prepared-maintenance.py --output /tmp/circles-maintenance-evidence --postgres-bin /usr/lib/postgresql/16/bin
+python3 scripts/rehearse-prepared-maintenance.py --output /tmp/circles-maintenance-evidence --postgres-bin /usr/lib/postgresql/17/bin
 ```
 
-The recorded PostgreSQL 16.15 rehearsal passes 39 executed checks, confirms unchanged native/runtime boundaries, and explicitly treats the four-index readiness failure as the required coordination gate—not live operational parity. Raw Supabase query envelopes, exact usage statistics, credentials and failed-attempt logs remain private and are not included in GitHub.
+The original PostgreSQL 16.15/39-check receipt is historical evidence for the earlier draft bytes. Current executable drafts reject non-17 servers before DDL and pass the matching PostgreSQL 17.11/39-check maintenance rehearsal. The catalog checker explicitly distinguishes the legacy installed native contract, the uninstalled app-bound successor and four planned index gates—never live operational parity. Raw Supabase query envelopes, exact usage statistics, credentials and failed-attempt logs remain private and are not included in GitHub.
+
+## Security remediation — source and prepared changes only
+
+The [29-issue remediation receipt](docs/security-remediation-20261027.md) distinguishes source fixes, tested prepared SQL, decision-blocked items and unverified deployment gates. Browser-readable privileged bearer fallback is retired; logout clears local state immediately and never emits a late cookie deletion that can invalidate a newer login. Snapshot projections recheck the current durable operator/session tuple inside their transaction. Public allowed origins require HTTPS; explicit local loopback HTTP remains local-only. Production CSP and process-local auth admission bounds preserve embedded Preview.
+
+The [new prepared security artifacts](integration/prepared-security-20261027/) include the application-bound native successor, one additional home-pin index candidate, guarded historical-constraint validation and a read-only publish-key preflight. They are outside automatic migrations and **not installed**. Current source requires the app-bound native signatures and deliberately reports native writes unready against the installed legacy signatures; no unsafe fallback is provided. Activating successor004 requires a controlled source/SQL release window and exact owner approval. The original four-index proposal is70→74; together with the optional home-pin index it is70→75, pending app/admin/backup contract coordination. Three admin FK candidates and the private transaction FK candidate remain owner/workload decisions, not automatic DDL. The98 unused-index notices do not authorize index deletion.
+
+```bash
+# POSTGRES_BIN must point to PostgreSQL17 binaries. Matching private libpq, if
+# necessary, may be supplied through LD_LIBRARY_PATH for this subprocess only.
+POSTGRES_BIN=/usr/lib/postgresql/17/bin python3 scripts/verify-enhancements.py /tmp/circles-security-verification
+python3 scripts/verify-production-runtime.py --output /tmp/circles-production-smoke
+node scripts/check-release-security.mjs
+```
+
+The full verifier requires the app-bound successor only inside its disposable fixture, strips provider/database credentials and rejects missing PostgreSQL17 instead of reporting skipped native checks as passed. The production smoke test starts a copied build with production-only dependencies and no database configuration; it is not Docker/UID or browser certification. Digest-pinned non-root Docker and a validation-only least-privileged GitHub workflow do not deploy or publish anything. HSTS requires separately reviewed `CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN`; no gateway, certificate, domain or runtime settings were changed by this task.

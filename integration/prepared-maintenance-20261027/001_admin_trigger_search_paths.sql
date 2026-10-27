@@ -3,14 +3,30 @@
 -- Immutable baseline SHA-256: db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5
 -- Saved catalog reference: circles-database-readonly-20261027-0949/trigger-helpers-rows.json.
 --
--- Validation: isolated PostgreSQL 16.15 rehearsal passed. PostgreSQL 17.11 rehearsal
--- remains outstanding before production approval. No live database was read or changed
--- while preparing or rehearsing these artifacts; execution requires separate approval.
+-- Validation: the historical isolated PostgreSQL 16.15 rehearsal is retained. The final
+-- guard-bearing artifact passed an isolated PostgreSQL 17.11 rehearsal. No live database
+-- was read or changed while preparing or rehearsing these artifacts; execution requires
+-- separate approval.
 --
 -- Scope: this changes only the per-function search_path setting. It does not replace a
 -- body, alter ownership, toggle SECURITY DEFINER/INVOKER, or modify function ACLs.
 
 BEGIN;
+
+-- Execution is approved only for PostgreSQL 17.x. This must run before every
+-- persistent ALTER in this prepared-only transaction.
+DO $pg17_version_preflight$
+DECLARE
+  v_server_version_num integer := pg_catalog.current_setting('server_version_num')::integer;
+BEGIN
+  IF v_server_version_num < 170000 OR v_server_version_num >= 180000 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'PostgreSQL 17.x is required for this prepared artifact',
+      DETAIL = 'server_version_num must be >= 170000 and < 180000.';
+  END IF;
+END;
+$pg17_version_preflight$;
 
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '10min';

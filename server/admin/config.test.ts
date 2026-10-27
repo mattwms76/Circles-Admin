@@ -3,6 +3,7 @@ import {
   getAdminConfigurationStatus,
   getAdminPoolConfig,
   isAllowedAdminOrigin,
+  trustedAdminPublicHttpsOrigin,
 } from "./config";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -60,5 +61,54 @@ describe("admin credential policy", () => {
       false
     );
     expect(isAllowedAdminOrigin(undefined, env)).toBe(false);
+  });
+
+  it("fails closed for public HTTP origins while retaining explicitly configured loopback development origins", () => {
+    const productionLikeEnv = {
+      NODE_ENV: "production",
+      CIRCLES_ADMIN_FRONTEND_ORIGINS: [
+        "http://admin.example.test",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://[::1]:5173",
+      ].join(","),
+    };
+    expect(
+      isAllowedAdminOrigin("http://admin.example.test", productionLikeEnv)
+    ).toBe(false);
+    expect(
+      isAllowedAdminOrigin("http://localhost:5173", productionLikeEnv)
+    ).toBe(true);
+    expect(
+      isAllowedAdminOrigin("http://127.0.0.1:5173", productionLikeEnv)
+    ).toBe(true);
+    expect(isAllowedAdminOrigin("http://[::1]:5173", productionLikeEnv)).toBe(
+      true
+    );
+    expect(
+      isAllowedAdminOrigin("http://localhost.evil:5173", productionLikeEnv)
+    ).toBe(false);
+  });
+
+  it("requires an allowlisted explicit HTTPS public origin before HSTS can be enabled", () => {
+    const env = {
+      CIRCLES_ADMIN_FRONTEND_ORIGIN: "https://admin.example.test",
+      CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN: "https://admin.example.test",
+    };
+    expect(trustedAdminPublicHttpsOrigin(env)).toBe(
+      "https://admin.example.test"
+    );
+    expect(
+      trustedAdminPublicHttpsOrigin({
+        CIRCLES_ADMIN_FRONTEND_ORIGIN: "https://admin.example.test",
+        CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN: "http://localhost:5173",
+      })
+    ).toBeNull();
+    expect(
+      trustedAdminPublicHttpsOrigin({
+        CIRCLES_ADMIN_FRONTEND_ORIGIN: "https://admin.example.test",
+        CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN: "https://different.example.test",
+      })
+    ).toBeNull();
   });
 });

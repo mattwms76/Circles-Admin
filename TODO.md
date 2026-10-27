@@ -178,3 +178,38 @@ Cleanup implementation19ecd65646974948a37833ec58c78806616d216f pushed to Circles
 - [x] Create/update the reusable read-only audit skill with explicit migration-preparation boundaries and offline regression tools; preserve portable credential-stripped local rehearsal scripts. PostgreSQL 16.15 executes 39 checks with complete cleanup; skill regression suite has 26 passes. Existing readiness intentionally rejects exactly four planned new indexes. No PostgreSQL 17/live-account/provider/deployment proof is claimed.
 - [x] Save the complete prepared SQL, public audit findings, exact hashes, validation notes, reusable skill and portable fixture tooling to the separate admin repository for the owner's commit/push request; exclude private envelopes, credentials, caches and raw failed-attempt logs.
 - [ ] Any live application requires separate exact-payload approval, PostgreSQL 17.11 isolated rehearsal, current owner/catalog verification, coordinated accepted app/admin index and backup/readiness contracts (70 to 74), and an autocommit execution path for concurrent indexes. No ordinary identity/reader/handoff/provider/runtime/account activation is authorized by source saving.
+
+## Security audit remediation — 29 findings, 27 October 2026
+
+- [x] DEP-002: resolve patched proxy-addr and preserve safe trust-proxy behavior with mapped-address regression checks.
+- [x] DEP-001: resolve patched Axios/follow-redirects/form-data while retaining fixed OAuth endpoints, timeout and identity semantics; verify fresh dependency audits.
+- [x] C-AUTH-001: reject public plain-HTTP allowed origins while retaining explicit safe local development; verify origin/cookie invariants.
+- [x] DEP-003: resolve patched path-to-regexp without changing route behavior; retain route-shape coverage.
+- [x] DEP-005: patch/remove vulnerable Drizzle runtime dependency without breaking retained schema/tooling.
+- [x] DEP-006: patch/remove vulnerable tRPC compatibility dependency without changing public admin REST contracts.
+- [x] DEP-007: eliminate affected Lodash resolution through charts and verify dashboard/build compatibility.
+- [x] DEP-008: patch/remove affected mysql2 while preserving required Drizzle configuration and PostgreSQL-only runtime.
+- [x] DEP-009: patch Zod and retain bounded input semantics and compatibility.
+- [x] DEP-010: patch/reclassify Nanoid and retain development cache-busting behavior.
+- [x] DEP-011: update vulnerable development/build tooling with pinned manager, reviewed lifecycles, immutable lock and fresh full/production audit results.
+- [x] UI-01: remove browser-readable privileged bearer fallback; privileged calls use HttpOnly cookie, stale compatibility entries are scrubbed and never sent.
+- [x] UI-02: clear live account/data and invalidate epochs immediately on logout; bound remote revocation and prevent late results restoring data or clearing a newer account.
+- [x] DEP-004: patch Express query-parser qs independently of retained body-parser protections.
+- [x] DEL-002: establish ownership-correct non-root container runtime; verify the build and effective identity where local tooling supports it, distinguishing deployment evidence.
+- [x] DEL-003: remove/bound and restrict development logging collector before buffering; production contains no collector and Preview port remains3000.
+- [x] DB-OPS-04: prepare guarded validation for11 named NOT VALID constraints with synthetic PostgreSQL17 proof and explicit historical-data/live-change gates; never repair/delete production rows automatically.
+- [x] C-AUTH-002: bound auth exchange request rate, global concurrency and tracking memory without trusting spoofed forwarded IPs; verify rejection/error/cleanup paths.
+- [x] AUTH-20261027-01: serialize durable session/operator/current-role recheck before bounded snapshot projection, binding app ID/OpenID/fingerprint/status/revocation/expiry and testing demotion/revocation interleavings.
+- [x] X-UI-STACK-01: show generic incident reference instead of raw exception text/stack and prevent credential-like content entering default logs/UI.
+- [x] X-EDGE-HEADERS-01: version and test CSP/nosniff/referrer/permissions/HTTPS policy without breaking cross-site Preview; deployed TLS/edge headers remain separately unverified.
+- [x] AUTH-20261027-02: prepare and verify independently app-ID-bound sealed native successor and congruent server precheck, without rewriting installed SQL, broadening executor grants or silently activating live integration.
+- [x] DB-RLS-01: verify exact two-helper search-path successor on PostgreSQL17, preserving body/owner/invoker/ACL/trigger wiring; live application remains approval-gated.
+- [x] DB-PERF-02: verify exact12 duplicate-policy retirements on PostgreSQL17 with equivalent survivors and preserved restrictive/lock/audit policy boundaries; current live policy contract remains unchanged.
+- [ ] DB-PERF-03: prepare nine explicit covering-FK index candidates with collision/validity guards, separate autocommit commands and successor contract/owner coordination; do not apply or promise workload gains.
+- [x] DEL-005: pin verified container base digest and establish deterministic digest validation/refresh instructions without publication.
+- [ ] DB-PERF-05: add bounded workload/dependency-aware review of98 unused-index notices; forbid automatic deletion and keep insufficiently evidenced removal decisions open.
+- [ ] DB-DESIGN-06: review existing publish receipt uniqueness and prepare a guarded primary-key proposal only if compatible with current nullability/consumer contract; retain separate publish-owner and live-change approval.
+- [x] DEL-006: add least-privileged versioned build/test/audit/container/SBOM checks with pinned action/tool inputs; no deploy, secrets exposure or new public service.
+- [ ] Final integrated verification/review/save: preserve db5ba7c installer, app manifest/mappings and separate mobile source; report exact checks, each29 outcome and unresolved production/owner/workload gates.
+
+Verified local outcome: 388tests/51files, strict types/frozen install/format/build/release-policy/zero full and production audits, 83PG17 source/runtime checks, 18runtime boundary checks, 8executor checks and 14production-only smoke assertions pass. Four database checkmarks mean prepared-only verification, not live installation. FK proposals remain partial; unused-index removal and publish-key decisions stay open. Exact-source remote CI/OCI and live activation remain unverified until separately recorded.

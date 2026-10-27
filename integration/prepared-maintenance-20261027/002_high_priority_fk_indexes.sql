@@ -4,8 +4,9 @@
 -- Saved catalog references: circles-database-readonly-20261027-0949/indexes-rows.json and
 -- circles-database-readonly-20261027-0949/constraints-rows.json.
 --
--- Validation: isolated PostgreSQL 16.15 concurrent-build rehearsal passed; PostgreSQL 17.11
--- rehearsal remains outstanding before production approval. No live database was accessed.
+-- Validation: the historical isolated PostgreSQL 16.15 concurrent-build rehearsal is
+-- retained. The final guard-bearing artifact passed an isolated PostgreSQL 17.11 rehearsal.
+-- No live database was accessed.
 -- DEPLOYMENT GATE: the current app/admin captured source index contract is 70 indexes.
 -- These four additions produce 74 and the existing admin readiness check correctly rejects
 -- them as unexpected indexes. Coordinate accepted app/admin schema/backup expectations
@@ -13,7 +14,8 @@
 --
 -- EXECUTION PROTOCOL (mandatory):
 --   1. Use the table/schema owner role in a maintenance window that excludes concurrent DDL.
---   2. Keep client autocommit ON. Run the two SET commands and the preflight DO block below
+--   2. Keep client autocommit ON. Run the PostgreSQL-major preflight, the two SET commands,
+--      and the catalog preflight DO block below
 --      as separate top-level commands in one session.
 --   3. After the preflight succeeds, run EACH CREATE INDEX CONCURRENTLY command below as its
 --      own top-level autocommit command. Do not send this file as one multi-statement string,
@@ -23,6 +25,21 @@
 -- The preflight deliberately rejects an existing proposed name or any index whose first key
 -- already covers the target child FK column. It uses plain CREATE INDEX CONCURRENTLY, never
 -- blind IF NOT EXISTS, so a metadata race fails visibly rather than silently accepting drift.
+
+-- Run this PostgreSQL-major preflight as one standalone top-level statement before every
+-- other command in this file and before any CREATE INDEX CONCURRENTLY command.
+DO $pg17_version_preflight$
+DECLARE
+  v_server_version_num integer := pg_catalog.current_setting('server_version_num')::integer;
+BEGIN
+  IF v_server_version_num < 170000 OR v_server_version_num >= 180000 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = 'P0001',
+      MESSAGE = 'PostgreSQL 17.x is required for this prepared artifact',
+      DETAIL = 'server_version_num must be >= 170000 and < 180000.';
+  END IF;
+END;
+$pg17_version_preflight$;
 
 -- Run this as one standalone top-level statement in the same autocommit session.
 SET lock_timeout = '5s';

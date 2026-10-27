@@ -7,6 +7,12 @@ import type { AdminIdentity } from "../server/admin/types";
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only an isolated rehearsal Unix socket is accepted.");
+const appId = process.env.MANUS_PROJECT_ID ?? "";
+if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
+  throw new Error(
+    "The Supabase native rehearsal requires the app-bound PostgreSQL 17 fixture."
+  );
+}
 
 const options = { host: socket, port: 55439, database: "postgres", max: 2 };
 const owner = new Pool({ ...options, user: "postgres" });
@@ -262,8 +268,8 @@ try {
 
   await runtime.query(
     `INSERT INTO circles_admin.sessions (fingerprint,operator_id,app_id,expires_at)
-     VALUES ($1,$2,'circles-admin-rehearsal',$3)`,
-    [durableFingerprint, valid.operatorId, durableExpiresAt]
+     VALUES ($1,$2,$3,$4)`,
+    [durableFingerprint, valid.operatorId, appId, durableExpiresAt]
   );
 
   await check(
@@ -272,8 +278,8 @@ try {
       const legacyFingerprint = fingerprint("b");
       await runtime.query(
         `INSERT INTO circles_admin.sessions (fingerprint,operator_id,app_id,expires_at)
-       VALUES ($1,$2,'circles-admin-rehearsal',$3)`,
-        [legacyFingerprint, valid.operatorId, plusMinutes(30)]
+       VALUES ($1,$2,$3,$4)`,
+        [legacyFingerprint, valid.operatorId, appId, plusMinutes(30)]
       );
       assert.equal(
         (
@@ -340,8 +346,8 @@ try {
         1
       );
       const home = await runtime.query(
-        `SELECT circles_admin.native_circle_home_read($1::uuid,$2,$3,$4) AS home`,
-        [valid.operatorId, valid.openId, durableFingerprint, circleId]
+        `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int) AS home`,
+        [valid.operatorId, valid.openId, durableFingerprint, appId, circleId]
       );
       assert.equal(home.rows[0].home.welcomeMessage, "Bounded fixture home");
       const settings = (
@@ -433,8 +439,8 @@ try {
       );
       await assert.rejects(
         runtime.query(
-          `SELECT circles_admin.native_circle_home_read($1::uuid,$2,$3,$4)`,
-          [valid.operatorId, valid.openId, durableFingerprint, circleId]
+          `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int)`,
+          [valid.operatorId, valid.openId, durableFingerprint, appId, circleId]
         )
       );
       const settings = (
@@ -489,8 +495,8 @@ try {
       );
       await assert.rejects(
         runtime.query(
-          `SELECT circles_admin.native_circle_home_read($1::uuid,$2,$3,$4)`,
-          [valid.operatorId, valid.openId, durableFingerprint, circleId]
+          `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int)`,
+          [valid.operatorId, valid.openId, durableFingerprint, appId, circleId]
         )
       );
       const settings = (

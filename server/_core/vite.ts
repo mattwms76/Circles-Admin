@@ -3,10 +3,14 @@ import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
-import { createServer as createViteServer } from "vite";
-import viteConfig from "../../vite.config";
+import type { UserConfig } from "vite";
 
 export async function setupVite(app: Express, server: Server) {
+  // Production installs intentionally omit Vite and its build plugins. Resolve
+  // them only inside this development path, never as server-entry imports.
+  const { createServer: createViteServer } = await import("vite");
+  const configPath = path.resolve(import.meta.dirname, "../../vite.config.ts");
+  const viteConfig = (await import(configPath)).default as UserConfig;
   const serverOptions = {
     middlewareMode: true,
     hmr: { server },

@@ -18,7 +18,7 @@ Do not edit, regenerate or rerun that installer to implement these drafts. Final
 
 ## Required gates before production approval/application
 
-1. **PostgreSQL 17 rehearsal:** actual execution here used PostgreSQL **16.15**. The earlier production audit reported 17.11. Version-specific isolated execution of the final files on 17 remains outstanding; no live-version or real-account proof is claimed.
+1. **PostgreSQL 17 rehearsal:** the historical PostgreSQL **16.15** receipt is retained. The final guard-bearing `001`/`002`/`003` bundle passed a credential-stripped, socket-only PostgreSQL **17.11** fixture with a matching PostgreSQL 17.11 client. This is isolated fixture evidence only; no live-version or real-account proof is claimed.
 2. **Index-contract coordination:** the captured app/admin source contract has **70 indexes**. Draft 002 produces **74**. The existing admin readiness checker correctly rejects the four additions as unexpected indexes. Coordinate accepted app/admin schema manifests and applicable backup/readiness inventories before any live index change. No app source was silently edited to accommodate this proposal.
 3. **Explicit payload approval:** review the exact final hashes, selected files, impact, lock budget, target project, execution method and recovery plan. Re-confirm current catalog guards and object ownership using authorized read-only metadata. Generation/local testing is not installation authorization.
 4. **Controlled owner session:** 001 requires `current_user = postgres`; 002 requires actual schema/table ownership; 003 accepts the defined owner authority/superuser case. Never supply the admin runtime or client credentials for these migrations.
@@ -42,11 +42,11 @@ Draft 001 fixes configuration only and retains both invoker function bodies, exe
 
 ## Actual validation evidence
 
-The final exact SQL files passed **39 executed checks** in a fresh disposable PostgreSQL 16.15 cluster with no TCP listener, only synthetic schema/auth/operator fixtures and stripped provider/database/signing environment. The cluster was stopped and removed successfully.
+The final exact `001`/`002`/`003` SQL files passed **39 executed checks** in a fresh disposable PostgreSQL 17.11 cluster with no TCP listener, only synthetic schema/auth/operator fixtures and stripped provider/database/signing environment. The matching PostgreSQL 17.11 client and cluster were stopped and removed successfully. The earlier PostgreSQL 16.15 receipt remains historical evidence only.
 
 Checks cover helper security-mode rejection and replay, timestamp behavior for owner and runtime callers, candidate/canonical policy drift and quoted-literal protection, exact twelve-policy retirement and replay, active/inactive/mismatched/nonexistent operator audit insert behavior, runtime and owner immutable-audit mutation denial, private message denial, source-role write denial, wrong-definition index collision, no partial builds after failed preflight, four valid/ready concurrent indexes and unchanged policy/ACL/RLS metadata.
 
-The independent existing native/runtime catalog checker reports no boundary issues. The existing readiness checker reports exactly the four planned unexpected indexes and therefore remains not-ready, as intended until contract coordination. This is a documented gate, not a claimed clean operational parity pass.
+The fixture bridge proves the installed legacy native callable surface remains exactly sealed. Separately, the successor-only native checker emits exactly the twelve known uninstalled-`004` fail-closed gates; it is not treated as clean. Outside that intentional native staging boundary, readiness reports exactly the four planned unexpected indexes and remains not-ready until contract coordination. This is a documented gate, not a claimed clean operational parity pass.
 
 The final independent read-only review found no SQL source-level safety blocker for prepared artifacts; it retained the index-contract deployment block. Its skill-completeness question is resolved by the separately delivered updated `supabase-readonly-audit` skill. The review saw the earlier 36-check pass; the final runner added three focused checks and recorded 39.
 

@@ -8,6 +8,7 @@ import type {
   PlatformSettings,
 } from "@shared/admin";
 import { canAct } from "@shared/admin";
+import { ENV } from "../_core/env";
 import { isAdminEnforcementReady } from "./config";
 import {
   isRetiredLiveAdminActionType,
@@ -33,6 +34,20 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   maintenanceMode: false,
   maxUploadMb: 20,
   reportThreshold: 3,
+};
+
+type SnapshotIdentity = AdminActor & {
+  /** The route supplies these trusted fields from the authenticated SDK actor. */
+  operatorId?: string;
+  sessionFingerprint?: string;
+  isPlatformAdmin?: boolean;
+};
+
+type CurrentSnapshotOperator = {
+  operatorId: string;
+  name: string;
+  openId: string;
+  role: AdminActor["role"];
 };
 
 export class AdminServiceError extends Error {
@@ -119,15 +134,100 @@ async function rows(
   return (await client.query(sql, values)).rows;
 }
 
-export async function loadAdminSnapshot(
+function snapshotApplicationId(): string {
+  const appId = ENV.appId;
+  if (!appId)
+    throw new AdminServiceError(503, "Administrative snapshot is unavailable");
+  return appId;
+}
+
+function currentSnapshotRole(value: unknown): AdminActor["role"] | null {
+  return ["owner", "admin", "moderator", "analyst"].includes(String(value))
+    ? (value as AdminActor["role"])
+    : null;
+}
+
+/**
+ * Locks the current operator before its current durable session, matching the
+ * operator-first writer order. Under READ COMMITTED, a revoke or role change
+ * that commits while this query waits is visible to this fresh authorization
+ * statement; a change that waits instead is serialized after the projection.
+ */
+async function requireCurrentSnapshotOperator(
   client: AdminQueryClient,
-  actor: AdminActor & { isPlatformAdmin?: boolean }
+  actor: SnapshotIdentity,
+  appId: string
+): Promise<CurrentSnapshotOperator> {
+  if (!actor.operatorId || !actor.openId || !actor.sessionFingerprint) {
+    throw new AdminServiceError(
+      403,
+      "Administrative session is no longer authorized"
+    );
+  }
+  const current = await rows(
+    client,
+    `SELECT o.id::text AS operator_id, o.name, o.open_id, o.role
+       FROM circles_admin.operators o
+       JOIN circles_admin.sessions s ON s.operator_id = o.id
+      WHERE o.id = $1::uuid
+        AND o.open_id = $2
+        AND s.fingerprint = $3
+        AND s.app_id = $4
+        AND o.status = 'active'
+        AND s.revoked_at IS NULL
+        AND s.expires_at > now()
+      LIMIT 1
+      FOR UPDATE OF o, s`,
+    [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
+  );
+  const row = current[0];
+  const role = currentSnapshotRole(row?.role);
+  if (!row || !role) {
+    throw new AdminServiceError(
+      403,
+      "Administrative session is no longer authorized"
+    );
+  }
+  return {
+    operatorId: text(row.operator_id),
+    name: text(row.name),
+    openId: text(row.open_id),
+    role,
+  };
+}
+
+export async function loadAdminSnapshot(
+  pool: AdminTransactionalPool,
+  actor: SnapshotIdentity
 ): Promise<AdminSnapshot> {
   // This endpoint is an admin-local control-plane summary. It is deliberately
   // not a source projection or a source-readiness probe: scoped source reads
   // and native operations belong to the Mobile data workspace.
+  const appId = snapshotApplicationId();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await client.query("SET LOCAL statement_timeout = '8s'");
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    const current = await requireCurrentSnapshotOperator(client, actor, appId);
+    const snapshot = await loadCurrentAdminSnapshot(client, actor, current);
+    await client.query("COMMIT");
+    return snapshot;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function loadCurrentAdminSnapshot(
+  client: AdminQueryClient,
+  actor: SnapshotIdentity,
+  current: CurrentSnapshotOperator
+): Promise<AdminSnapshot> {
   const canReadLocalOperators =
-    actor.role === "owner" || actor.role === "admin";
+    current.role === "owner" || current.role === "admin";
   const canWriteLocalControlPlane = canReadLocalOperators;
   const teamRows = canReadLocalOperators
     ? await rows(
@@ -150,15 +250,15 @@ export async function loadAdminSnapshot(
   // receive no legacy summary rows; their dedicated audit route preserves the
   // same bounded-reader behavior.
   const auditRows =
-    actor.role === "analyst"
+    current.role === "analyst"
       ? []
       : await rows(
           client,
           `SELECT id::text,
-            ${actor.role === "moderator" ? "''::text" : "actor_name"} AS actor_name,
+            ${current.role === "moderator" ? "''::text" : "actor_name"} AS actor_name,
             actor_role, action, target_kind,
-            ${actor.role === "moderator" ? "''::text" : "target_id"} AS target_id,
-            ${actor.role === "moderator" ? "'Audit details are redacted'::text" : "note"} AS note,
+            ${current.role === "moderator" ? "''::text" : "target_id"} AS target_id,
+            ${current.role === "moderator" ? "'Audit details are redacted'::text" : "note"} AS note,
             created_at
           FROM circles_admin.audit ORDER BY created_at DESC LIMIT $1`,
           [AUDIT_LIMIT]
@@ -181,10 +281,10 @@ export async function loadAdminSnapshot(
   return {
     actor: {
       id: actor.id,
-      name: actor.name,
-      role: actor.role,
-      ...(actor.openId ? { openId: actor.openId } : {}),
-      ...(actor.operatorId ? { operatorId: actor.operatorId } : {}),
+      name: current.name,
+      role: current.role,
+      openId: current.openId,
+      operatorId: current.operatorId,
     },
     // These retained fields are an empty compatibility envelope for the app
     // shell. The source descriptor below makes their intentional absence

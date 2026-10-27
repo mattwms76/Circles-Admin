@@ -18,6 +18,12 @@ import type {
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only a disposable Unix-socket fixture is accepted");
+const appId = process.env.MANUS_PROJECT_ID ?? "";
+if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
+  throw new Error(
+    "The enhancement rehearsal requires the app-bound PostgreSQL 17 fixture."
+  );
+}
 // Fixed synthetic cursor-encryption secret, only after the disposable-socket guard.
 process.env.MANUS_JWT_SECRET =
   "enhancement-rehearsal-secret-no-provider-or-production-access";
@@ -59,7 +65,7 @@ async function actorFor(
   await createDurableAdminSession(runtime, {
     fingerprint: sessionFingerprint,
     operatorId,
-    appId: process.env.VITE_APP_ID || "rehearsal",
+    appId,
     expiresAt,
   });
   return {
@@ -86,7 +92,7 @@ try {
   await createDurableAdminSession(runtime, {
     fingerprint: sibling,
     operatorId: admin.operatorId,
-    appId: process.env.VITE_APP_ID || "rehearsal",
+    appId,
     expiresAt,
   });
   await owner.query(
@@ -257,7 +263,7 @@ try {
         await createDurableAdminSession(runtime, {
           fingerprint: fp,
           operatorId: admin.operatorId,
-          appId: process.env.VITE_APP_ID || "rehearsal",
+          appId,
           expiresAt,
         });
         await runtime.query(

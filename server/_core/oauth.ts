@@ -8,6 +8,7 @@ import type { Express, Request, Response } from "express";
 import { ADMIN_SESSION_TTL_MS, isAllowedAdminOrigin } from "../admin/config";
 import { AdminAuthenticationError, sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
+import { withAuthAdmissionWork } from "./rate-limit";
 
 function queryString(req: Request, key: string): string | undefined {
   return typeof req.query[key] === "string" ? req.query[key] : undefined;
@@ -18,10 +19,6 @@ function bearer(req: Request): string | undefined {
   return typeof value === "string"
     ? /^Bearer\s+(\S+)$/.exec(value)?.[1]
     : undefined;
-}
-
-function clearSession(req: Request, res: Response): void {
-  res.clearCookie(COOKIE_NAME, { ...getSessionCookieOptions(req), maxAge: -1 });
 }
 
 function setSession(
@@ -84,17 +81,19 @@ export function registerOAuthRoutes(app: Express) {
       return;
     }
     try {
-      const exchange = await sdk.exchangeCodeForToken(code, state);
-      const user = await sdk.getUserInfo(exchange.accessToken);
-      if (!user.openId) {
-        res.status(401).json({ error: "OAuth identity is unavailable" });
-        return;
-      }
-      const token = await sdk.createSessionToken(user.openId, {
-        name: user.name ?? "",
+      await withAuthAdmissionWork(res, async () => {
+        const exchange = await sdk.exchangeCodeForToken(code, state);
+        const user = await sdk.getUserInfo(exchange.accessToken);
+        if (!user.openId) {
+          res.status(401).json({ error: "OAuth identity is unavailable" });
+          return;
+        }
+        const token = await sdk.createSessionToken(user.openId, {
+          name: user.name ?? "",
+        });
+        setSession(req, res, token);
+        res.redirect(302, "/");
       });
-      setSession(req, res, token);
-      res.redirect(302, "/");
     } catch (error) {
       if (
         error instanceof AdminAuthenticationError &&
@@ -173,10 +172,10 @@ export function registerOAuthRoutes(app: Express) {
     }
     try {
       await sdk.revokeRequestSessions(req);
-      clearSession(req, res);
+      // Revoke only the request's durable session. A delayed response must not
+      // delete a newer login's same-name cookie; revoked cookies fail server auth.
       res.json({ success: true });
     } catch {
-      clearSession(req, res);
       res.status(503).json({ error: "Logout is temporarily unavailable" });
     }
   });

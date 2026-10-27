@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appRouter } from "./routers";
-import { COOKIE_NAME } from "../shared/const";
+import { sdk } from "./_core/sdk";
 import type { TrpcContext } from "./_core/context";
 
 type CookieCall = {
@@ -45,7 +45,10 @@ function createAuthContext(): {
 }
 
 describe("auth.logout", () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
   it("rejects cross-origin logout without clearing a session", async () => {
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", "https://admin.example.com");
     const { ctx, clearedCookies } = createAuthContext();
@@ -55,22 +58,29 @@ describe("auth.logout", () => {
     );
     expect(clearedCookies).toHaveLength(0);
   });
-  it("clears the session cookie and reports success", async () => {
+  it("revokes the request session without deleting a newer same-name cookie", async () => {
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", "https://admin.example.com");
     const { ctx, clearedCookies } = createAuthContext();
+    const revoke = vi
+      .spyOn(sdk, "revokeRequestSessions")
+      .mockResolvedValue(undefined);
     const caller = appRouter.createCaller(ctx);
 
     const result = await caller.auth.logout();
 
     expect(result).toEqual({ success: true });
-    expect(clearedCookies).toHaveLength(1);
-    expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
-    expect(clearedCookies[0]?.options).toMatchObject({
-      maxAge: -1,
-      secure: true,
-      sameSite: "none",
-      httpOnly: true,
-      path: "/",
-    });
+    expect(revoke).toHaveBeenCalledWith(ctx.req);
+    expect(clearedCookies).toHaveLength(0);
+  });
+  it("reports a revocation failure without deleting a newer cookie", async () => {
+    vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", "https://admin.example.com");
+    const { ctx, clearedCookies } = createAuthContext();
+    vi.spyOn(sdk, "revokeRequestSessions").mockRejectedValue(
+      new Error("synthetic failure")
+    );
+    await expect(appRouter.createCaller(ctx).auth.logout()).rejects.toThrow(
+      "Logout is temporarily unavailable"
+    );
+    expect(clearedCookies).toHaveLength(0);
   });
 });
