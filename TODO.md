@@ -139,7 +139,7 @@ Production installation, actual configured-environment/provider/account proof, o
 
 Verified source/captured-current database checks: 332 tests / 45 files, full build/types, 79 combined PostgreSQL assertions plus separate runtime/executor checks; 183 fields and 227 enum/constraint/index/RLS definitions match. Existing real-session/provider/installation/credential/operator/deployment gates remain open. Accepted-target implementation ff85236289a3645b4aa00061444553eff7784eae is verified pushed to Circles-Admin/main.
 
-- [ ] Incoming app candidate (08:56 UTC) is unsaved/unverified: await its accepted SHA, re-pin the 66-module manifest and reverify material shared semantics before claiming parity with that newer version. Production installation/credentials/operator/provider/deployment gates remain independently open.
+- [ ] Incoming app candidate (08:56 UTC) is unsaved/unverified: await its accepted SHA, re-pin the 66-module manifest and reverify material shared semantics before claiming parity with that newer version. Reported fixture-successor CI 40480138024 passed; production installation/credentials/operator/provider/deployment gates remain independently open.
 
 ## Exact approved SQL installation — 27 October 2026
 
@@ -159,7 +159,7 @@ Verified source/captured-current database checks: 332 tests / 45 files, full bui
 
 - [x] Save/push accepted re-pin manifest, test and receipt without publishing; keep reported fixture-only CI failure/successor pending and real operational gates separate.
 
-Accepted re-pin implementation21d63d85cc9e1b05315084b0882d09b3499a40af pushed to Circles-Admin/main. Fixture-only app878b8af leaves production1992245 contract unchanged; successorCI remains pending, no new activation.
+Accepted re-pin implementation21d63d85cc9e1b05315084b0882d09b3499a40af pushed to Circles-Admin/main. Fixture-only app878b8af leaves production1992245 contract unchanged; reported successor CI 40480138024 passed. No new activation.
 
 ## Standalone admin codebase cleanup — 27 October 2026
 

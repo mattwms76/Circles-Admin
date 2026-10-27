@@ -8,10 +8,12 @@ import { registerAdminRoutes } from "../admin/routes";
 import { registerRequestBodyMiddleware } from "./request-body";
 import {
   createDeploymentReadinessProbe,
+  markDeploymentDraining,
   registerDeploymentReadinessRoute,
 } from "../admin/deployment-readiness";
-import { getAdminPool } from "../db";
+import { closeAdminPool, getAdminPool } from "../db";
 import { getAdminConfigurationStatus } from "../admin/config";
+import { attachShutdown } from "./lifecycle";
 
 async function startServer() {
   const app = express();
@@ -56,9 +58,14 @@ async function startServer() {
     console.error("Server failed:", error.message);
     process.exit(1);
   });
-  server.listen(port, "0.0.0.0", () =>
-    console.log(`Server listening on port ${port}`)
-  );
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`Server listening on port ${port}`);
+    attachShutdown(process, {
+      server,
+      closePool: closeAdminPool,
+      onDrain: markDeploymentDraining,
+    });
+  });
 }
 
 startServer().catch(() => {

@@ -379,6 +379,15 @@ function tableMemberIssue(value: string): SchemaDriftDiagnostic | null {
 }
 
 function enumIssue(value: string): SchemaDriftDiagnostic | null {
+  if (/^circles_app\.[A-Za-z_][A-Za-z0-9_]*: unexpected enum$/.test(value)) {
+    return diagnostic(
+      "ENUM_METADATA_MISMATCH",
+      capabilityGroup("schema-metadata"),
+      "read",
+      "The live enum inventory differs from captured metadata.",
+      "restore-schema-contract"
+    );
+  }
   const match = /^circles_app\.([A-Za-z_][A-Za-z0-9_]*): (.+)$/.exec(value);
   if (!match || !ENUMS.has(match[1]!)) return null;
   if (match[2] === "missing enum") {
