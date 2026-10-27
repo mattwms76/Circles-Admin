@@ -252,12 +252,13 @@ for (const directory of ["operations/migrations", "drizzle/postgres"]) {
     });
   }
 }
+const acceptedCommit = git("rev-parse", "HEAD");
 const result = {
   version: 1,
   appRepository: "mattwms76/Circles",
-  appCommit: git("rev-parse", "HEAD"),
+  appCommit: acceptedCommit,
   appTree: git("rev-parse", "HEAD^{tree}"),
-  codeBaseline: "85a84a8eade7ac6f26c421daecb648f8de024cb4",
+  codeBaseline: acceptedCommit,
   scope:
     "All composed app tRPC procedures and explicit email/OAuth/storage/health HTTP routes; module hashes include production server/shared/schema semantics.",
   modules: moduleRecords,

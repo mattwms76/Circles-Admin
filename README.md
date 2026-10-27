@@ -63,3 +63,7 @@ The [high-priority remediation](docs/high-priority-remediation.md) preserves dur
 ## Structure
 
 `client/src/admin/` owns requests and permission-safe UI; `client/src/pages/admin/` owns console workspaces. `shared/` defines DTOs, source schema/policies and capability mappings. `server/admin/` owns verified sessions, scoped authorization, data, readiness and native operations. `integration/` contains prepared SQL; `fixtures/` and `scripts/` contain isolated/reproducible verification, never production test fixtures.
+
+## Current accepted app contract
+
+The source inventory is re-pinned to app199224560485407047832dea0d0a873cbabcd78e/tree26e8ea529beda7701ea9b8ccab84e1bf5b58f061, with84 reviewed capabilities,66 production-module hashes and15 unchanged sourceSQL hashes. [Accepted-source re-pin receipt](docs/app-repin-1992245-20261027.md) records340admin/19focusedapp passing tests and CI/activation boundaries. [Circle-directory privacy correction](docs/circle-directory-privacy-20261027.md) restricts unscoped metadata/counts to public circles without widening other approved exceptions. The installed db5ba7c SQL remains unchanged; runtime credential/owner/real-session checks are still pending.

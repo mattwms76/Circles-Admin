@@ -1,0 +1,47 @@
+{
+  "previous_app_commit": "8b0197e56c5457e8853559d2f23f689da270c540",
+  "accepted_app_commit": "199224560485407047832dea0d0a873cbabcd78e",
+  "accepted_app_tree": "26e8ea529beda7701ea9b8ccab84e1bf5b58f061",
+  "code_baseline": "199224560485407047832dea0d0a873cbabcd78e",
+  "capability_ids_unchanged": true,
+  "capabilities": 84,
+  "trpc": 70,
+  "http": 14,
+  "production_modules": 66,
+  "changed_production_modules": [
+    "server/_core/sdk.ts",
+    "server/activity-service.ts",
+    "server/live-router.ts",
+    "server/onboarding-service.ts",
+    "server/social-router.ts",
+    "server/social-service.ts"
+  ],
+  "changed_procedure_declarations": [
+    "trpc:live.chat",
+    "trpc:live.create",
+    "trpc:live.end",
+    "trpc:live.heartbeat",
+    "trpc:live.join",
+    "trpc:live.leave",
+    "trpc:live.react",
+    "trpc:live.relay",
+    "trpc:live.sendChat",
+    "trpc:live.signal",
+    "trpc:live.signals",
+    "trpc:social.membersPage"
+  ],
+  "source_sql_hashes_unchanged": true,
+  "source_sql_files": 15,
+  "mapping_ids_unchanged": true,
+  "mapping_file_sha256": "f74136113bff4c7f9551f664f8efa4b76751e21fb3ee334000e062207454fc02",
+  "production_sql_installation_unchanged": true,
+  "deployment_parity_verified": false,
+  "capability_transports_kinds_authority_declarations_unchanged": true,
+  "fixture_only_successor": {
+    "commit": "878b8af4ed917f9b19f6e967fe21b1e9eb65c259",
+    "tree": "827777a0a5f1d4a75d44bbf142f8acb4d519af74",
+    "production_schema_dependencies_unchanged": true,
+    "successor_ci": "pending",
+    "managed_checkpoint": "not_verified"
+  }
+}
