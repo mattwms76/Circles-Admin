@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import inventory from "../../shared/app-capabilities.generated.json";
+import { MOBILE_SCHEMA } from "../../shared/mobile-schema.generated";
 import {
   appParitySummary,
   validateAppCapabilityMappings,
@@ -20,23 +21,36 @@ const syntheticMappings: AppCapabilityMapping[] = inventory.capabilities.map(
 describe("pinned app capability inventory integrity", () => {
   it("pins the current accepted code and tree rather than a superseded code baseline", () => {
     expect(inventory.appCommit).toBe(
-      "199224560485407047832dea0d0a873cbabcd78e"
+      "db15a9a3531ce3d7c126085b838f9d8607e4ae5c"
     );
-    expect(inventory.appTree).toBe("26e8ea529beda7701ea9b8ccab84e1bf5b58f061");
+    expect(inventory.appTree).toBe("d4e523ca72f70657ab19090a90a55c33c6e31511");
     expect(inventory.codeBaseline).toBe(inventory.appCommit);
-    expect(inventory.modules).toHaveLength(66);
-    expect(inventory.schemaSql).toHaveLength(15);
+    expect(inventory.modules).toHaveLength(70);
+    expect(inventory.schemaSql).toHaveLength(16);
+  });
+
+  it("includes the four child foreign-key indexes in the selected circles_app contract", () => {
+    const indexes = MOBILE_SCHEMA.tables.flatMap(table => table.indexes);
+    expect(indexes).toHaveLength(74);
+    expect(indexes.map(index => index.index_name)).toEqual(
+      expect.arrayContaining([
+        "messages_author_idx",
+        "comments_author_idx",
+        "reports_reporter_idx",
+        "moderation_cases_subject_user_idx",
+      ])
+    );
   });
 
   it("covers every composed router and explicit ordinary HTTP transport without duplicates", () => {
-    expect(inventory.capabilities).toHaveLength(84);
+    expect(inventory.capabilities).toHaveLength(85);
     expect(
       inventory.capabilities.filter(item => item.transport === "trpc")
-    ).toHaveLength(70);
+    ).toHaveLength(71);
     expect(
       inventory.capabilities.filter(item => item.transport === "rest")
     ).toHaveLength(14);
-    expect(new Set(inventory.capabilities.map(item => item.id)).size).toBe(84);
+    expect(new Set(inventory.capabilities.map(item => item.id)).size).toBe(85);
     for (const prefix of [
       "social",
       "live",
@@ -99,7 +113,7 @@ describe("pinned app capability inventory integrity", () => {
     expect(captured.inventoryComplete).toBe(true);
     expect(captured.mappedTables).toBe(27);
     expect(captured.nativeOperations).toBe(8);
-    expect(captured.privacyBoundaries).toBe(84);
+    expect(captured.privacyBoundaries).toBe(85);
     expect(captured.runtimeSourceReady).toBe(false);
     expect(captured.runtimeNativeReady).toBe(false);
     expect(captured.deploymentParityVerified).toBe(false);

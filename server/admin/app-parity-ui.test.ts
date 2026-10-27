@@ -30,7 +30,7 @@ describe("app/admin parity coverage disclosure", () => {
     expect(
       screen.getByRole("heading", { name: "App / admin coverage" })
     ).toBeTruthy();
-    expect(screen.getByText("84 / 84")).toBeTruthy();
+    expect(screen.getByText("85 / 85")).toBeTruthy();
     expect(screen.getByText("27 / 27")).toBeTruthy();
     expect(
       screen.getByText(
@@ -53,7 +53,7 @@ describe("app/admin parity coverage disclosure", () => {
       screen.getByRole("searchbox", { name: "Filter capability mappings" }),
       "social.messages"
     );
-    expect(screen.getByText("1 of 84 mappings shown.")).toBeTruthy();
+    expect(screen.getByText("1 of 85 mappings shown.")).toBeTruthy();
     expect(screen.getByText("social.messages")).toBeTruthy();
     await user.clear(
       screen.getByRole("searchbox", { name: "Filter capability mappings" })

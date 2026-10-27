@@ -1185,6 +1185,14 @@ export const MOBILE_SCHEMA = {
       indexes: [
         {
           table_name: "comments",
+          index_name: "comments_author_idx",
+          is_unique: false,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX comments_author_idx ON circles_app.comments USING btree ("authorId")',
+        },
+        {
+          table_name: "comments",
           index_name: "comments_pkey",
           is_unique: true,
           constraint_backed: true,
@@ -2277,6 +2285,14 @@ export const MOBILE_SCHEMA = {
       indexes: [
         {
           table_name: "messages",
+          index_name: "messages_author_idx",
+          is_unique: false,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX messages_author_idx ON circles_app.messages USING btree ("authorId")',
+        },
+        {
+          table_name: "messages",
           index_name: "messages_conversation_author_client_message_id_unique",
           is_unique: true,
           constraint_backed: false,
@@ -2671,6 +2687,14 @@ export const MOBILE_SCHEMA = {
         },
       ],
       indexes: [
+        {
+          table_name: "moderationCases",
+          index_name: "moderation_cases_subject_user_idx",
+          is_unique: false,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX moderation_cases_subject_user_idx ON circles_app."moderationCases" USING btree ("subjectUserId")',
+        },
         {
           table_name: "moderationCases",
           index_name: "moderationCases_pkey",
@@ -3354,6 +3378,14 @@ export const MOBILE_SCHEMA = {
           constraint_backed: false,
           definition:
             'CREATE INDEX reports_post_idx ON circles_app.reports USING btree ("postId")',
+        },
+        {
+          table_name: "reports",
+          index_name: "reports_reporter_idx",
+          is_unique: false,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX reports_reporter_idx ON circles_app.reports USING btree ("reporterId")',
         },
         {
           table_name: "reports",
