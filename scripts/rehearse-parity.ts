@@ -605,6 +605,76 @@ try {
     }
   );
   await check(
+    "CIR-PRIV-001 global directory/count denies private metadata even for platform admin; exact authorized circle remains readable",
+    async () => {
+      assert.equal(actor.isPlatformAdmin, true);
+      const directory = await loadDataPage(runtime, actor, {
+        table: "circles",
+        scope: "",
+        q: "",
+        limit: "25",
+        offset: "0",
+      });
+      assert(directory.rows.every(row => row.privacy === "public"));
+      assert(!directory.rows.some(row => row.id === 11));
+      const publicTotal = (
+        await owner.query(
+          `SELECT count(*)::int AS n FROM circles_app.circles WHERE privacy='public' LIMIT 1`
+        )
+      ).rows[0].n;
+      assert.equal(directory.total, publicTotal);
+      const privateSearch = await loadDataPage(runtime, actor, {
+        table: "circles",
+        scope: "",
+        q: "Parity Private",
+        limit: "25",
+        offset: "0",
+      });
+      assert.deepEqual(privateSearch.rows, []);
+      assert.equal(privateSearch.total, 0);
+      const selected = await loadDataPage(runtime, actor, {
+        table: "circles",
+        scope: "11",
+        q: "",
+        limit: "25",
+        offset: "0",
+      });
+      assert.equal(selected.total, 1);
+      assert.equal(selected.rows.length, 1);
+      assert.equal(selected.rows[0].id, 11);
+      assert.equal(selected.rows[0].privacy, "private");
+      await assert.rejects(
+        loadDataPage(runtime, moderator, {
+          table: "circles",
+          scope: "11",
+          q: "",
+          limit: "25",
+          offset: "0",
+        }),
+        error => (error as { status?: number }).status === 403
+      );
+      await assert.rejects(
+        loadDataPage(runtime, moderator, {
+          table: "circles",
+          scope: "999999",
+          q: "",
+          limit: "25",
+          offset: "0",
+        }),
+        error => (error as { status?: number }).status === 403
+      );
+      const privatePosts = await loadDataPage(runtime, actor, {
+        table: "posts",
+        scope: "",
+        q: "Protected fixture",
+        limit: "25",
+        offset: "0",
+      });
+      assert.equal(privatePosts.total, 1);
+      assert.equal(privatePosts.rows[0].id, 12);
+    }
+  );
+  await check(
     "selected home fields and current scope gate reads and replay",
     async () => {
       const directory = await loadDataPage(runtime, actor, {

@@ -387,6 +387,162 @@ describe("safe source data pages", () => {
     expect(client.calls.at(-1)?.sql).toBe("COMMIT");
     expect(client.released).toBe(true);
   });
+
+  it.each(["owner", "admin", "moderator", "analyst"] as const)(
+    "keeps unscoped private circle metadata and counts hidden for %s even with source-platform authority",
+    async role => {
+      const publicCircle = { id: 70, name: "Public circle", privacy: "public" };
+      const privateCircle = {
+        id: 71,
+        name: "Private metadata",
+        privacy: "private",
+      };
+      const { pool, client } = poolFor(
+        sourceThen((sql, values) => {
+          if (sql.includes("FROM circles_admin.sessions s")) {
+            return [
+              readerRow({ operator_role: role, source_user_role: "admin" }),
+            ];
+          }
+          if (sql.includes("SELECT c.id, c.name")) {
+            return values?.[1] ? [publicCircle, privateCircle] : [publicCircle];
+          }
+          if (
+            sql.includes(
+              "SELECT count(*)::int AS total FROM circles_app.circles c"
+            )
+          ) {
+            return [{ total: values?.[1] ? 2 : 1 }];
+          }
+          return [];
+        })
+      );
+      const page = await loadDataPage(
+        pool,
+        { ...actor, role },
+        {
+          table: "circles",
+          scope: "",
+          q: "circle",
+          limit: 10,
+        }
+      );
+      expect(page.rows).toEqual([publicCircle]);
+      expect(page.total).toBe(1);
+      const queries = client.calls.filter(
+        call =>
+          call.sql.includes("FROM circles_app.circles c") &&
+          !call.sql.includes("pg_catalog")
+      );
+      expect(queries).toHaveLength(2);
+      for (const query of queries) {
+        expect(query.values?.slice(0, 2)).toEqual([null, false]);
+        expect(query.sql).toContain("($2::boolean OR c.privacy = 'public')");
+      }
+      expect(page.notice).not.toContain("source-platform administrators");
+    }
+  );
+
+  it("rejects a denied exact circle before either directory projection or count", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql =>
+        sql.includes("scoped_read_allowed") ? [{ allowed: false }] : []
+      )
+    );
+    await expect(
+      loadDataPage(pool, actor, {
+        table: "circles",
+        scope: 71,
+        limit: 10,
+      })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(
+      client.calls.some(call => call.sql.includes("SELECT c.id, c.name"))
+    ).toBe(false);
+    expect(
+      client.calls.some(call =>
+        call.sql.includes(
+          "SELECT count(*)::int AS total FROM circles_app.circles c"
+        )
+      )
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  });
+
+  it("allows only the selected private circle after current exact-resource authority without exposing Home fields to a member", async () => {
+    const privateCircle = {
+      id: 71,
+      name: "Selected private circle",
+      privacy: "private",
+    };
+    const { pool, client } = poolFor(
+      sourceThen((sql, values) => {
+        if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
+        if (sql.includes("FROM circles_admin.sessions s")) {
+          return [
+            readerRow({ operator_role: "moderator", source_user_role: "user" }),
+          ];
+        }
+        if (sql.includes("SELECT c.id, c.name"))
+          return values?.[0] === 71 && values?.[1] === true
+            ? [privateCircle]
+            : [];
+        if (
+          sql.includes(
+            "SELECT count(*)::int AS total FROM circles_app.circles c"
+          )
+        )
+          return [{ total: 1 }];
+        if (sql.includes("SELECT m.role")) return [{ role: "member" }];
+        return [];
+      })
+    );
+    const page = await loadDataPage(
+      pool,
+      { ...actor, role: "moderator", isPlatformAdmin: false },
+      {
+        table: "circles",
+        scope: 71,
+        limit: 10,
+      }
+    );
+    expect(page.rows).toEqual([privateCircle]);
+    expect(page.total).toBe(1);
+    const helper = client.calls.find(call =>
+      call.sql.includes("scoped_read_allowed")
+    );
+    expect(helper?.values?.slice(-3)).toEqual(["circle", 71, "content"]);
+    expect(
+      client.calls.some(call => call.sql.includes("native_circle_home_read"))
+    ).toBe(false);
+    expect(page.fields).not.toContain("rules");
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+  });
+
+  it("preserves the approved platform-admin unscoped private-post exception", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes('SELECT p.id, p."authorId"'))
+          return [{ id: 92, text: "Approved platform private-post scope" }];
+        if (
+          sql.includes("SELECT count(*)::int AS total FROM circles_app.posts")
+        )
+          return [{ total: 1 }];
+        return [];
+      })
+    );
+    const page = await loadDataPage(pool, actor, { table: "posts", limit: 10 });
+    expect(page.rows).toHaveLength(1);
+    const queries = client.calls.filter(
+      call =>
+        call.sql.includes("FROM circles_app.posts p") &&
+        !call.sql.includes("pg_catalog")
+    );
+    expect(queries).toHaveLength(2);
+    for (const query of queries)
+      expect(query.values?.slice(0, 2)).toEqual([null, true]);
+  });
 });
 
 describe("native actions", () => {
