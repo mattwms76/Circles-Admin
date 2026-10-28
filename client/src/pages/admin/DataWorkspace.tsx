@@ -51,11 +51,17 @@ export interface DataWorkspaceProps {
   data: AdminSnapshot;
   search: string;
   initialTable?: MobileTable;
+  title?: string;
 }
 
 type CapturedTable = (typeof MOBILE_SCHEMA.tables)[number];
 type NativeActionType = NativeAction["type"];
 type Row = Record<string, unknown>;
+const readableField = (name: string) =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/_/g, " ")
+    .replace(/^./, c => c.toUpperCase());
 
 interface PendingSavedLoad {
   view: SavedView;
@@ -554,30 +560,40 @@ function RowDetailDialog({
         </DialogHeader>
         {row ? (
           <dl className="detail-grid parity-row-detail">
-            {table.columns.map(column => {
-              const protectedColumn = isPrivateColumn(
-                mobileTable,
-                column.name,
-                policy
-              );
-              const returned = fields.includes(column.name) && !protectedColumn;
-              const values = enumValues(column.udt_name);
-              return (
-                <div key={column.name}>
-                  <dt>
-                    <code>{column.name}</code> · {column.type}
-                    {values.length ? ` · ${values.join(" | ")}` : ""}
-                  </dt>
-                  <dd>
-                    {protectedColumn
-                      ? "Protected — not available in this console"
-                      : returned
-                        ? formatValue(row[column.name])
-                        : "Not returned by the source projection"}
-                  </dd>
-                </div>
-              );
-            })}
+            {table.columns
+              .filter(
+                column =>
+                  fields.includes(column.name) &&
+                  !isPrivateColumn(mobileTable, column.name, policy)
+              )
+              .map(column => {
+                const protectedColumn = isPrivateColumn(
+                  mobileTable,
+                  column.name,
+                  policy
+                );
+                const returned =
+                  fields.includes(column.name) && !protectedColumn;
+                const values = enumValues(column.udt_name);
+                return (
+                  <div key={column.name}>
+                    <dt>
+                      <span
+                        title={`${column.name} · ${column.type}${values.length ? ` · ${values.join(" | ")}` : ""}`}
+                      >
+                        {readableField(column.name)}
+                      </span>
+                    </dt>
+                    <dd>
+                      {protectedColumn
+                        ? "Protected — not available in this console"
+                        : returned
+                          ? formatValue(row[column.name])
+                          : "Not returned by the source projection"}
+                    </dd>
+                  </div>
+                );
+              })}
           </dl>
         ) : null}
       </DialogContent>
@@ -1134,6 +1150,7 @@ export function DataWorkspace({
   data,
   search,
   initialTable = "circles",
+  title,
 }: DataWorkspaceProps) {
   const actorIdentity = `${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`;
   const workspaceIdentity = `${data.connection.mode}:${actorIdentity}`;
@@ -1496,7 +1513,7 @@ export function DataWorkspace({
       <header className="page-heading">
         <div>
           <p className="eyebrow">CIRCLES_APP SOURCE PARITY</p>
-          <h1 id="data-workspace-title">Mobile data workspace</h1>
+          <h1 id="data-workspace-title">{title ?? "Mobile data workspace"}</h1>
           <p>
             Current mobile schema metadata and tightly scoped source operations.
             Legacy console prototype controls do not edit native mobile columns.
@@ -1561,22 +1578,6 @@ export function DataWorkspace({
         ) : null}
       </section>
 
-      <AppParityPanel
-        summary={appParitySummary(mappings as AppCapabilityMapping[], schema)}
-        mappings={mappings as AppCapabilityMapping[]}
-      />
-      <SchemaDriftPanel status={schema} diagnostics={schema.diagnostics} />
-      <SavedViewsPanel
-        key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}
-        identity={{
-          mode: data.connection.mode,
-          operatorId: data.actor.operatorId ?? data.actor.id,
-          role: data.actor.role,
-        }}
-        current={{ table: selectedTable, q: query, scope: scope.trim(), limit }}
-        policies={schema.policies}
-        onLoad={loadSavedView}
-      />
       {selectedTable === "moderationCases" && scope.trim() ? (
         <ReviewHandoffsPanel
           key={`${data.actor.operatorId ?? data.actor.id}:${data.actor.role}:${data.connection.mode}:${scope.trim()}`}
@@ -1585,8 +1586,27 @@ export function DataWorkspace({
           onResolved={() => browse(0)}
         />
       ) : null}
-      <div className="parity-workspace-grid">
+      {!title && (
+        <label className="mobile-table-picker field">
+          <span>Source table</span>
+          <select
+            className="input"
+            value={selectedTable}
+            onChange={event => selectTable(event.target.value as MobileTable)}
+          >
+            {TABLES.map(table => (
+              <option key={table.table_name} value={table.table_name}>
+                {readableField(table.table_name)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div
+        className={`parity-workspace-grid ${title ? "domain-workspace" : ""}`}
+      >
         <aside
+          hidden={Boolean(title)}
           className="panel parity-table-selector"
           aria-label="Mobile source tables"
         >
@@ -1632,7 +1652,9 @@ export function DataWorkspace({
             <div className="panel-head">
               <div>
                 <p className="eyebrow">SOURCE EXPLORER</p>
-                <h2 id="source-explorer-title">{selectedTable}</h2>
+                <h2 id="source-explorer-title">
+                  {title ?? selectedTable.replace(/([a-z])([A-Z])/g, "$1 $2")}
+                </h2>
                 <p>{policy.description}</p>
               </div>
               <Badge tone={toneForClassification(policy.classification)}>
@@ -1840,7 +1862,9 @@ export function DataWorkspace({
                     <thead>
                       <tr>
                         {rowFields.map(field => (
-                          <th key={field}>{field}</th>
+                          <th key={field} title={field}>
+                            {readableField(field)}
+                          </th>
                         ))}
                         <th>
                           <span className="sr-only">Record actions</span>
@@ -1988,16 +2012,17 @@ export function DataWorkspace({
             <SchemaTableSummary
               table={selectedSchema}
               policy={policy}
-              initiallyOpen
+              initiallyOpen={false}
             />
           </section>
         </div>
       </div>
 
-      <section
+      <details
         className="panel parity-schema-catalog"
         aria-labelledby="schema-catalog-title"
       >
+        <summary>Full schema reference</summary>
         <div className="panel-head">
           <div>
             <p className="eyebrow">FULL CAPTURED SCHEMA</p>
@@ -2023,12 +2048,42 @@ export function DataWorkspace({
               key={table.table_name}
               table={table}
               policy={policyFor(schema, table.table_name as MobileTable)}
-              initiallyOpen={table.table_name === selectedTable}
+              initiallyOpen={false}
             />
           ))}
         </div>
-      </section>
+      </details>
 
+      <details className="source-diagnostics">
+        <summary>Source diagnostics and saved views</summary>{" "}
+        <AppParityPanel
+          summary={appParitySummary(mappings as AppCapabilityMapping[], schema)}
+          mappings={mappings as AppCapabilityMapping[]}
+        />
+        <SchemaDriftPanel status={schema} diagnostics={schema.diagnostics} />
+        <SavedViewsPanel
+          key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}
+          identity={{
+            mode: data.connection.mode,
+            operatorId: data.actor.operatorId ?? data.actor.id,
+            role: data.actor.role,
+          }}
+          current={{
+            table: selectedTable,
+            q: query,
+            scope: scope.trim(),
+            limit,
+          }}
+          policies={schema.policies}
+          onLoad={async view => {
+            if (title && view.table !== initialTable)
+              throw new AdminDataError(
+                "Open Data & schema to load a saved view for another section."
+              );
+            return loadSavedView(view);
+          }}
+        />
+      </details>
       <RowDetailDialog
         open={detailOpen}
         onOpenChange={setDetailOpen}

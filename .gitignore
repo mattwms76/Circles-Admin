@@ -118,3 +118,7 @@ client/public/__manus__/version.json
 *.py[cod]
 .env.*
 !.env.example
+
+# Local preview and audit artifacts
+/work/
+/outputs/

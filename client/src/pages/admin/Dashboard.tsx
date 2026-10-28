@@ -64,10 +64,7 @@ export function Metric({
       </div>
       <strong>{num(value)}</strong>
       <div className="metric-bottom">
-        <span className="metric-detail">
-          <ArrowUpRight size={13} />
-          {detail}
-        </span>
+        <span className="metric-detail">{detail}</span>
       </div>
     </div>
   );
@@ -585,7 +582,7 @@ export default function Dashboard({
                         </td>
                         <td>
                           <Link
-                            href="/reports"
+                            href={`/reports?record=${encodeURIComponent(r.id)}`}
                             className="row-arrow"
                             aria-label={`Review report ${r.id}`}
                           >
@@ -604,7 +601,7 @@ export default function Dashboard({
             <section className="panel top-circles">
               <div className="panel-head">
                 <div>
-                  <h2>Growing together</h2>
+                  <h2>Largest circles</h2>
                   <p>Where your community connects.</p>
                 </div>
                 <Link href="/circles" className="text-link">
@@ -616,7 +613,11 @@ export default function Dashboard({
                 .sort((a, b) => b.members - a.members)
                 .slice(0, 3)
                 .map((c, i) => (
-                  <Link href="/circles" className="circle-rank" key={c.id}>
+                  <Link
+                    href={`/circles?record=${encodeURIComponent(c.id)}`}
+                    className="circle-rank"
+                    key={c.id}
+                  >
                     <span className="rank-number">0{i + 1}</span>
                     <img src={c.image} alt="" />
                     <div>

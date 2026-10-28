@@ -74,7 +74,7 @@ const ROLE_DESCRIPTIONS = {
   moderator:
     "Reports, content, and live-stream moderation without account or settings access.",
   analyst:
-    "Read-only access to operational data, analytics, and the audit log.",
+    "Read-only operational data and analytics; live audit access is limited to permitted aggregate counts.",
 } as const;
 
 function normalize(value: unknown) {
@@ -136,7 +136,14 @@ function useIdentityReset(
   mode: AdminSnapshot["connection"]["mode"]
 ) {
   // Each view owns its filters and drafts. Switching administrator or connection resets those local values.
-  React.useEffect(() => reset(), [actorId, mode, reset]);
+  const previousIdentity = React.useRef(`${actorId}:${mode}`);
+  React.useEffect(() => {
+    const identity = `${actorId}:${mode}`;
+    if (previousIdentity.current !== identity) {
+      previousIdentity.current = identity;
+      reset();
+    }
+  }, [actorId, mode, reset]);
 }
 
 function PageHeader({
@@ -159,7 +166,7 @@ function PageHeader({
         <p className="eyebrow">
           {isLive ? "Live connection" : "Demo workspace"}
         </p>
-        <h2>{title}</h2>
+        <h1>{title}</h1>
         <p className="muted">{description}</p>
       </div>
       <div className="header-actions">
@@ -407,13 +414,12 @@ function StatusTabs<T extends string>({
 }) {
   const allValues: Array<StatusFilter<T>> = ["all", ...values];
   return (
-    <div className="tabs" role="tablist" aria-label="Filter records">
+    <div className="tabs" role="group" aria-label="Filter records">
       {allValues.map(item => (
         <button
           className={`tab ${value === item ? "active" : ""}`}
           type="button"
-          role="tab"
-          aria-selected={value === item}
+          aria-pressed={value === item}
           key={item}
           onClick={() => onChange(item)}
         >
@@ -456,7 +462,11 @@ function UsersPage({ data, search, can, runAction, busy, error }: PageProps) {
     React.useState<StatusFilter<AdminUser["status"]>>("all");
   const [page, setPage] = React.useState(1);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
-  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("record")
+  );
   const [confirm, setConfirm] = React.useState<{
     ids: string[];
     activate: boolean;
@@ -501,7 +511,10 @@ function UsersPage({ data, search, can, runAction, busy, error }: PageProps) {
       )
     );
 
-  React.useEffect(() => setPage(1), [query, search, status]);
+  React.useEffect(() => {
+    setPage(1);
+    setSelectedIds([]);
+  }, [query, search, status]);
   React.useEffect(() => {
     if (detailId && !detail) setDetailId(null);
   }, [detail, detailId]);
@@ -628,7 +641,12 @@ function UsersPage({ data, search, can, runAction, busy, error }: PageProps) {
                           {titleCase(user.status)}
                         </Badge>
                         {user.verified ? (
-                          <span className="verified" title="Verified account">
+                          <span
+                            className="verified"
+                            title="Verified account"
+                            role="img"
+                            aria-label="Verified account"
+                          >
                             <ShieldCheck aria-hidden="true" size={15} />
                           </span>
                         ) : null}
@@ -668,6 +686,11 @@ function UsersPage({ data, search, can, runAction, busy, error }: PageProps) {
         <EmptyState
           title="No users match these filters"
           description="Try a different status or clear the search terms."
+          action={
+            <button className="btn btn-secondary" type="button" onClick={reset}>
+              Clear filters
+            </button>
+          }
         />
       )}
 
@@ -776,11 +799,11 @@ function UsersPage({ data, search, can, runAction, busy, error }: PageProps) {
               ? "Suspend selected accounts"
               : "Suspend account"
         }
-        description={
+        description={`${confirm?.ids.map(id => data.users.find(user => user.id === id)?.name ?? id).join(", ")} (${confirm?.ids.length ?? 0} accounts). ${
           confirm?.activate
             ? "Reinstatement returns the account to active standing."
             : "Suspended accounts cannot participate until an administrator reinstates them."
-        }
+        }`}
         confirmLabel={
           confirm?.activate ? "Reinstate account" : "Confirm suspension"
         }
@@ -800,14 +823,20 @@ function UsersPage({ data, search, can, runAction, busy, error }: PageProps) {
 
 function CirclesPage({ data, search, can, runAction, busy, error }: PageProps) {
   const [query, setQuery] = React.useState("");
+  const [standing, setStanding] = React.useState("all");
   const [privacy, setPrivacy] =
     React.useState<StatusFilter<AdminCircle["privacy"]>>("all");
   const [category, setCategory] = React.useState("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("record")
+  );
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const reset = React.useCallback(() => {
     setQuery("");
+    setStanding("all");
     setPrivacy("all");
     setCategory("all");
     setPage(1);
@@ -825,6 +854,7 @@ function CirclesPage({ data, search, can, runAction, busy, error }: PageProps) {
     () =>
       data.circles.filter(
         circle =>
+          (standing === "all" || circle.status === standing) &&
           (privacy === "all" || circle.privacy === privacy) &&
           (category === "all" || circle.category === category) &&
           matches(
@@ -833,16 +863,20 @@ function CirclesPage({ data, search, can, runAction, busy, error }: PageProps) {
             circle.description,
             circle.owner,
             circle.category,
+            circle.status,
             circle.privacy
           )
       ),
-    [category, data.circles, privacy, query, search]
+    [category, data.circles, privacy, query, search, standing]
   );
   const pageData = pageItems(filtered, page);
   const detail = data.circles.find(circle => circle.id === detailId) ?? null;
   const confirmCircle =
     data.circles.find(circle => circle.id === confirmId) ?? null;
-  React.useEffect(() => setPage(1), [query, search, privacy, category]);
+  React.useEffect(
+    () => setPage(1),
+    [query, search, privacy, category, standing]
+  );
   React.useEffect(() => {
     if (detailId && !detail) setDetailId(null);
   }, [detail, detailId]);
@@ -860,6 +894,21 @@ function CirclesPage({ data, search, can, runAction, busy, error }: PageProps) {
       <WriteNotice data={data} canWrite={canChange} />
       <ActionError error={error} />
       <div className="toolbar">
+        <label className="filter-group">
+          <span className="sr-only">Circle standing</span>
+          <select
+            className="input"
+            value={standing}
+            onChange={event => setStanding(event.target.value)}
+          >
+            <option value="all">All standing</option>
+            {["active", "paused"].map(status => (
+              <option key={status} value={status}>
+                {titleCase(status)}
+              </option>
+            ))}
+          </select>
+        </label>
         <SearchField
           value={query}
           onChange={setQuery}
@@ -970,6 +1019,11 @@ function CirclesPage({ data, search, can, runAction, busy, error }: PageProps) {
         <EmptyState
           title="No circles match these filters"
           description="Try a different privacy setting, category, or search phrase."
+          action={
+            <button className="btn btn-secondary" type="button" onClick={reset}>
+              Clear filters
+            </button>
+          }
         />
       )}
 
@@ -1081,11 +1135,11 @@ function CirclesPage({ data, search, can, runAction, busy, error }: PageProps) {
             ? "Pause circle"
             : "Reactivate circle"
         }
-        description={
+        description={`${confirmCircle?.name ?? "Circle"} · ID ${confirmCircle?.id ?? ""}. ${
           confirmCircle?.status === "active"
             ? "Pausing a circle prevents new activity while preserving its owner and membership."
             : "Reactivating a circle allows new community activity."
-        }
+        }`}
         confirmLabel={
           confirmCircle?.status === "active"
             ? "Pause circle"
@@ -1112,7 +1166,11 @@ function ContentPage({ data, search, can, runAction, busy, error }: PageProps) {
     React.useState<StatusFilter<AdminPost["status"]>>("all");
   const [kind, setKind] = React.useState<"all" | AdminPost["kind"]>("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("record")
+  );
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const reset = React.useCallback(() => {
     setQuery("");
@@ -1192,7 +1250,10 @@ function ContentPage({ data, search, can, runAction, busy, error }: PageProps) {
               <article className="content-card" key={post.id}>
                 {post.image ? (
                   <div className="post-media">
-                    <img src={post.image} alt="" />
+                    <img
+                      src={post.image}
+                      alt={`Media attached to post ${post.id}: ${post.text.slice(0, 100)}`}
+                    />
                     {post.kind === "video" ? (
                       <span className="media-kind">
                         <Video aria-hidden="true" size={15} />
@@ -1279,6 +1340,11 @@ function ContentPage({ data, search, can, runAction, busy, error }: PageProps) {
         <EmptyState
           title="No content matches these filters"
           description="Try another moderation state, media type, or search phrase."
+          action={
+            <button className="btn btn-secondary" type="button" onClick={reset}>
+              Clear filters
+            </button>
+          }
         />
       )}
       <DetailDialog
@@ -1291,7 +1357,10 @@ function ContentPage({ data, search, can, runAction, busy, error }: PageProps) {
           <>
             <div className="report-post">
               {detail.image ? (
-                <img src={detail.image} alt="" />
+                <img
+                  src={detail.image}
+                  alt={`Media attached to post ${detail.id}: ${detail.text.slice(0, 100)}`}
+                />
               ) : (
                 <div className="post-placeholder">
                   <FileText aria-hidden="true" size={26} />
@@ -1363,11 +1432,11 @@ function ContentPage({ data, search, can, runAction, busy, error }: PageProps) {
             ? "Remove content"
             : "Restore content"
         }
-        description={
+        description={`Post ${confirmPost?.id ?? ""}: ${confirmPost?.text.slice(0, 140) ?? ""}. ${
           confirmPost?.status === "published"
             ? "Removal hides this post from its normal published context. It can be restored later."
             : "Restoring republishes this post to its previous context."
-        }
+        }`}
         confirmLabel={
           confirmPost?.status === "published"
             ? "Remove content"
@@ -1397,7 +1466,11 @@ function ReportsPage({ data, search, can, runAction, busy, error }: PageProps) {
     "all" | AdminReport["priority"]
   >("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("record")
+  );
   const [reviewNote, setReviewNote] = React.useState("");
   const [decision, setDecision] = React.useState<
     "resolved" | "dismissed" | "remove" | null
@@ -1583,6 +1656,11 @@ function ReportsPage({ data, search, can, runAction, busy, error }: PageProps) {
         <EmptyState
           title="No reports match these filters"
           description="The current moderation queue has no matching reports."
+          action={
+            <button className="btn btn-secondary" type="button" onClick={reset}>
+              Clear filters
+            </button>
+          }
         />
       )}
       <DetailDialog
@@ -1793,31 +1871,35 @@ function ReportsPage({ data, search, can, runAction, busy, error }: PageProps) {
 
 function LivePage({ data, search, can, runAction, busy, error }: PageProps) {
   const [query, setQuery] = React.useState("");
+  const [standing, setStanding] = React.useState("all");
   const [page, setPage] = React.useState(1);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const reset = React.useCallback(() => {
     setQuery("");
+    setStanding("all");
     setPage(1);
     setConfirmId(null);
   }, []);
   useIdentityReset(reset, data.actor.id, data.connection.mode);
   const filtered = React.useMemo(
     () =>
-      data.streams.filter(stream =>
-        matches(
-          `${search} ${query}`,
-          stream.title,
-          stream.host,
-          stream.circle,
-          stream.status
-        )
+      data.streams.filter(
+        stream =>
+          (standing === "all" || stream.status === standing) &&
+          matches(
+            `${search} ${query}`,
+            stream.title,
+            stream.host,
+            stream.circle,
+            stream.status
+          )
       ),
-    [data.streams, query, search]
+    [data.streams, query, search, standing]
   );
   const pageData = pageItems(filtered, page);
   const stream = data.streams.find(item => item.id === confirmId) ?? null;
   const canEnd = can("stream.end");
-  React.useEffect(() => setPage(1), [query, search]);
+  React.useEffect(() => setPage(1), [query, search, standing]);
 
   return (
     <section className="panel operations-page">
@@ -1830,6 +1912,21 @@ function LivePage({ data, search, can, runAction, busy, error }: PageProps) {
       <WriteNotice data={data} canWrite={canEnd} />
       <ActionError error={error} />
       <div className="toolbar">
+        <label className="filter-group">
+          <span className="sr-only">Broadcast status</span>
+          <select
+            className="input"
+            value={standing}
+            onChange={event => setStanding(event.target.value)}
+          >
+            <option value="all">All broadcast states</option>
+            {["live", "ended"].map(status => (
+              <option key={status} value={status}>
+                {titleCase(status)}
+              </option>
+            ))}
+          </select>
+        </label>
         <SearchField
           value={query}
           onChange={setQuery}
@@ -1905,13 +2002,18 @@ function LivePage({ data, search, can, runAction, busy, error }: PageProps) {
         <EmptyState
           title="No live streams match"
           description="Try a different host, circle, or search phrase."
+          action={
+            <button className="btn btn-secondary" type="button" onClick={reset}>
+              Clear filters
+            </button>
+          }
         />
       )}
       <ConfirmDialog
         open={Boolean(stream)}
         onOpenChange={open => !open && setConfirmId(null)}
         title="End broadcast"
-        description="This will end the active broadcast for all viewers. Playback is not managed by this console."
+        description={`End “${stream?.title ?? ""}” (ID ${stream?.id ?? ""}) for all viewers. Playback is not managed by this console.`}
         confirmLabel="End broadcast"
         danger
         onConfirm={async note => {
@@ -2279,6 +2381,7 @@ function TeamPage({ data, search, can, runAction, busy, error }: PageProps) {
               send an invitation.
             </DialogDescription>
           </DialogHeader>
+          <ActionError error={error} />
           <form className="form-grid" onSubmit={submitOperator}>
             <label className="field">
               <span className="field-label">Name</span>
@@ -2504,7 +2607,10 @@ function AuditPage({ data, search }: Pick<PageProps, "data" | "search">) {
           )
         }
       />
-      <AuditExportPanel data={data} />
+      <details className="audit-export-disclosure">
+        <summary>Export audit review period</summary>
+        <AuditExportPanel data={data} />
+      </details>
       {!rawAuditRestricted ? (
         <div className="toolbar">
           <SearchField
@@ -2641,12 +2747,50 @@ function SettingsPage({
   React.useEffect(() => {
     if (!dirty) setDraft(data.settings);
   }, [data.settings, dirty]);
+  React.useEffect(() => {
+    if (!dirty || saved) return;
+    const unload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const leave = (event: MouseEvent) => {
+      const link =
+        event.target instanceof Element
+          ? event.target.closest("a[href]")
+          : null;
+      if (
+        !link ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const destination = new URL(
+        link.getAttribute("href")!,
+        window.location.href
+      );
+      if (destination.pathname === window.location.pathname) return;
+      if (!window.confirm("Discard unsaved settings changes?")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", leave, true);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      document.removeEventListener("click", leave, true);
+    };
+  }, [dirty, saved]);
   const canSave = can("settings.update");
   function update<K extends keyof PlatformSettings>(
     key: K,
     value: PlatformSettings[K]
   ) {
     if (
+      !canSave ||
       key === "reportThreshold" ||
       (liveFeatureControlsLocked &&
         [
@@ -2701,6 +2845,7 @@ function SettingsPage({
         note: "Platform configuration updated.",
       });
       setFormError("");
+      setDraft(value);
       setSaved(true);
     } catch {
       /* shared action error is visible above the form */
@@ -2732,6 +2877,7 @@ function SettingsPage({
             <span className="field-label">Application name</span>
             <input
               className="input"
+              readOnly={!canSave}
               value={draft.appName}
               maxLength={100}
               onChange={event => update("appName", event.target.value)}
@@ -2745,6 +2891,7 @@ function SettingsPage({
               <input
                 className="input"
                 type="email"
+                readOnly={!canSave}
                 value={draft.supportEmail}
                 maxLength={254}
                 onChange={event => update("supportEmail", event.target.value)}
@@ -2757,6 +2904,7 @@ function SettingsPage({
             <textarea
               className="input"
               rows={3}
+              readOnly={!canSave}
               value={draft.description}
               maxLength={500}
               onChange={event => update("description", event.target.value)}
@@ -2771,7 +2919,7 @@ function SettingsPage({
                 min={1}
                 max={20}
                 value={draft.maxUploadMb}
-                disabled={liveFeatureControlsLocked}
+                disabled={liveFeatureControlsLocked || !canSave}
                 onChange={event =>
                   update("maxUploadMb", Number(event.target.value))
                 }
@@ -2810,7 +2958,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.registrationsOpen}
-              disabled={liveFeatureControlsLocked}
+              disabled={liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("registrationsOpen", event.target.checked)
               }
@@ -2825,7 +2973,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.circleCreationEnabled}
-              disabled={liveFeatureControlsLocked}
+              disabled={liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("circleCreationEnabled", event.target.checked)
               }
@@ -2840,7 +2988,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.liveStreamingEnabled}
-              disabled={liveFeatureControlsLocked}
+              disabled={liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("liveStreamingEnabled", event.target.checked)
               }
@@ -2855,7 +3003,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.maintenanceMode}
-              disabled={liveFeatureControlsLocked}
+              disabled={liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("maintenanceMode", event.target.checked)
               }
@@ -2874,6 +3022,19 @@ function SettingsPage({
           </p>
         ) : null}
         <div className="dialog-actions">
+          {dirty && <span role="status">Unsaved changes</span>}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={!dirty || busy}
+            onClick={() => {
+              setDraft(data.settings);
+              setFormError("");
+              setSaved(false);
+            }}
+          >
+            Reset changes
+          </button>
           <button
             className="btn btn-primary"
             type="submit"
