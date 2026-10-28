@@ -57,6 +57,7 @@ vi.mock("../../client/src/pages/NotFound", async () => {
   };
 });
 
+import Operations from "../../client/src/pages/admin/Operations";
 import App, { GlobalSearch } from "../../client/src/App";
 import { AccessibleNavigation } from "../../client/src/admin/AccessibleNavigation";
 import SupabaseLogin from "../../client/src/admin/SupabaseLogin";
@@ -345,4 +346,109 @@ describe("accessibility enhancement DOM seams", () => {
     expect((email as HTMLInputElement).validity.typeMismatch).toBe(true);
     expect((email as HTMLInputElement).checkValidity()).toBe(false);
   });
+});
+
+describe("audit workflow regressions", () => {
+  it("keeps an unassessed live queue distinct from an empty queue", async () => {
+    const user = userEvent.setup();
+    const { data } = setAdmin("live");
+    data.reports = [];
+    render(React.createElement(App));
+    await user.click(
+      screen.getByRole("button", {
+        name: "Moderation queue status unavailable",
+      })
+    );
+    expect(screen.queryByText("All caught up.")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Open scoped reports" })
+    ).toBeTruthy();
+  });
+  it("closes mobile navigation for a dialog-launching action", async () => {
+    const user = userEvent.setup();
+    render(React.createElement(NavigationHarness));
+    await user.click(screen.getByRole("button", { name: "Open navigation" }));
+    await user.click(
+      screen.getByRole("button", { name: "Last navigation control" })
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Main navigation" })
+    ).toBeNull();
+  });
+  it("clears a hidden bulk selection when the filter changes", async () => {
+    const user = userEvent.setup();
+    const data = createDemo();
+    render(
+      React.createElement(Operations, {
+        page: "users",
+        data,
+        search: "",
+        onAction: async () => {},
+      })
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Noah Carter" })
+    );
+    expect(
+      screen.getByRole("button", { name: "Suspend selected (1)" })
+    ).toBeTruthy();
+    await user.type(screen.getByRole("searchbox"), "Maya");
+    expect(
+      screen.queryByRole("button", { name: "Suspend selected (1)" })
+    ).toBeNull();
+  });
+  it("returns focus to the record opener after closing details", async () => {
+    const user = userEvent.setup();
+    render(
+      React.createElement(Operations, {
+        page: "users",
+        data: createDemo(),
+        search: "",
+        onAction: async () => {},
+      })
+    );
+    const opener = screen.getAllByRole("button", {
+      name: "View",
+      exact: true,
+    })[0];
+    await user.click(opener);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+  it("renders settings read-only when the role cannot save", () => {
+    const data = createDemo();
+    data.actor.role = "analyst";
+    render(
+      React.createElement(Operations, {
+        page: "settings",
+        data,
+        search: "",
+        onAction: async () => {},
+      })
+    );
+    expect(
+      (screen.getByLabelText("Application name") as HTMLInputElement).readOnly
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole("checkbox", {
+          name: /Open registrations/,
+        }) as HTMLInputElement
+      ).disabled
+    ).toBe(true);
+  });
+});
+
+it("preserves a report deep link through initial view setup", async () => {
+  window.history.replaceState({}, "", "/reports?record=1041");
+  render(
+    React.createElement(Operations, {
+      page: "reports",
+      data: createDemo(),
+      search: "",
+      onAction: async () => {},
+    })
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Report review" });
+  expect(within(dialog).getAllByText("Sofia Rivera").length).toBeGreaterThan(0);
 });

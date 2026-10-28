@@ -136,7 +136,10 @@ export function AccessibleNavigation({
         tabIndex={isModal ? -1 : undefined}
         onKeyDown={isModal ? trapFocus : undefined}
         onClick={event => {
-          if (isModal && (event.target as HTMLElement).closest("a[href]")) {
+          if (
+            isModal &&
+            (event.target as HTMLElement).closest("a[href], button")
+          ) {
             close();
           }
         }}

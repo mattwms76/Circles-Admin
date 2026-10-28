@@ -86,7 +86,9 @@ export function GlobalSearch({
   setQuery,
   results,
   onSelect,
+  live = false,
 }: {
+  live?: boolean;
   query: string;
   setQuery: (query: string) => void;
   results: SearchResult[];
@@ -150,7 +152,9 @@ export function GlobalSearch({
             select(results[activeIndex]);
           }
         }}
-        placeholder="Search your workspace…"
+        placeholder={
+          live ? "Find a workspace section…" : "Find users, circles or reports…"
+        }
         role="combobox"
         aria-label="Search your workspace"
         aria-autocomplete="list"
@@ -160,7 +164,13 @@ export function GlobalSearch({
           activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined
         }
       />
-      <kbd>⌘ K</kbd>
+      <kbd>
+        {/Mac|iPhone|iPad/.test(
+          typeof navigator === "undefined" ? "" : navigator.platform
+        )
+          ? "⌘ K"
+          : "Ctrl K"}
+      </kbd>
       {showResults && (
         <div className="search-results" id={resultsId} role="listbox">
           <div className="eyebrow">WORKSPACE RESULTS</div>
@@ -185,7 +195,9 @@ export function GlobalSearch({
             ))
           ) : (
             <p role="status">
-              No matches. Try a name, circle or report number.
+              {live
+                ? "No section matches. Use the search inside a section for authorized source records."
+                : "No matches in users, circles or reports. Try a name or report number."}
             </p>
           )}
         </div>
@@ -201,6 +213,7 @@ export function Console() {
   const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
   const page = navigation.some(([p]) => p === key) ? key : "overview";
   const [query, setQuery] = useState("");
+  const [recordSearch, setRecordSearch] = useState("");
   const [mobile, setMobile] = useState(false);
   const [connection, setConnection] = useState(false);
   const [help, setHelp] = useState(false);
@@ -229,43 +242,60 @@ export function Console() {
     setMobile(false);
     document.title = `${PAGE_TITLES[page]} · Circles Admin`;
   }, [page]);
-  const results = query.trim()
-    ? [
-        ...data.users
-          .filter(u =>
-            `${u.name} ${u.handle}`.toLowerCase().includes(query.toLowerCase())
+  const results =
+    data.connection.mode === "live"
+      ? navigation
+          .filter(([key]) =>
+            PAGE_TITLES[key].toLowerCase().includes(query.trim().toLowerCase())
           )
-          .slice(0, 3)
-          .map(u => ({
-            label: u.name,
-            sub: `@${u.handle}`,
-            route: "/users",
-            term: u.name,
-          })),
-        ...data.circles
-          .filter(c => c.name.toLowerCase().includes(query.toLowerCase()))
-          .slice(0, 2)
-          .map(c => ({
-            label: c.name,
-            sub: "Circle",
-            route: "/circles",
-            term: c.name,
-          })),
-        ...data.reports
-          .filter(r =>
-            `${r.reason} ${r.id}`.toLowerCase().includes(query.toLowerCase())
-          )
-          .slice(0, 2)
-          .map(r => ({
-            label: r.reason,
-            sub: `Report #${r.id}`,
-            route: "/reports",
-            term: r.id,
-          })),
-      ]
-    : [];
+          .map(([key]) => ({
+            label: PAGE_TITLES[key],
+            sub: "Workspace section · use local search for records",
+            route: key === "overview" ? "/" : `/${key}`,
+            term: "",
+          }))
+      : query.trim()
+        ? [
+            ...data.users
+              .filter(u =>
+                `${u.name} ${u.handle}`
+                  .toLowerCase()
+                  .includes(query.toLowerCase())
+              )
+              .slice(0, 3)
+              .map(u => ({
+                label: u.name,
+                sub: `@${u.handle}`,
+                route: "/users",
+                term: u.name,
+              })),
+            ...data.circles
+              .filter(c => c.name.toLowerCase().includes(query.toLowerCase()))
+              .slice(0, 2)
+              .map(c => ({
+                label: c.name,
+                sub: "Circle",
+                route: "/circles",
+                term: c.name,
+              })),
+            ...data.reports
+              .filter(r =>
+                `${r.reason} ${r.id}`
+                  .toLowerCase()
+                  .includes(query.toLowerCase())
+              )
+              .slice(0, 2)
+              .map(r => ({
+                label: r.reason,
+                sub: `Report #${r.id}`,
+                route: "/reports",
+                term: r.id,
+              })),
+          ]
+        : [];
   const go = (target: string) => {
     setQuery("");
+    setRecordSearch("");
     navigate(target);
   };
   return (
@@ -287,7 +317,10 @@ export function Console() {
         <nav aria-label="Main navigation">
           {navigation.slice(0, 7).map(([p, Icon]) => (
             <Link
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                setRecordSearch("");
+              }}
               key={p}
               href={p === "overview" ? "/" : `/${p}`}
               className={`nav-item ${page === p ? "active" : ""}`}
@@ -307,7 +340,10 @@ export function Console() {
           {navigation.slice(7).map(([p, Icon]) => (
             <Link
               key={p}
-              onClick={() => setQuery("")}
+              onClick={() => {
+                setQuery("");
+                setRecordSearch("");
+              }}
               href={`/${p}`}
               className={`nav-item ${page === p ? "active" : ""}`}
               aria-current={page === p ? "page" : undefined}
@@ -325,19 +361,33 @@ export function Console() {
             </div>
             <h3>A safe space for everyone.</h3>
             <p>Your care makes the difference.</p>
-            <button onClick={() => setHelp(true)}>
+            <button
+              onClick={() => {
+                setMobile(false);
+                setHelp(true);
+              }}
+            >
               Admin guide
               <ArrowUpRight size={14} />
             </button>
           </div>
-          <button className="sidebar-help" onClick={() => setHelp(true)}>
+          <button
+            className="sidebar-help"
+            onClick={() => {
+              setMobile(false);
+              setHelp(true);
+            }}
+          >
             <HelpCircle size={17} />
             Help & resources
             <ArrowUpRight size={14} />
           </button>
           <button
             className="operator-profile"
-            onClick={() => setConnection(true)}
+            onClick={() => {
+              setMobile(false);
+              setConnection(true);
+            }}
           >
             <span className="operator-avatar">
               {data.actor.name
@@ -383,18 +433,23 @@ export function Console() {
           </div>
           <div className="topbar-right">
             <GlobalSearch
+              live={data.connection.mode === "live"}
               query={query}
               setQuery={setQuery}
               results={results}
               onSelect={result => {
                 navigate(result.route);
-                setQuery(result.term);
+                setRecordSearch(result.term);
+                setQuery("");
               }}
             />
             <span className="topbar-divider" />
             <button
               className="environment-badge"
-              onClick={() => setConnection(true)}
+              onClick={() => {
+                setMobile(false);
+                setConnection(true);
+              }}
             >
               <i className={data.connection.mode === "demo" ? "" : "live"} />
               {data.connection.mode === "demo"
@@ -404,7 +459,11 @@ export function Console() {
             </button>
             <button
               className="icon-button notification-button"
-              aria-label={`Notifications: ${pending.length} pending reports`}
+              aria-label={
+                data.connection.mode === "live"
+                  ? "Moderation queue status unavailable"
+                  : `Notifications: ${pending.length} pending reports`
+              }
               onClick={() => setNotifications(true)}
             >
               <Bell size={19} />
@@ -412,7 +471,10 @@ export function Console() {
             </button>
             <button
               className="topbar-avatar"
-              onClick={() => setConnection(true)}
+              onClick={() => {
+                setMobile(false);
+                setConnection(true);
+              }}
               aria-label="Account and workspace settings"
             >
               {data.actor.name
@@ -454,6 +516,18 @@ export function Console() {
           </button>
         </div>
         <main className="workspace-content" id="main-content" tabIndex={-1}>
+          {recordSearch && (
+            <div className="page-note" role="status">
+              Record filter: {recordSearch}{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setRecordSearch("")}
+              >
+                Clear record filter
+              </button>
+            </div>
+          )}
           <Suspense
             fallback={
               <div className="empty-state" role="status">
@@ -473,7 +547,7 @@ export function Console() {
                 <DataWorkspace
                   key={`${data.actor.operatorId ?? data.actor.id}-${data.actor.role}-${data.connection.mode}`}
                   data={data}
-                  search={query}
+                  search={recordSearch}
                 />
               </Route>
               {navigation
@@ -487,7 +561,8 @@ export function Console() {
                       <DataWorkspace
                         key={`${data.actor.operatorId ?? data.actor.id}-${data.actor.role}-${data.connection.mode}-${p}`}
                         data={data}
-                        search={query}
+                        search={recordSearch}
+                        title={PAGE_TITLES[p]}
                         initialTable={
                           (
                             {
@@ -513,7 +588,7 @@ export function Console() {
                         page={p}
                         data={data}
                         onAction={admin.onAction}
-                        search={query}
+                        search={recordSearch}
                       />
                     )}
                   </Route>
@@ -692,8 +767,9 @@ export function Console() {
             <div>
               <h3>Start with the reports queue</h3>
               <p>
-                Review context, add a reason, and record a decision. Restore
-                removed content from the Content page.
+                {data.connection.mode === "demo"
+                  ? "Review context, add a reason, and record a decision. Demo content can be restored within this sample workspace."
+                  : "Review source context and authority before recording a decision. Live content removal is irreversible and may delete related records; it cannot be restored in this console."}
               </p>
             </div>
           </div>
@@ -746,8 +822,9 @@ export function Console() {
           <DialogHeader>
             <DialogTitle>Needs your attention</DialogTitle>
             <DialogDescription>
-              {pending.length} reports await review in this workspace. These are
-              queue items, not push notifications.
+              {data.connection.mode === "live"
+                ? "This control-plane snapshot does not assess the source moderation queue."
+                : `${pending.length} reports await review in this demo workspace. These are queue items, not push notifications.`}
             </DialogDescription>
           </DialogHeader>
           {pending.slice(0, 5).map(r => (
@@ -756,7 +833,8 @@ export function Console() {
               className="notification-row"
               onClick={() => {
                 setNotifications(false);
-                setQuery(r.id);
+                setRecordSearch(r.id);
+                setQuery("");
                 navigate("/reports");
               }}
             >
@@ -772,11 +850,29 @@ export function Console() {
               <ArrowUpRight size={16} />
             </button>
           ))}
-          {!pending.length && (
-            <div className="empty-state">
-              <Check />
-              All caught up.
+          {data.connection.mode === "live" ? (
+            <div className="page-note" role="status">
+              <p>
+                Queue status unavailable. Open Reports to check authorized
+                source cases for your scope.
+              </p>
+              <button
+                className="btn btn-secondary"
+                onClick={() => {
+                  setNotifications(false);
+                  go("/reports");
+                }}
+              >
+                Open scoped reports
+              </button>
             </div>
+          ) : (
+            !pending.length && (
+              <div className="empty-state">
+                <Check />
+                All caught up.
+              </div>
+            )
           )}
         </DialogContent>
       </Dialog>

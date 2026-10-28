@@ -264,6 +264,16 @@ export function SessionControls({ data, team = false }: SessionControlsProps) {
         </>
       ) : null}
 
+      {team && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={loading || revoking}
+          onClick={() => void load()}
+        >
+          Return to first team security page
+        </button>
+      )}
       {team && posture?.team?.nextCursor ? (
         <button
           className="btn btn-secondary"
@@ -334,6 +344,11 @@ export function SessionControls({ data, team = false }: SessionControlsProps) {
             This action does not revoke a provider account or another operator’s
             sessions.
           </p>
+          {error && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
           <DialogFooter>
             <button
               className="btn btn-secondary"
