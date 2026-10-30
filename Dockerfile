@@ -17,6 +17,7 @@ RUN CI=1 pnpm install --frozen-lockfile --prod
 FROM node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS build
 
 WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
 COPY --from=build-deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build
