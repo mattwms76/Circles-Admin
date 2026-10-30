@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformSettings } from "@shared/admin";
-import {
-  executeAdminAction,
-  AdminServiceError,
-  loadAdminSnapshot,
-} from "./service";
+import { executeAdminAction, loadAdminSnapshot } from "./service";
 import type {
   AdminIdentity,
   AdminTransactionClient,
@@ -296,7 +292,7 @@ describe("admin action transactions", () => {
           value: {
             name: "Changed Owner",
             email: "owner@example.test",
-            openId: owner.openId,
+            openId: "operator-open-id",
             role: "owner",
           },
           note: "Attempt self change",

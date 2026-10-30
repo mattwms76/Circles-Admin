@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "client/src/platform.d.ts",
+    "server/**/*.test.ts",
+    "server/**/*.spec.ts"
+  ],
+  "exclude": ["node_modules", "build", "dist"],
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/typescript/tsconfig.tests.tsbuildinfo"
+  }
+}

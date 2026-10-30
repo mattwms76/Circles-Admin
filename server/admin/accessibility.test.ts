@@ -490,10 +490,7 @@ describe("audit workflow regressions", () => {
         onAction: async () => {},
       })
     );
-    const opener = screen.getAllByRole("button", {
-      name: "View",
-      exact: true,
-    })[0];
+    const opener = screen.getAllByRole("button", { name: "View" })[0];
     await user.click(opener);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(document.activeElement).toBe(opener));

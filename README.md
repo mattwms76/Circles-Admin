@@ -14,11 +14,16 @@ pnpm dev
 Frontend and Express share port 3000. Production uses `pnpm build` followed by `pnpm start`; Docker honors `PORT`. The static route manifest declares 11 page routes.
 
 ```bash
-pnpm check         # Strict TypeScript, including unused locals and parameters
-pnpm test          # Unit, HTTP and DOM regression coverage
-pnpm format:check  # Supported Git-tracked and non-ignored new files
-pnpm format        # Format that same safe file set
-pnpm build         # Production frontend and server build
+pnpm check          # Strict production-source TypeScript
+pnpm check:tests    # Strict TypeScript for Vitest files
+pnpm check:scripts  # Strict TypeScript for standalone rehearsal scripts
+pnpm check:all      # Run every TypeScript check above
+pnpm test           # Unit, HTTP, and DOM regression coverage
+pnpm test:python    # Credential-free Python contract suites
+pnpm test:all       # Run both JavaScript/TypeScript and Python test suites
+pnpm format:check   # Supported Git-tracked and non-ignored new files
+pnpm format         # Format that same safe file set
+pnpm build          # Production frontend and server build
 ```
 
 Formatting excludes dependencies/build output, environment files, symlinks, platform-generated files and immutable SQL/captured schema evidence. The [cleanup receipt](docs/codebase-cleanup-20261027.md) records the removed unreachable starters and unused packages; intentional platform/auth compatibility helpers and all meaningful regression tests remain.
@@ -55,7 +60,7 @@ The [six enhancements](docs/admin-enhancements.md) add bounded audit exports, ac
 
 ## Verification and production gates
 
-The [cleanup receipt](docs/codebase-cleanup-20261027.md) records **347 tests across 46 files**, strict TypeScript/unused symbols, formatting and production build, plus the disposable PostgreSQL security drills from that pass. Current `pnpm test` is the suite to rerun. Those checks do not validate real provider accounts, native behavior or deployment.
+The [cleanup receipt](docs/codebase-cleanup-20261027.md) records **347 tests across 46 files**, strict TypeScript/unused symbols, formatting and production build, plus the disposable PostgreSQL security drills from that pass. Use current `pnpm test:all` for the complete credential-free regression suite, or `pnpm test` for Vitest only. Those checks do not validate real provider accounts, native behavior or deployment.
 
 ```bash
 node scripts/generate-app-parity-manifest.mjs --app <clean-pinned-app-checkout> --verify

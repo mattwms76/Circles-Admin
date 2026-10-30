@@ -14,6 +14,7 @@ import {
   type TablePolicy,
 } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
+import { errorMessage, isAbortError } from "./request-errors";
 import { authHeaders } from "./useAdmin";
 
 export type DataLoadState = "idle" | "loading" | "ready" | "error";
@@ -90,16 +91,6 @@ function capturedStatus(): SourceParityStatus {
     policies: TABLE_POLICIES as Record<MobileTable, TablePolicy>,
     tableCount: MOBILE_SCHEMA.tables.length,
   };
-}
-
-function asMessage(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : "The request could not be completed.";
-}
-
-function isAbort(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
 }
 
 function stalePageError() {
@@ -189,7 +180,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         setSchemaState("ready");
       }
     } catch (error) {
-      if (isAbort(error)) return;
+      if (isAbortError(error)) return;
       if (
         schemaSequence.current === sequence &&
         identityRef.current === requestIdentity
@@ -197,7 +188,9 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         // Preserve the captured contract for schema education while being explicit
         // that live status did not load.
         setSchema(capturedStatus());
-        setSchemaError(asMessage(error));
+        setSchemaError(
+          errorMessage(error, "The request could not be completed.")
+        );
         setSchemaState("error");
       }
     }
@@ -257,13 +250,15 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         const current =
           dataSequence.current === sequence &&
           identityRef.current === requestIdentity;
-        if (isAbort(error)) {
+        if (isAbortError(error)) {
           if (throwOnError && !current) throw stalePageError();
           return undefined;
         }
         if (current) {
           setPage(null);
-          setPageError(asMessage(error));
+          setPageError(
+            errorMessage(error, "The request could not be completed.")
+          );
           setPageState("error");
         }
         if (throwOnError) {

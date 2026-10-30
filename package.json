@@ -8,8 +8,13 @@
     "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && mkdir -p dist/certificates && cp server/admin/certificates/*.crt dist/certificates/",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
+    "check:tests": "tsc --noEmit -p tsconfig.tests.json",
+    "check:scripts": "tsc --noEmit -p tsconfig.scripts.json",
+    "check:all": "pnpm check && pnpm check:tests && pnpm check:scripts",
     "format": "node scripts/format-source.mjs --write",
     "test": "vitest run",
+    "test:python": "python3 scripts/review-unused-indexes.test.py && python3 scripts/test-rehearse-security-policies.py && python3 -m unittest discover -s skills/supabase-readonly-audit/scripts -p test_tools.py",
+    "test:all": "pnpm test && pnpm test:python",
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",
     "format:check": "node scripts/format-source.mjs --check"
