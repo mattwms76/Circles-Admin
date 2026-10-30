@@ -30,7 +30,9 @@ describe("pinned app capability inventory integrity", () => {
   });
 
   it("includes the four child foreign-key indexes in the selected circles_app contract", () => {
-    const indexes = MOBILE_SCHEMA.tables.flatMap(table => table.indexes);
+    const indexes = MOBILE_SCHEMA.tables.flatMap<{ index_name: string }>(
+      table => table.indexes
+    );
     expect(indexes).toHaveLength(74);
     expect(indexes.map(index => index.index_name)).toEqual(
       expect.arrayContaining([

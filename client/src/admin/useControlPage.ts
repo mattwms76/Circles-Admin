@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AdminActor, AdminRole } from "@shared/admin";
+import { errorMessage, isAbortError } from "./request-errors";
 import { api } from "./useAdmin";
 
 export type ControlLoadState = "idle" | "loading" | "ready" | "error";
@@ -33,16 +34,6 @@ function clampPage(value: number) {
 function clampPageSize(value: number | undefined) {
   if (!value || !Number.isFinite(value)) return 25;
   return Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(value)));
-}
-
-function isAbort(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError";
-}
-
-function messageFor(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : "The requested records could not be loaded. Please try again.";
 }
 
 function isControlPage<T>(value: unknown): value is ControlPage<T> {
@@ -148,7 +139,7 @@ export function useControlPage<T>({
         setState("ready");
       })
       .catch(cause => {
-        if (isAbort(cause)) return;
+        if (isAbortError(cause)) return;
         if (
           sequenceRef.current !== requestSequence ||
           contextRef.current !== requestContext
@@ -156,7 +147,12 @@ export function useControlPage<T>({
           return;
         setResult(null);
         setState("error");
-        setError(messageFor(cause));
+        setError(
+          errorMessage(
+            cause,
+            "The requested records could not be loaded. Please try again."
+          )
+        );
       });
 
     return () => controller.abort();

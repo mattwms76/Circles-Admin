@@ -35,11 +35,11 @@ jobs:
       - name: Check release-security configuration
         run: node scripts/check-release-security.mjs
 
-      - name: Type check
-        run: pnpm check
+      - name: Type check source, tests, and rehearsal scripts
+        run: pnpm check:all
 
-      - name: Run credential-free test suite
-        run: pnpm test
+      - name: Run complete credential-free test suite
+        run: pnpm test:all
 
       - name: Check formatting
         run: pnpm format:check

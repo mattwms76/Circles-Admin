@@ -62,6 +62,13 @@ function helperRow(overrides: Row = {}): Row {
   };
 }
 
+function readinessQuery(rows: Row[]) {
+  return async <R extends Record<string, unknown> = Row>(
+    _sql: string,
+    _values?: readonly unknown[]
+  ): Promise<QueryResult<R>> => ({ rows: rows as R[] });
+}
+
 describe("transaction-bound scoped read authority", () => {
   it("uses one read-committed client for helper, fresh read, and final projection", async () => {
     const client = new MockClient(sql =>
@@ -161,7 +168,7 @@ describe("transaction-bound scoped read authority", () => {
 
 describe("scoped read authority source readiness", () => {
   it("accepts only the reviewed schema-owner boolean helper contract", async () => {
-    const query = vi.fn(async () => ({ rows: [helperRow()] }));
+    const query = readinessQuery([helperRow()]);
     await expect(scopedReadAuthorityIssues({ query })).resolves.toEqual([]);
   });
 
@@ -177,7 +184,7 @@ describe("scoped read authority source readiness", () => {
       [helperRow({ named_execute_grantees: ["analyst"] })],
     ],
   ])("fails closed for %s", async (_label, rows) => {
-    const query = vi.fn(async () => ({ rows }));
+    const query = readinessQuery(rows);
     const issues = await scopedReadAuthorityIssues({ query });
     expect(issues.length).toBeGreaterThan(0);
   });

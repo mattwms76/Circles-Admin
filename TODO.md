@@ -2,6 +2,22 @@
 
 The confirmed blueprint is the approved plan. The existing Circles coral (#ED604A), porcelain (#F9F8F5), charcoal (#242825), sage and ring brand are retained. This is a separate React web application with an Express API, not a change to the mobile app or its app identity. The optional managed Database power-up was not selected. Existing Circles PostgreSQL can be connected using a dedicated credential after an isolated migration rehearsal and explicit activation; no production records or schema are changed in this task.
 
+## Managed codebase maintenance — 30 October 2026
+
+- [x] Removed only source artifacts proven unreachable from the application, tests, and retained platform compatibility boundaries: the empty Drizzle relation module, unused shared type/error barrel, and obsolete public-directory placeholder. REST, tRPC, platform-helper, Drizzle runtime, security, SQL, fixture, and historical-evidence contracts remain intact.
+- [x] Consolidated duplicated client request-error helpers and removed an unnecessary UI type escape without changing loading, abort, error, accessibility, authorization, or console behavior; added focused regression coverage for the shared helper.
+- [x] Added explicit `test:python`, `test:all`, `check:tests`, `check:scripts`, and `check:all` commands. The hosted security workflow now runs complete credential-free tests and strict source/test/script type checks; PostgreSQL fixtures remain opt-in and no production credential, database, provider, operator, or activation was touched.
+- [x] Removed stale path aliases and placeholder assets, prevented local OCI/audit evidence from being committed, and distinguished already integrated enhancement work from historical handoff instructions. The Docker context is unchanged because no Docker engine is available in this sandbox to validate a context reduction.
+- [x] Verified strict source/test/script TypeScript checks, 410 Vitest tests, credential-free Python contract suites, formatting, production build, release-security policy, diff hygiene, and direct managed-preview routes before saving the managed checkpoint. No publication is implied or requested.
+
+## Permanent managed website delivery — 30 October 2026
+
+- [ ] Recreate the existing Circles-Admin preview as the permanent website, preserving the current pages, navigation, content, interactions, and visual design rather than replacing it with a starter application.
+- [ ] Keep the existing responsive console usable on desktop, tablet, and mobile screen sizes, including the current accessible navigation, loading, empty, and error states where the interface requires them.
+- [ ] Configure production server routing so every existing console URL can be opened directly, while retaining the unauthenticated health endpoint and the current application/API behavior.
+- [ ] Prepare a reproducible production container deployment with optimized assets and private-admin-appropriate metadata; no public indexing, credentials, production database changes, operator provisioning, or provider activation are implied by deployment.
+- [ ] Save the managed project as a canonical checkpoint and publish the verified permanent version, then record the deployment URL and any remaining runtime-secret/activation gates.
+
 - [x] Secure administrator sign-in, session handling, and role-based access control. Production requests validate Manus JWTs, application identity and expiry; administrator authorization is server-side and fails closed. Logout revokes durable admin sessions. Demo is an explicitly labeled client-only workspace, never an authentication bypass for live APIs.
 - [x] Overview dashboard with key platform metrics, recent activity, and items requiring attention; date selection changes the displayed analytics and CSV export uses current data.
 - [x] User directory with search, filtering, profile inspection, account status controls, and administrative actions; dangerous actions require a reason and confirmation, protect self and owner accounts, and produce audit records.

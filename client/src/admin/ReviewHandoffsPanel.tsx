@@ -7,6 +7,7 @@ import type {
   ReviewHandoffListResponse,
   ReviewHandoffUpdateResponse,
 } from "@shared/enhancements/review-handoffs";
+import { errorMessage } from "./request-errors";
 import { Badge, EmptyState } from "./ui";
 import { adminDataFetch } from "./useData";
 
@@ -26,12 +27,6 @@ function panelIdentity(data: AdminSnapshot, circleId: string): string {
 function listPath(circleId: string): string {
   const query = new URLSearchParams({ circleId, limit: "50" });
   return `/api/admin/review-handoffs?${query.toString()}`;
-}
-
-function messageFor(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "The review handoff request could not be completed.";
 }
 
 /**
@@ -78,7 +73,12 @@ export function ReviewHandoffsPanel({
         if (identityRef.current !== requestIdentity) return;
         setItems([]);
         setHasMore(false);
-        setError(messageFor(loadError));
+        setError(
+          errorMessage(
+            loadError,
+            "The review handoff request could not be completed."
+          )
+        );
         setState("error");
       }
     },
@@ -119,7 +119,12 @@ export function ReviewHandoffsPanel({
         await load(requestIdentity);
       } catch (updateError) {
         if (identityRef.current !== requestIdentity) return;
-        setError(messageFor(updateError));
+        setError(
+          errorMessage(
+            updateError,
+            "The review handoff request could not be completed."
+          )
+        );
         setState("error");
       } finally {
         if (identityRef.current === requestIdentity) setBusyCaseId(null);

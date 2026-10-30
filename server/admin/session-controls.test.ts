@@ -91,7 +91,7 @@ class MemorySessionPool implements AdminTransactionalPool {
       {
         id: OPERATOR_ID,
         name: actor.name,
-        openId: actor.openId,
+        openId: "synthetic-owner",
         role: "owner",
         active: true,
       },
@@ -280,7 +280,7 @@ function pagingOperators(): OperatorRow[] {
     {
       id: OPERATOR_ID,
       name: actor.name,
-      openId: actor.openId,
+      openId: "synthetic-owner",
       role: "owner",
       active: true,
     },
@@ -364,7 +364,7 @@ describe("session controls service", () => {
         {
           id: OPERATOR_ID,
           name: actor.name,
-          openId: actor.openId,
+          openId: "synthetic-owner",
           role: "owner",
           active: true,
         },
@@ -542,7 +542,7 @@ describe("session controls service", () => {
     pool.operators.push({
       id: OTHER_OPERATOR_ID,
       name: otherActor.name,
-      openId: otherActor.openId,
+      openId: "another-administrator",
       role: "admin",
       active: true,
     });

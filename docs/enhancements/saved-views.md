@@ -1,5 +1,9 @@
 # Saved views integration
 
+## Current integration status
+
+The current `DataWorkspace` mounts `SavedViewsPanel` with the current mode, operator, and role identity, and uses the race-safe live-load correction described below. The original parent-mounting sketch remains as historical implementation evidence; it is not an outstanding source-work instruction.
+
 ## Scope and privacy boundary
 
 Saved views are **browser-local preferences**, explicitly labeled as such in the panel. They are isolated by `mode + operatorId + role` in the local-storage key. The JSON value stores only this exact shape:
@@ -51,7 +55,7 @@ interface SavedViewsPanelProps {
 
 The panel clears rendered views, drafts, rename state, notices, and pending state immediately when the identity key changes. It ignores a previous identity's late `onLoad` completion. A `storage` event refreshes only the currently scoped key (or a browser-wide clear event); other operators/modes/roles do not refresh the active list.
 
-## Mounting seam in `DataWorkspace`
+## Historical parent mounting handoff (integrated in current source)
 
 The parent-owned `client/src/pages/admin/DataWorkspace.tsx` should mount the panel in the source-explorer area after it owns the selected table/query/scope/limit state:
 
@@ -120,9 +124,9 @@ Result: **2 files passed, 12 tests passed**.
 - `server/admin/saved-views.test.ts` covers persistence save/load/rename/delete; code-point/table/scope/limit bounds; the 10-view maximum; stripping rows/notes/tokens/identity-like unknown fields; mode/operator/role isolation; downgrade/policy narrowing; and malformed storage sanitization.
 - `server/admin/saved-views-ui.test.ts` runs under `// @vitest-environment jsdom` and covers save/load callback behavior, rename/delete, the visible quota error, scoped storage-event refresh, account isolation, role-downgrade unavailability, malformed-storage alerts, immediate identity clearing, and ignored stale completion.
 
-## Remaining integration gaps
+## Historical handoff limitations (superseded by current integration)
 
-This unit intentionally does not modify parent-owned `DataWorkspace.tsx`, `useData.ts`, `routes.ts`, styling, migration, or server route assembly. The parent must mount the documented callback seam and run its own final integration/type/build validation. The focused tests are source/DOM evidence only: they do not prove a live Supabase/MFA browser session, production source authorization, production local-storage quota behavior, or a production server request. Demo remains metadata-only and never claims saved preferences prove live source access.
+The original unit intentionally did not modify parent-owned `DataWorkspace.tsx`, `useData.ts`, `routes.ts`, styling, migration, or server route assembly. Current source subsequently integrated the documented callback seam. The focused tests remain source/DOM evidence only: they do not prove a live Supabase/MFA browser session, production source authorization, production local-storage quota behavior, or a production server request. Demo remains metadata-only and never claims saved preferences prove live source access.
 
 ## Parent integration and verified live-load correction
 

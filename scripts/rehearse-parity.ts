@@ -665,6 +665,7 @@ try {
           )
         ).rows[0].id
       );
+      assert.ok(ownerMembershipId);
       await assert.rejects(
         run({
           type: "membership.remove",

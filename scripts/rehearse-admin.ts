@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import type { AdminAction, AdminUser } from "../shared/admin";
+import type { AdminAction } from "../shared/admin";
 import {
   AdminServiceError,
   executeAdminAction,

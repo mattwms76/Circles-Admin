@@ -1,5 +1,9 @@
 # Review handoffs
 
+## Current integration status
+
+The current source registers the protected review-handoff routes and mounts the panel only for the selected live `moderationCases` scope. The original parent-handoff prose below is retained as implementation evidence, not an outstanding source-work instruction. Prepared storage, provider/account proof, and production activation remain separate gates.
+
 ## Purpose and boundary
 
 Review handoffs are a capped, advisory workset for **open** `circles_app."moderationCases"` in one exact selected circle. They let a currently authorized reviewer claim or release their own work item. A handoff never grants source access, source-circle membership, or authority to resolve a case. Final decisions remain the existing one-case named `moderation.resolve` operation; this feature does not call or replace it.
@@ -41,7 +45,7 @@ Console admin/platform-admin status is not a substitute for the source membershi
 
 Claims take `pg_advisory_xact_lock(caseId)` within the serializable transaction. A retained unique/race or serialization conflict is returned as `409`. A second eligible reviewer therefore cannot take an existing claim. Only the exact current claimer may release; no owner handoff override is implemented.
 
-## Expected REST seam
+## Historical REST handoff (integrated in current source)
 
 The parent-owned router should retain its existing authenticated actor, exact-origin, JSON/custom-header CSRF, no-store, and error mapping controls, then mount:
 
@@ -118,7 +122,7 @@ A claim or release returns:
 
 Expected error classes are `400` invalid request/scope, `403` lost durable/source authority, analyst, foreign/closed case, self-review, or another operator attempting release, `404` release of no active handoff, `409` another claimer or concurrent serializable race, and `503` prepared storage absent. Route-level authentication failures remain the existing `401` path.
 
-## Panel and mounting seam
+## Historical panel-mounting handoff (integrated in current source)
 
 `client/src/admin/ReviewHandoffsPanel.tsx` exports `ReviewHandoffsPanel` and `ReviewHandoffsPanelProps`:
 
@@ -170,12 +174,11 @@ REHEARSAL_SOCKET=/tmp/circles-admin-rehearsal.<fixture> \
 
 It checks RLS/role posture, owner/moderator worksets, analyst/pending/member-loss denials, foreign/self-subject denial, a real two-client race, claimer-only release, durable-session revocation, and FK cleanup after synthetic source-case deletion. It does not use a production URL or inherited database credential.
 
-## Remaining gaps
+## Remaining activation gates
 
-- The parent still needs to register the two REST routes and mount the panel at the selected `moderationCases` scope.
 - `0004` remains prepared only; it has not been applied to production, and no real Supabase/MFA account or source-circle proof is claimed.
 - The isolated PostgreSQL rehearsal requires the parent’s offline migration application before it can be run; it was not run here.
-- This unit did not run the full suite, TypeScript check, production build, migration integration, or Git save, because those are parent-owned final steps.
+- The original unit’s focused evidence did not itself include the full suite, TypeScript check, production build, migration integration, or Git save; those steps are tracked independently.
 
 ## Parent integration corrections
 

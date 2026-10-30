@@ -122,3 +122,6 @@ client/public/__manus__/version.json
 # Local preview and audit artifacts
 /work/
 /outputs/
+/pnpm-audit.json
+/circles-admin.oci.tar
+/oci-layout/

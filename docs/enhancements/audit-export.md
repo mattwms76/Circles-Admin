@@ -1,5 +1,9 @@
 # Audit export enhancement
 
+## Current integration status
+
+The protected audit-export route, its OPTIONS handling, and the `Operations.tsx` panel mount are integrated in the current source. The original parent-handoff implementation sketch below remains as historical review evidence. Real provider, database, and production activation proof remains separate.
+
 ## Scope and guarantees
 
 This enhancement adds a bounded audit-review export unit for the standalone Circles Admin console. It does not modify the existing moderator audit-summary reader, database schema, production data, Supabase configuration, or provider accounts.
@@ -71,7 +75,7 @@ The form presents UTC start date and inclusive UTC end date inputs. The UI conve
 
 In demo mode the component never requests `/api/admin/audit/export`. It filters only the local synthetic `data.audit` sample and labels the resulting file as a demo sample, not a live audit-history export or proof of a live connection. Live moderator/analyst roles see a restriction message and no export control.
 
-## Parent-owned integration seams
+## Historical parent handoff (integrated in current source)
 
 The parent owns route assembly and `Operations.tsx`; this unit intentionally does not edit either file. To mount it in the existing audit workspace, add this adjacent to the audit controls/loaded-page CSV affordance in `client/src/pages/admin/Operations.tsx`:
 
@@ -124,10 +128,9 @@ It passed **8 tests in 2 files**:
 - live JSON/CSRF request headers and explicit cap result rendering;
 - moderator client-side endpoint denial.
 
-## Remaining gaps
+## Remaining activation gates
 
-- Route registration, OPTIONS inclusion, and mounting in `Operations.tsx` are parent-owned and must be completed/verified by the integration owner.
-- This unit did not run the full test suite, TypeScript check, formatter, production build, or database rehearsal while other agents were editing; those checks belong to the parent’s final integration pass.
+- The original unit’s focused evidence did not itself include the full test suite, TypeScript check, formatter, production build, or database rehearsal; those checks belong to the parent’s final integration pass.
 - No production SQL, database connection, Supabase credential, MFA account, provider session, live audit row, or real browser/provider verification was used. Existing production activation and provider-proof gates remain open.
 
 ## Parent integration and actual PostgreSQL corrections
