@@ -139,6 +139,26 @@ for (const match of workflow.matchAll(/^\s*uses:\s*([^\s#]+)\s*(?:#.*)?$/gm)) {
     `Workflow action must be pinned to a 40-character commit SHA: ${match[1]}`
   );
 }
+const nodeVersion = workflow.match(
+  /^\s*node-version:\s*(\d+)\.(\d+)\.(\d+)\s*$/m
+);
+expect(
+  Boolean(nodeVersion) &&
+    (Number(nodeVersion[1]) > 22 ||
+      (Number(nodeVersion[1]) === 22 &&
+        (Number(nodeVersion[2]) > 14 ||
+          (Number(nodeVersion[2]) === 14 && Number(nodeVersion[3]) >= 0)))),
+  "Workflow must use Node.js 22.14.0 or later for secure Corepack signature verification"
+);
+expect(
+  !/\bCOREPACK_INTEGRITY_KEYS\b/i.test(workflow),
+  "Workflow must not bypass Corepack signature verification with COREPACK_INTEGRITY_KEYS"
+);
+expectIncludes(
+  workflow,
+  `corepack enable && corepack prepare pnpm@${pnpmVersion} --activate`,
+  "Workflow must securely enable Corepack and activate the package.json-pinned pnpm version"
+);
 for (const command of [
   "pnpm install --frozen-lockfile",
   "pnpm check",

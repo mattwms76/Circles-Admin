@@ -1,8 +1,10 @@
 # Supabase RLS and administrator authentication
 
-> **Installation update (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle is now installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md).
+> **Historical installation receipt (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle was recorded as installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues at that time. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md).
 >
-> **Later the same day:** four child foreign-key indexes, `circles_admin.review_handoffs`, and `circles_admin.read_mobile_feature_settings()` are installed. `circles_identity.provider_links` and a runtime password were already present. No operator, MFA session, deployment secret, or `reportThreshold` enforcement was created. The current app pin is `db15a9a3531ce3d7c126085b838f9d8607e4ae5c` (85 capabilities, 70 modules, 74 indexes). The 09:03 note is that morning's install receipt.
+> **Branch-reported later-install history:** a branch reported four child foreign-key indexes, `circles_admin.review_handoffs`, `circles_admin.read_mobile_feature_settings()`, `circles_identity.provider_links`, and a runtime password. It also reported no operator, MFA session, deployment secret, or `reportThreshold` enforcement. These assertions require a fresh owner-authorized catalog/readiness check before they are treated as current state. The current app pin is `db15a9a3531ce3d7c126085b838f9d8607e4ae5c` (85 capabilities, 70 modules, 74 indexes). The 09:03 note is that morning's install receipt.
+
+Runtime-secret setup and verification, first-owner provisioning, approved identity mapping, MFA/provider-session validation, deployment, real-account activation, mobile activation, and CI gates remain open.
 
 The standalone Circles panel supports the selected `circles_app` model only. All 27 source tables already have RLS enabled with dedicated `circles_app_runtime` policies. This update preserves those policies and source identities, rather than replacing the mobile backend’s authorization with a different UUID model.
 
@@ -50,14 +52,14 @@ The publishable key is browser-safe, not a database password. Do not substitute 
 
 ## Activation order
 
-Review and rehearse the exact scripts first. Production currently has no `circles_admin` tables, so the existing base/control-plane and native installation scripts are prerequisites:
+Review and rehearse the exact scripts first. The base/control-plane installation is recorded by the historical receipt; the later branch reports are not current-catalog proof. The existing base/control-plane and native installation scripts remain the documented prerequisites for a newly approved installation:
 
 ```sh
 python3 scripts/build-security-bundle.py
 psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-security-install.sql
 ```
 
-These commands are documentation only. Review the exact regenerated bundle hash and obtain new production-change approval before executing it. Split source scripts are disposable-rehearsal inputs, not the production installation path. The bundle includes the additive executor sealing check and must reject unsafe retained memberships, role attributes or function grants atomically. The application does not auto-migrate. Real-account provisioning remains separately approved; runtime credentials, actual MFA, browser cookies and authenticated provider checks remain open. This preparation changes no alternate model, storage, mobile secret or real user role.
+These commands are documentation only. Review the exact regenerated bundle hash and obtain new production-change approval before executing it. Split source scripts are disposable-rehearsal inputs, not the production installation path. The bundle includes the additive executor sealing check and must reject unsafe retained memberships, role attributes or function grants atomically. The application does not auto-migrate. Runtime secrets, first-owner and identity mapping, actual MFA, deployment, real-account and mobile activation, browser cookies, authenticated provider checks, and CI gates remain open. This preparation changes no alternate model, storage, mobile secret or real user role.
 
 ## References
 
@@ -73,4 +75,4 @@ Supabase MFA is mandatory for **Supabase-bound** admin sessions. Existing Manus 
 
 ### Reviewed deployment bundle
 
-`integration/circles-admin-security-install.sql` combines prerequisite/security scripts and the additive native-executor sealing guard in one outer transaction. `scripts/build-security-bundle.py` produces it and `docs/supabase-security-bundle.json` records the exact source and bundle hashes. The bundle installs administrator structures and policies, but provisions **no real account, source role promotion or database password**. The optional five-key reader is deliberately excluded and remains preparation-only.
+`integration/circles-admin-security-install.sql` combines prerequisite/security scripts and the additive native-executor sealing guard in one outer transaction. `scripts/build-security-bundle.py` produces it and `docs/supabase-security-bundle.json` records the exact source and bundle hashes. The bundle installs administrator structures and policies, but provisions **no real account, source role promotion or database password**. The optional five-key reader is deliberately excluded; its separate installation is branch-reported history and requires the fresh owner-authorized check.
