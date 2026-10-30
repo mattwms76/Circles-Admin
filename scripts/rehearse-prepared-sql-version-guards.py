@@ -25,6 +25,8 @@ DRAFTS = (
     Path("integration/prepared-security-20261027/004_native_application_binding.sql"),
     Path("integration/prepared-security-20261027/005_remaining_fk_indexes.sql"),
     Path("integration/prepared-security-20261027/006_validate_source_constraints.sql"),
+    Path("integration/prepared-security-20261027/008_admin_covering_fk_indexes.sql"),
+    Path("integration/prepared-security-20261027/009_private_store_transactions_fk_index.sql"),
 )
 SAFE_ENV = {
     "HOME": str(Path.home()),
