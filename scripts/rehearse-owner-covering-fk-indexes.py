@@ -125,8 +125,8 @@ def main() -> int:
             command.extend(("-c", sql or ""))
         return run(command, ok=ok)
 
-    def scalar(sql: str) -> str:
-        return psql(sql=sql).stdout.strip()
+    def scalar(sql: str, *, role: str = "postgres") -> str:
+        return psql(sql=sql, role=role).stdout.strip()
 
     def check(label: str, condition: bool) -> None:
         if not condition:
@@ -204,8 +204,11 @@ def main() -> int:
             "start",
         ])
         started = True
-        check("fixture has no TCP listener", scalar("SHOW listen_addresses") == "")
-        server_version = scalar("SHOW server_version")
+        check(
+            "fixture has no TCP listener",
+            scalar("SHOW listen_addresses", role="fixture_superuser") == "",
+        )
+        server_version = scalar("SHOW server_version", role="fixture_superuser")
         check("fixture is PostgreSQL 17", server_version.startswith("17."))
         psql(
             sql="CREATE ROLE postgres LOGIN NOSUPERUSER CREATEROLE BYPASSRLS INHERIT; "
