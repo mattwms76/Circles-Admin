@@ -44,6 +44,11 @@ expectIncludes(
 );
 expectIncludes(
   dockerfile,
+  `AS build\n\nWORKDIR /app\nRUN corepack enable && corepack prepare pnpm@${pnpmVersion} --activate`,
+  "Docker build stage must activate the pinned pnpm toolchain before pnpm build"
+);
+expectIncludes(
+  dockerfile,
   "CI=1 pnpm install --frozen-lockfile",
   "Dockerfile build dependencies must use frozen lockfile installation"
 );
@@ -158,6 +163,11 @@ expectIncludes(
   workflow,
   `corepack enable && corepack prepare pnpm@${pnpmVersion} --activate`,
   "Workflow must securely enable Corepack and activate the package.json-pinned pnpm version"
+);
+expectIncludes(
+  workflow,
+  "- name: Upload audit and OCI evidence\n        if: always()\n        continue-on-error: true",
+  "Artifact retention may be non-blocking only after the required validation stages"
 );
 for (const command of [
   "pnpm install --frozen-lockfile",
