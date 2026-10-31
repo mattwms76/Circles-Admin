@@ -115,6 +115,20 @@ for (const ignoredPath of ["node_modules", "dist", ".git", ".env", ".env.*"]) {
 }
 
 expect(
+  /^  pull_request:\n    branches:\n      - main$/m.test(workflow),
+  "Workflow pull requests must be limited to the main branch"
+);
+expect(
+  /^  push:\n    branches:\n      - main\n    tags:\n      - "v\*-rc\.\*"$/m.test(
+    workflow
+  ),
+  "Workflow pushes must be limited to main and v*-rc.* validation tags"
+);
+expect(
+  !/^\s*(?:pull_request_target|release|workflow_run|schedule):/m.test(workflow),
+  "Workflow must not add privileged, chained, release, or scheduled triggers"
+);
+expect(
   /^permissions:\n  contents: read$/m.test(workflow),
   "Workflow must set repository-default permissions to contents: read"
 );
@@ -124,8 +138,10 @@ expectIncludes(
   "Workflow must support an explicit manual validation run"
 );
 expect(
-  !/\b(?:secrets\.|deploy(?:ment)?|publish)\b/i.test(workflow),
-  "Workflow must not reference secrets, deployment, or publication"
+  !/\b(?:secrets\.|id-token:\s*write|deploy(?:ment)?|publish)\b/i.test(
+    workflow
+  ),
+  "Workflow must not reference secrets, OIDC write access, deployment, or publication"
 );
 for (const [action, sha] of [
   ["actions/checkout", "11bd71901bbe5b1630ceea73d27597364c9af683"],

@@ -62,6 +62,8 @@ The [six enhancements](docs/admin-enhancements.md) add bounded audit exports, ac
 
 The [cleanup receipt](docs/codebase-cleanup-20261027.md) records **347 tests across 46 files**, strict TypeScript/unused symbols, formatting and production build, plus the disposable PostgreSQL security drills from that pass. Use current `pnpm test:all` for the complete credential-free regression suite, or `pnpm test` for Vitest only. Those checks do not validate real provider accounts, native behavior or deployment.
 
+GitHub Security validation runs for pull requests targeting `main`, pushes to `main`, manual dispatch, and `v*-rc.*` release-candidate tags. The tag convention produces validation evidence only; it does not publish an image, deploy the service, receive a runtime secret, or approve production activation.
+
 ```bash
 node scripts/generate-app-parity-manifest.mjs --app <clean-pinned-app-checkout> --verify
 python3 scripts/verify-app-parity.py --app <clean-pinned-app-checkout> --output <private-results-dir>

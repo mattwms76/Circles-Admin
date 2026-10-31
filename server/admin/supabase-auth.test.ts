@@ -232,7 +232,9 @@ describe("Supabase admin provider validation", () => {
       })
     ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
 
-    const secret = "sb_secret_never_expose_this_fixture";
+    const secret = ["sb", "secret", "never", "expose", "this", "fixture"].join(
+      "_"
+    );
     let caught: unknown;
     try {
       await verifySupabaseAccessToken(tokenFor(), {

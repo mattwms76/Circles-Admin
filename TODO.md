@@ -2,6 +2,12 @@
 
 The confirmed blueprint is the approved plan. The existing Circles coral (#ED604A), porcelain (#F9F8F5), charcoal (#242825), sage and ring brand are retained. This is a separate React web application with an Express API, not a change to the mobile app or its app identity. The optional managed Database power-up was not selected. Existing Circles PostgreSQL can be connected using a dedicated credential after an isolated migration rehearsal and explicit activation; no production records or schema are changed in this task.
 
+## Security scan and release-candidate automation — 31 October 2026
+
+- [x] Scanned the current GitHub source with full and production `pnpm audit` (zero advisories), the checked release-security policy, strict source/test/script type checks, complete credential-free tests, production build, format and diff hygiene. The high-confidence tracked-source credential scan found only a deliberately constructed negative-test fixture and no configured credential. GitHub Dependabot, code-scanning and secret-scanning alert APIs returned `403` to the available credential, so their repository-side alert state is not asserted.
+- [x] Restricted Security validation to pull requests targeting `main`, pushes to `main`, manual dispatch and `v*-rc.*` release-candidate tags. The policy verifier fails closed if privileged/chained/release/scheduled triggers, secrets, OIDC write access, deployment or publication paths are added. RC tags produce existing short-lived validation evidence only; they cannot deploy.
+- [ ] A staging or production deployment workflow remains separate until a deployment provider and target, protected approval model, dedicated runtime secret, approved HTTPS origin/TLS, fresh owner-authorized database readiness evidence and real-account acceptance are supplied. Do not treat an RC tag or CI artifact as deployment approval.
+
 ## Managed codebase maintenance — 30 October 2026
 
 - [x] Removed only source artifacts proven unreachable from the application, tests, and retained platform compatibility boundaries: the empty Drizzle relation module, unused shared type/error barrel, and obsolete public-directory placeholder. REST, tRPC, platform-helper, Drizzle runtime, security, SQL, fixture, and historical-evidence contracts remain intact.
