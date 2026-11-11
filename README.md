@@ -30,7 +30,7 @@ Formatting excludes dependencies/build output, environment files, symlinks, plat
 
 ## Current app and database contracts
 
-The production inventory targets accepted app **`db15a9a3531ce3d7c126085b838f9d8607e4ae5c`**, tree **`d4e523ca72f70657ab19090a90a55c33c6e31511`**. The inventory is 85 capabilities and 70 production modules. The selected `circles_app` contract is 183 columns, eight enums, 95 constraints and 74 indexes.
+The capability inventory retains accepted app **`db15a9a3531ce3d7c126085b838f9d8607e4ae5c`**, tree **`d4e523ca72f70657ab19090a90a55c33c6e31511`**, with 85 capabilities and 70 production modules. The separately reviewed and owner-approved 11 November installed-metadata contract contains **185 columns, eight enums, 97 constraints and 79 valid/ready indexes**. It preserves FORCE RLS, accepted constraint validation, same-circle pin integrity and the inbox snapshot migration's two private creation-stamp fields. The approved native application-ID binding and four exact duplicate-index retirements are installed; canonical FK indexes remain. This schema reconciliation does not update the historical mobile code inventory or certify its current deployment. See the [database parity remediation record](docs/database-parity-remediation-20261111.md) for exact applied hashes, live catalog receipts, real PG17 evidence and remaining provider/runtime acceptance gates.
 
 The source inventory and later installation statuses were imported from the Cursor branch during the source-only merge. References below to later installed readers, handoffs, identity tables or credentials describe that branch's historical reports, not fresh catalog or deployment verification by this merge. No incoming SQL was executed.
 

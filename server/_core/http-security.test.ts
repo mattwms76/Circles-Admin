@@ -74,11 +74,12 @@ class SyntheticResponse extends EventEmitter {
 afterEach(() => vi.restoreAllMocks());
 
 describe("production HTTP response-security contract", () => {
-  it("returns a versioned CSP and browser headers without blocking cross-site Preview", async () => {
+  it("returns a versioned CSP and browser headers for explicitly allowed cross-site Preview", async () => {
     const env = {
       NODE_ENV: "production",
       CIRCLES_ADMIN_FRONTEND_ORIGIN: "https://admin.example.test",
       CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN: "https://admin.example.test",
+      CIRCLES_ADMIN_FRAME_ANCESTORS: "https://preview-parent.example.test",
     };
     // This is the browser markup React emits for the dynamic color style used
     // by the production UI (including Recharts/Radix-adjacent UI composition).
@@ -120,7 +121,9 @@ describe("production HTTP response-security contract", () => {
       expect(csp).toContain(
         "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co"
       );
-      expect(csp).toContain("frame-ancestors *");
+      expect(csp).toContain(
+        "frame-ancestors 'self' https://preview-parent.example.test"
+      );
       expect(response.headers.get("x-frame-options")).toBeNull();
       expect(await response.text()).toContain(
         'style="background-color:#123456"'
@@ -140,8 +143,9 @@ describe("production HTTP response-security contract", () => {
       });
       expect(response.headers.get("strict-transport-security")).toBeNull();
       expect(response.headers.get("content-security-policy")).toContain(
-        "frame-ancestors *"
+        "frame-ancestors 'self'"
       );
+      expect(response.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     });
   });
 
@@ -158,7 +162,9 @@ describe("production HTTP response-security contract", () => {
       expect(response.headers.get("strict-transport-security")).toBe(
         "max-age=31536000"
       );
-      expect(response.headers.get("content-security-policy")).toBeNull();
+      expect(response.headers.get("content-security-policy")).toBe(
+        "frame-ancestors 'self'"
+      );
     });
   });
 });

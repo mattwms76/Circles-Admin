@@ -865,17 +865,29 @@ try {
           )
         ).rows[0].welcomeMessage
       );
-      await owner.query(
-        `UPDATE circles_app.circles SET "pinnedPostId"=12 WHERE id=10`
+      const beforeForeignPin = (
+        await owner.query(
+          `SELECT "pinnedPostId" FROM circles_app.circles WHERE id=10 LIMIT 1`
+        )
+      ).rows[0].pinnedPostId;
+      await assert.rejects(
+        owner.query(
+          `UPDATE circles_app.circles SET "pinnedPostId"=12 WHERE id=10`
+        ),
+        (error: unknown) =>
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "23503"
       );
-      const foreignPinnedHome = await loadDataPage(runtime, actor, {
+      const unchangedPinnedHome = await loadDataPage(runtime, actor, {
         table: "circles",
         scope: "10",
         q: "",
         limit: "25",
         offset: "0",
       });
-      assert.equal(foreignPinnedHome.rows[0].pinnedPostId, null);
+      assert.equal(unchangedPinnedHome.rows[0].pinnedPostId, beforeForeignPin);
       await owner.query(
         `UPDATE circles_app.circles SET "pinnedPostId"=11 WHERE id=10`
       );

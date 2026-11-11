@@ -17,6 +17,11 @@ import type {
 
 const capabilityMocks = vi.hoisted(() => ({
   nativeCapabilityIssues: vi.fn(),
+  nativeHomeReadAvailable: vi.fn(),
+}));
+
+vi.mock("./native-home-read-guard", () => ({
+  nativeHomeReadAvailable: capabilityMocks.nativeHomeReadAvailable,
 }));
 
 vi.mock("./parity-capabilities", () => ({
@@ -112,6 +117,22 @@ function sourceContractResponder(
   sql: string,
   values?: readonly unknown[]
 ): Row[] {
+  if (sql.includes("p.proname = 'unscoped_read_allowed'"))
+    return [
+      {
+        argtypes: "uuid, text, text, text, boolean",
+        prosecdef: true,
+        provolatile: "v",
+        returns_boolean: true,
+        body_md5: "baa7805e677fe084b97a70ce1ef0a61f",
+        schema_owned: true,
+        runtime_execute: true,
+        unsafe_execute: false,
+        function_config: ["search_path=pg_catalog, circles_admin, circles_app"],
+      },
+    ];
+  if (sql.includes("SELECT circles_admin.unscoped_read_allowed("))
+    return [{ allowed: true }];
   if (sql.includes("p.provolatile")) return [scopedHelperRow()];
   if (sql.includes("SELECT now() AS checked_at"))
     return [{ checked_at: new Date("2026-10-24T10:00:00.000Z") }];
@@ -183,6 +204,7 @@ function sourceThen(
 beforeEach(() => {
   vi.stubEnv("MANUS_PROJECT_ID", "current-admin-app");
   capabilityMocks.nativeCapabilityIssues.mockResolvedValue([]);
+  capabilityMocks.nativeHomeReadAvailable.mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -842,7 +864,7 @@ describe("native actions", () => {
 
 describe("source parity status", () => {
   it("compares all captured source contract categories, named operations, and scoped-read helper", async () => {
-    const { pool } = poolFor(sourceContractResponder);
+    const { pool, client } = poolFor(sourceContractResponder);
     const status = await sourceParityStatus(pool, actor);
     expect(status).toMatchObject({
       schema: "circles_app",
@@ -853,7 +875,37 @@ describe("source parity status", () => {
       issues: [],
     });
     expect(status.policies).toBe(TABLE_POLICIES);
+    const indexProbe = client.calls.find(call =>
+      call.sql.includes("pg_get_indexdef")
+    );
+    expect(indexProbe?.sql).toContain("ind.indisvalid AS is_valid");
+    expect(indexProbe?.sql).toContain("ind.indisready AS is_ready");
   });
+
+  it.each(["is_valid", "is_ready"] as const)(
+    "requires strict true %s on constraint-backed and standalone indexes",
+    async field => {
+      for (const indexName of ["posts_pkey", "posts_created_at_idx"]) {
+        for (const value of [false, undefined, null, "true", 1]) {
+          const { pool } = poolFor((sql, values) => {
+            const rows = sourceContractResponder(sql, values);
+            if (sql.includes("pg_get_indexdef")) {
+              const index = rows.find(row => row.index_name === indexName)!;
+              if (value === undefined) delete index[field];
+              else index[field] = value;
+            }
+            return rows;
+          });
+          const status = await sourceParityStatus(pool, actor);
+          expect(status.ready).toBe(false);
+          expect(status.sourceWritesReady).toBe(false);
+          expect(status.issues).toContain(
+            `posts.${indexName}: index ${field === "is_valid" ? "validity" : "readiness"} differs`
+          );
+        }
+      }
+    }
+  );
 
   it("fails read readiness for missing helper, unsafe path, and unsafe grant without surfacing catalog detail", async () => {
     for (const helper of [
@@ -890,4 +942,300 @@ describe("source parity status", () => {
     expect(status.ready).toBe(false);
     expect(status.issues).toContain("users: missing relation");
   });
+});
+
+describe("authority-bound unscoped projections", () => {
+  it.each([
+    "users",
+    "profiles",
+    "posts",
+    "streams",
+    "circles",
+    "follows",
+    "activityItems",
+    "socialUploads",
+    "activeHostLeases",
+  ])(
+    "keeps %s authority and all final queries on the same bounded client",
+    async table => {
+      const client = new MockClient(
+        sourceThen(sql => {
+          if (sql.includes("FROM circles_admin.sessions s"))
+            return [readerRow()];
+          if (sql.includes("count(*)")) return [{ total: 1 }];
+          return [];
+        })
+      );
+      let connected = false;
+      const pool: AdminTransactionalPool = {
+        query: async (sql, values) => {
+          if (connected)
+            throw new Error("pool query after authority connection");
+          return { rows: sourceContractResponder(sql, values) } as never;
+        },
+        connect: async () => {
+          connected = true;
+          return client;
+        },
+      };
+      await loadDataPage(pool, actor, { table, limit: 7, offset: 2 });
+      expect(client.calls[0]?.sql).toBe("BEGIN ISOLATION LEVEL READ COMMITTED");
+      expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+      expect(client.calls.map(call => call.sql)).toContain(
+        "SET LOCAL lock_timeout = '8s'"
+      );
+      const lock = client.calls.findIndex(call =>
+        call.sql.includes("SELECT circles_admin.unscoped_read_allowed(")
+      );
+      const facts = client.calls.findIndex(call =>
+        call.sql.includes("FROM circles_admin.sessions s")
+      );
+      expect(lock).toBeGreaterThan(0);
+      expect(facts).toBeGreaterThan(lock);
+      expect(client.calls[lock]?.values).toEqual([
+        actor.operatorId,
+        actor.openId,
+        actor.sessionFingerprint,
+        "current-admin-app",
+      ]);
+      expect(client.released).toBe(true);
+    }
+  );
+
+  it("keeps native structural write readiness true while a missing new read helper fails only the unscoped page closed", async () => {
+    const { pool, client } = poolFor((sql, values) => {
+      if (sql.includes("p.proname = 'unscoped_read_allowed'")) return [];
+      return sourceContractResponder(sql, values);
+    });
+    const status = await sourceParityStatus(pool, actor);
+    expect(status).toMatchObject({ ready: true, sourceWritesReady: true });
+    await expect(
+      loadDataPage(pool, actor, { table: "posts" })
+    ).rejects.toMatchObject({ status: 503 });
+    expect(
+      client.calls.some(call => call.sql.includes('SELECT p.id, p."authorId"'))
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(client.released).toBe(true);
+  });
+
+  it("rejects durable revocation before either the directory projection or count", async () => {
+    const { pool, client } = poolFor((sql, values) => {
+      if (sql.includes("SELECT circles_admin.unscoped_read_allowed("))
+        return [{ allowed: false }];
+      return sourceContractResponder(sql, values);
+    });
+    await expect(
+      loadDataPage(pool, actor, { table: "users" })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(
+      client.calls.some(call => call.sql.includes("FROM circles_app.users u"))
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  });
+
+  it.each(["posts", "streams"])(
+    "uses post-lock source demotion facts for the %s private flag and count",
+    async table => {
+      const { pool, client } = poolFor(
+        sourceThen(sql => {
+          if (sql.includes("FROM circles_admin.sessions s"))
+            return [readerRow({ source_user_role: "user" })];
+          if (sql.includes("count(*)")) return [{ total: 0 }];
+          return [];
+        })
+      );
+      await loadDataPage(pool, actor, { table });
+      const pages = client.calls.filter(call =>
+        call.sql.includes(`FROM circles_app.${table} `)
+      );
+      expect(pages).toHaveLength(2);
+      for (const page of pages)
+        expect(page.values?.slice(0, 2)).toEqual([null, false]);
+    }
+  );
+
+  it("uses the current operator role rather than the caller's former directory authority", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s"))
+          return [readerRow({ operator_role: "analyst" })];
+        return [];
+      })
+    );
+    await expect(
+      loadDataPage(pool, actor, { table: "users" })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(client.calls.some(call => call.sql.includes("SELECT u.id"))).toBe(
+      false
+    );
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  });
+
+  it("rolls back and releases rather than committing a failed final count", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT count(*)::int AS total"))
+          throw new Error("private-driver-detail");
+        return [];
+      })
+    );
+    await expect(
+      loadDataPage(pool, actor, { table: "users" })
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "Administrative service is temporarily unavailable",
+    });
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(client.released).toBe(true);
+  });
+});
+
+describe("optional native Home service wiring", () => {
+  const circle = {
+    id: 71,
+    name: "Selected private circle",
+    privacy: "private",
+  };
+  function homePool(failRead = false) {
+    return poolFor(
+      sourceThen(sql => {
+        if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT c.id, c.name")) return [circle];
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 1 }];
+        if (sql.includes("SELECT role::text AS role"))
+          return [{ role: "owner" }];
+        if (sql.includes("SELECT circles_admin.native_circle_home_read(")) {
+          if (failRead) throw new Error("private-home-failure");
+          return [
+            {
+              home: {
+                welcomeMessage: "Welcome",
+                rules: ["Be kind"],
+                pinnedPostId: null,
+              },
+            },
+          ];
+        }
+        return [];
+      })
+    );
+  }
+  it("omits unavailable Home without calling an unsafe/absent helper", async () => {
+    const { pool, client } = homePool();
+    const result = await loadDataPage(pool, actor, {
+      table: "circles",
+      scope: 71,
+    });
+    expect(result.rows).toEqual([circle]);
+    expect(result.total).toBe(1);
+    expect(result.fields).not.toContain("rules");
+    expect(result.notice).toContain("Home enrichment is unavailable");
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("SELECT circles_admin.native_circle_home_read(")
+      )
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+  });
+  it.each(["guard", "read"])(
+    "recovers an optional Home %s error inside a savepoint and commits the base page",
+    async failure => {
+      if (failure === "guard")
+        capabilityMocks.nativeHomeReadAvailable.mockRejectedValue(
+          new Error("private-catalog-error")
+        );
+      else capabilityMocks.nativeHomeReadAvailable.mockResolvedValue(true);
+      const { pool, client } = homePool(failure === "read");
+      const result = await loadDataPage(pool, actor, {
+        table: "circles",
+        scope: 71,
+      });
+      expect(result.rows).toEqual([circle]);
+      expect(result.fields).not.toContain("rules");
+      expect(result.notice).not.toContain("private-");
+      expect(client.calls.map(call => call.sql)).toContain(
+        "ROLLBACK TO SAVEPOINT optional_circle_home"
+      );
+      expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    }
+  );
+  it("enriches an exact owner circle only when the read-specific capability is available", async () => {
+    capabilityMocks.nativeHomeReadAvailable.mockResolvedValue(true);
+    const { pool, client } = homePool();
+    const result = await loadDataPage(pool, actor, {
+      table: "circles",
+      scope: 71,
+    });
+    expect(result.rows[0]).toMatchObject({
+      rules: ["Be kind"],
+      welcomeMessage: "Welcome",
+    });
+    expect(result.fields).toContain("rules");
+    const home = client.calls.find(call =>
+      call.sql.includes("SELECT circles_admin.native_circle_home_read(")
+    );
+    expect(home?.values).toEqual([
+      actor.operatorId,
+      actor.openId,
+      actor.sessionFingerprint,
+      "current-admin-app",
+      71,
+    ]);
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+  });
+  it("never probes or exposes Home to an analyst", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
+        if (sql.includes("FROM circles_admin.sessions s"))
+          return [readerRow({ operator_role: "analyst" })];
+        if (sql.includes("SELECT c.id, c.name")) return [circle];
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 1 }];
+        return [];
+      })
+    );
+    const result = await loadDataPage(
+      pool,
+      { ...actor, role: "analyst" },
+      { table: "circles", scope: 71 }
+    );
+    expect(result.fields).not.toContain("rules");
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("SAVEPOINT optional_circle_home")
+      )
+    ).toBe(false);
+  });
+});
+
+describe("late source-account private authority", () => {
+  it.each(["posts", "streams"])(
+    "keeps late unconfirmed %s source authority out of rows and counts",
+    async table => {
+      const { pool, client } = poolFor((sql, values) => {
+        if (sql.includes("$4::text,true) AS allowed"))
+          return [{ allowed: false }];
+        return sourceThen(sql => {
+          if (sql.includes("FROM circles_admin.sessions s"))
+            return [readerRow()];
+          if (sql.includes("count(*)")) return [{ total: 0 }];
+          return [];
+        })(sql, values);
+      });
+      const page = await loadDataPage(pool, actor, { table });
+      expect(page.total).toBe(0);
+      const projections = client.calls.filter(call =>
+        call.sql.includes(`FROM circles_app.${table} `)
+      );
+      expect(projections).toHaveLength(2);
+      for (const projection of projections)
+        expect(projection.values?.[1]).toBe(false);
+      expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    }
+  );
 });

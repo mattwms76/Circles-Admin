@@ -45,7 +45,7 @@ const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
 import { useAdmin } from "@/admin/useAdmin";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
-import { startLogin } from "./const";
+import { authIntentCurrent, startManusLogin } from "@/admin/auth-intent";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
 const navigation: [PageKey, typeof Users][] = [
   ["overview", LayoutDashboard],
@@ -706,11 +706,12 @@ export function Console() {
                 className="btn btn-secondary"
                 disabled={!admin.status.configured}
                 onClick={() => {
-                  try {
-                    startLogin();
-                  } catch (e) {
-                    setConnectionError((e as Error).message);
-                  }
+                  void admin
+                    .beginSignIn()
+                    .then(intent => {
+                      if (authIntentCurrent(intent)) startManusLogin(intent);
+                    })
+                    .catch(e => setConnectionError((e as Error).message));
                 }}
               >
                 Sign in with Manus
@@ -722,6 +723,7 @@ export function Console() {
                 fallback={<p className="page-note">Loading secure sign-in…</p>}
               >
                 <SupabaseLogin
+                  onBegin={admin.beginSignIn}
                   onSuccess={async () => {
                     await admin.connectLive();
                     setConnection(false);
@@ -747,9 +749,10 @@ export function Console() {
             ) : (
               <button
                 className="text-link"
-                onClick={() =>
-                  void admin.logout().then(() => setConnection(false))
-                }
+                onClick={() => {
+                  setConnection(false);
+                  void admin.logout();
+                }}
               >
                 <LogOut size={14} />
                 Sign out

@@ -2,15 +2,66 @@
 export const MOBILE_SCHEMA = {
   schema: "circles_app",
   projectRef: "vvclcsqletcxzoaayqzq",
-  capturedAt: "2026-10-24",
+  capturedAt: "2026-11-11",
   metadataOnly: true,
+  // Exact catalog reconciliation; never blindly regenerate unreviewed live objects.
+  metadataCapture: {
+    reviewedAt: "2026-11-11",
+    sourceCommit: "862e705342014d058bd8a9f8359f6d26465a2c27",
+    previousSnapshotSha256:
+      "9ea8fec9e713c91cee59fe6b11c9d46cdec45bea2b9e15d8fbc5288d73604325",
+    catalogSha256:
+      "8ff51272501238ef114ea7337c9da6145594cca2be51c11ed4dcdf3e5b86ad71",
+    indexDetailsSha256:
+      "c501d6e033e483d61c4cd51e365e40efd7b5bc5910efba3f32010b9de9034699",
+    inboxMigration: {
+      name: "circles_inbox_snapshot_and_health_20261111",
+      version: "20261111152959",
+      installedCatalogSha256:
+        "6a316505280676ba0abe84105abb7ca02a8a2461fa43630c29dd22507d2fd98f",
+      triggerSourceSha256:
+        "e2f9337d7ce9b94ab833cb226482b306a7f06e6691ac68fae14b7b6429f9007c",
+      provenance:
+        "Parent-reviewed installed catalog; sourceCommit above identifies the historical base, not current mobile deployment",
+    },
+    indexCleanup: {
+      name: "circles_app_duplicate_fk_indexes_20261111",
+      installedAt: "2026-11-11T16:25:25Z",
+      approvedUserReplyAt: "2026-11-11T16:17:20Z",
+      approvedSqlSha256:
+        "2ab04797521dd353c52a93dee9ca1bdf5c695191904f3464916e8eca2e82a5a5",
+      nativeSqlSha256:
+        "93b32b66c2e8e2c873018fefcbc185b96b730d3f9792a7b8648109ead2e383be",
+      applySuccess: true,
+      previousSourceSha256:
+        "9399dd3d2ecfdb0fb9d8ff85c32cbd4827a0ba23709d361df6ff16d7d9f2a488",
+      preCleanupCatalogSha256:
+        "05c032fed9c82cb80bfc698c64c886bf124ead5eba04e5091366c68ab63a636c",
+      installedCatalogSha256:
+        "343e251e4082f5a5a4a5f20111b7691b70f8a61921b41095aba497374b66596e",
+      preCleanupExtendedSha256:
+        "233ed31924b593e2e905b23239efc812eaa12f22b4d1d2fc2522b1bfb8882a01",
+      installedExtendedSha256:
+        "b6397440cad5076328ff17df188b5e06eaf48cc866077aa2953bbe21bd56a6fd",
+      retiredIndexNames: [
+        "circles_app_comments_author_id_fk_idx",
+        "circles_app_messages_author_id_fk_idx",
+        "circles_app_moderation_cases_subject_user_id_fk_idx",
+        "circles_app_reports_reporter_id_fk_idx",
+      ],
+      provenance:
+        "User-approved exact cleanup applied successfully by parent; actual read-only post-install metadata; historical captures above remain unchanged",
+    },
+    scope:
+      "Reviewed metadata only; preserves columns, defaults, enums and mobile policies; not native-write readiness or migration approval",
+  },
   tables: [
     {
       table_schema: "circles_app",
       table_name: "_dataMigrations",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "key",
@@ -80,6 +131,8 @@ export const MOBILE_SCHEMA = {
           table_name: "_dataMigrations",
           index_name: "_dataMigrations_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "_dataMigrations_pkey" ON circles_app."_dataMigrations" USING btree (key)',
@@ -91,7 +144,7 @@ export const MOBILE_SCHEMA = {
       table_name: "activeHostLeases",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "hostId",
@@ -151,6 +204,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activeHostLeases",
           index_name: "activeHostLeases_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "activeHostLeases_pkey" ON circles_app."activeHostLeases" USING btree ("hostId")',
@@ -250,6 +305,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityCirclePreferences",
           index_name: "activity_circle_preferences_circle_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX activity_circle_preferences_circle_idx ON circles_app."activityCirclePreferences" USING btree ("circleId")',
@@ -258,6 +315,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityCirclePreferences",
           index_name: "activity_circle_preferences_recipient_circle_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX activity_circle_preferences_recipient_circle_pkey ON circles_app."activityCirclePreferences" USING btree ("recipientId", "circleId")',
@@ -459,6 +518,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activityItems_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "activityItems_pkey" ON circles_app."activityItems" USING btree (id)',
@@ -467,6 +528,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activity_items_actor_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX activity_items_actor_idx ON circles_app."activityItems" USING btree ("actorId")',
@@ -475,6 +538,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activity_items_circle_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX activity_items_circle_idx ON circles_app."activityItems" USING btree ("circleId")',
@@ -483,6 +548,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activity_items_post_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX activity_items_post_idx ON circles_app."activityItems" USING btree ("postId")',
@@ -491,6 +558,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activity_items_recipient_id_desc_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX activity_items_recipient_id_desc_idx ON circles_app."activityItems" USING btree ("recipientId", id DESC)',
@@ -499,6 +568,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activity_items_recipient_kind_source_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX activity_items_recipient_kind_source_unique ON circles_app."activityItems" USING btree ("recipientId", kind, "sourceId")',
@@ -507,6 +578,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityItems",
           index_name: "activity_items_recipient_unread_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX activity_items_recipient_unread_idx ON circles_app."activityItems" USING btree ("recipientId", id DESC) WHERE ("readAt" IS NULL)',
@@ -597,6 +670,8 @@ export const MOBILE_SCHEMA = {
           table_name: "activityPreferences",
           index_name: "activityPreferences_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "activityPreferences_pkey" ON circles_app."activityPreferences" USING btree ("recipientId")',
@@ -608,7 +683,7 @@ export const MOBILE_SCHEMA = {
       table_name: "applicationSessions",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "sessionFingerprint",
@@ -698,6 +773,8 @@ export const MOBILE_SCHEMA = {
           table_name: "applicationSessions",
           index_name: "applicationSessions_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "applicationSessions_pkey" ON circles_app."applicationSessions" USING btree ("sessionFingerprint")',
@@ -706,6 +783,8 @@ export const MOBILE_SCHEMA = {
           table_name: "applicationSessions",
           index_name: "application_sessions_expiry_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX application_sessions_expiry_idx ON circles_app."applicationSessions" USING btree ("expiresAt")',
@@ -714,6 +793,8 @@ export const MOBILE_SCHEMA = {
           table_name: "applicationSessions",
           index_name: "application_sessions_user_app_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX application_sessions_user_app_idx ON circles_app."applicationSessions" USING btree ("userOpenId", "appId")',
@@ -725,7 +806,7 @@ export const MOBILE_SCHEMA = {
       table_name: "bookmarks",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -821,6 +902,8 @@ export const MOBILE_SCHEMA = {
           table_name: "bookmarks",
           index_name: "bookmarks_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX bookmarks_pkey ON circles_app.bookmarks USING btree (id)",
@@ -829,6 +912,8 @@ export const MOBILE_SCHEMA = {
           table_name: "bookmarks",
           index_name: "bookmarks_post_user_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX bookmarks_post_user_unique ON circles_app.bookmarks USING btree ("postId", "userId")',
@@ -837,6 +922,8 @@ export const MOBILE_SCHEMA = {
           table_name: "bookmarks",
           index_name: "bookmarks_user_created_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX bookmarks_user_created_idx ON circles_app.bookmarks USING btree ("userId", "createdAt")',
@@ -848,7 +935,7 @@ export const MOBILE_SCHEMA = {
       table_name: "circles",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -987,35 +1074,34 @@ export const MOBILE_SCHEMA = {
           table_name: "circles",
           constraint_name: "circles_home_pinned_post_id_fkey",
           constraint_type: "f",
-          validated: false,
+          validated: true,
           definition:
-            'FOREIGN KEY ("pinnedPostId") REFERENCES circles_app.posts(id) ON DELETE SET NULL NOT VALID',
+            'FOREIGN KEY ("pinnedPostId") REFERENCES circles_app.posts(id) ON DELETE SET NULL',
         },
         {
           schema_name: "circles_app",
           table_name: "circles",
           constraint_name: "circles_home_pinned_post_id_positive_check",
           constraint_type: "c",
-          validated: false,
-          definition:
-            'CHECK ("pinnedPostId" IS NULL OR "pinnedPostId" > 0) NOT VALID',
+          validated: true,
+          definition: 'CHECK ("pinnedPostId" IS NULL OR "pinnedPostId" > 0)',
         },
         {
           schema_name: "circles_app",
           table_name: "circles",
           constraint_name: "circles_home_rules_check",
           constraint_type: "c",
-          validated: false,
+          validated: true,
           definition:
-            "CHECK (\nCASE\n    WHEN jsonb_typeof(rules) = 'array'::text THEN jsonb_array_length(rules) <= 10 AND NOT jsonb_path_exists(rules, '$[*]?((((@.type() != \"string\" || @ like_regex \"^.{150}.{150}.\" flag \"s\") || @ like_regex \"[\\r\\n]\") || @ like_regex \"^[\\t-\\r    -   ]|[\\t-\\r    -   ]$\") || @ like_regex \"^[\\t-\\r    -   ]*$\")'::jsonpath) AND ((rules ->> 0) IS NULL OR (rules ->> 1) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 8) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text))\n    ELSE false\nEND) NOT VALID",
+            "CHECK (\nCASE\n    WHEN jsonb_typeof(rules) = 'array'::text THEN jsonb_array_length(rules) <= 10 AND NOT jsonb_path_exists(rules, '$[*]?((((@.type() != \"string\" || @ like_regex \"^.{150}.{150}.\" flag \"s\") || @ like_regex \"[\\r\\n]\") || @ like_regex \"^[\\t-\\r    -   ]|[\\t-\\r    -   ]$\") || @ like_regex \"^[\\t-\\r    -   ]*$\")'::jsonpath) AND ((rules ->> 0) IS NULL OR (rules ->> 1) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 8) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text))\n    ELSE false\nEND)",
         },
         {
           schema_name: "circles_app",
           table_name: "circles",
           constraint_name: "circles_home_welcome_message_check",
           constraint_type: "c",
-          validated: false,
-          definition: 'CHECK (char_length("welcomeMessage") <= 2000) NOT VALID',
+          validated: true,
+          definition: 'CHECK (char_length("welcomeMessage") <= 2000)',
         },
         {
           schema_name: "circles_app",
@@ -1033,6 +1119,15 @@ export const MOBILE_SCHEMA = {
           constraint_type: "p",
           validated: true,
           definition: "PRIMARY KEY (id)",
+        },
+        {
+          schema_name: "circles_app",
+          table_name: "circles",
+          constraint_name: "circles_pinned_post_same_circle_db17_fkey",
+          constraint_type: "f",
+          validated: true,
+          definition:
+            'FOREIGN KEY ("pinnedPostId", id) REFERENCES circles_app.posts(id, "circleId") ON DELETE SET NULL ("pinnedPostId")',
         },
       ],
       policies: [
@@ -1052,6 +1147,8 @@ export const MOBILE_SCHEMA = {
           table_name: "circles",
           index_name: "circles_category_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             "CREATE INDEX circles_category_idx ON circles_app.circles USING btree (category)",
@@ -1060,6 +1157,8 @@ export const MOBILE_SCHEMA = {
           table_name: "circles",
           index_name: "circles_owner_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX circles_owner_idx ON circles_app.circles USING btree ("ownerId")',
@@ -1068,9 +1167,31 @@ export const MOBILE_SCHEMA = {
           table_name: "circles",
           index_name: "circles_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX circles_pkey ON circles_app.circles USING btree (id)",
+        },
+        {
+          table_name: "circles",
+          index_name: "circles_app_circles_pinned_post_id_fk_idx",
+          is_unique: false,
+          is_valid: true,
+          is_ready: true,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX circles_app_circles_pinned_post_id_fk_idx ON circles_app.circles USING btree ("pinnedPostId")',
+        },
+        {
+          table_name: "circles",
+          index_name: "circles_pinned_post_same_circle_db17_idx",
+          is_unique: false,
+          is_valid: true,
+          is_ready: true,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX circles_pinned_post_same_circle_db17_idx ON circles_app.circles USING btree ("pinnedPostId", id)',
         },
       ],
     },
@@ -1079,7 +1200,7 @@ export const MOBILE_SCHEMA = {
       table_name: "comments",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -1187,6 +1308,8 @@ export const MOBILE_SCHEMA = {
           table_name: "comments",
           index_name: "comments_author_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX comments_author_idx ON circles_app.comments USING btree ("authorId")',
@@ -1195,6 +1318,8 @@ export const MOBILE_SCHEMA = {
           table_name: "comments",
           index_name: "comments_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX comments_pkey ON circles_app.comments USING btree (id)",
@@ -1203,6 +1328,8 @@ export const MOBILE_SCHEMA = {
           table_name: "comments",
           index_name: "comments_post_created_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX comments_post_created_idx ON circles_app.comments USING btree ("postId", "createdAt")',
@@ -1214,7 +1341,7 @@ export const MOBILE_SCHEMA = {
       table_name: "conversationParticipants",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -1340,6 +1467,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversationParticipants",
           index_name: "conversationParticipants_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "conversationParticipants_pkey" ON circles_app."conversationParticipants" USING btree (id)',
@@ -1348,6 +1477,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversationParticipants",
           index_name: "conversation_participants_conversation_user_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX conversation_participants_conversation_user_unique ON circles_app."conversationParticipants" USING btree ("conversationId", "userId")',
@@ -1356,6 +1487,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversationParticipants",
           index_name: "conversation_participants_user_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX conversation_participants_user_idx ON circles_app."conversationParticipants" USING btree ("userId")',
@@ -1367,7 +1500,7 @@ export const MOBILE_SCHEMA = {
       table_name: "conversations",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -1429,6 +1562,16 @@ export const MOBILE_SCHEMA = {
           udt_schema: "pg_catalog",
           maxLength: null,
         },
+        {
+          name: "inboxCreatedXid",
+          type: "bigint",
+          default: "((pg_current_xact_id())::text)::bigint",
+          identity: null,
+          nullable: "NO",
+          udt_name: "int8",
+          udt_schema: "pg_catalog",
+          maxLength: null,
+        },
       ],
       constraints: [
         {
@@ -1461,9 +1604,9 @@ export const MOBILE_SCHEMA = {
           table_name: "conversations",
           constraint_name: "conversations_kind_target_check",
           constraint_type: "c",
-          validated: false,
+          validated: true,
           definition:
-            'CHECK (kind = \'direct\'::circles_app.conversation_kind AND "directKey" IS NOT NULL AND "circleId" IS NULL OR kind = \'circle\'::circles_app.conversation_kind AND "directKey" IS NULL AND "circleId" IS NOT NULL) NOT VALID',
+            'CHECK (kind = \'direct\'::circles_app.conversation_kind AND "directKey" IS NOT NULL AND "circleId" IS NULL OR kind = \'circle\'::circles_app.conversation_kind AND "directKey" IS NULL AND "circleId" IS NOT NULL)',
         },
         {
           schema_name: "circles_app",
@@ -1491,6 +1634,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversations",
           index_name: "conversations_circle_id_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX conversations_circle_id_unique ON circles_app.conversations USING btree ("circleId")',
@@ -1499,6 +1644,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversations",
           index_name: "conversations_direct_key_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX conversations_direct_key_unique ON circles_app.conversations USING btree ("directKey")',
@@ -1507,6 +1654,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversations",
           index_name: "conversations_kind_updated_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX conversations_kind_updated_idx ON circles_app.conversations USING btree (kind, "updatedAt")',
@@ -1515,6 +1664,8 @@ export const MOBILE_SCHEMA = {
           table_name: "conversations",
           index_name: "conversations_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX conversations_pkey ON circles_app.conversations USING btree (id)",
@@ -1526,7 +1677,7 @@ export const MOBILE_SCHEMA = {
       table_name: "follows",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -1601,8 +1752,8 @@ export const MOBILE_SCHEMA = {
           table_name: "follows",
           constraint_name: "follows_not_self_check",
           constraint_type: "c",
-          validated: false,
-          definition: 'CHECK ("followerId" <> "followingId") NOT VALID',
+          validated: true,
+          definition: 'CHECK ("followerId" <> "followingId")',
         },
         {
           schema_name: "circles_app",
@@ -1630,6 +1781,8 @@ export const MOBILE_SCHEMA = {
           table_name: "follows",
           index_name: "follows_follower_following_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX follows_follower_following_unique ON circles_app.follows USING btree ("followerId", "followingId")',
@@ -1638,6 +1791,8 @@ export const MOBILE_SCHEMA = {
           table_name: "follows",
           index_name: "follows_following_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX follows_following_idx ON circles_app.follows USING btree ("followingId")',
@@ -1646,6 +1801,8 @@ export const MOBILE_SCHEMA = {
           table_name: "follows",
           index_name: "follows_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX follows_pkey ON circles_app.follows USING btree (id)",
@@ -1657,7 +1814,7 @@ export const MOBILE_SCHEMA = {
       table_name: "liveChat",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -1757,9 +1914,31 @@ export const MOBILE_SCHEMA = {
           table_name: "liveChat",
           index_name: "liveChat_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "liveChat_pkey" ON circles_app."liveChat" USING btree (id)',
+        },
+        {
+          table_name: "liveChat",
+          index_name: "live_chat_stream_created_id_idx",
+          is_unique: false,
+          is_valid: true,
+          is_ready: true,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX live_chat_stream_created_id_idx ON circles_app."liveChat" USING btree ("streamId", "createdAt" DESC, id DESC)',
+        },
+        {
+          table_name: "liveChat",
+          index_name: "live_chat_stream_user_created_idx",
+          is_unique: false,
+          is_valid: true,
+          is_ready: true,
+          constraint_backed: false,
+          definition:
+            'CREATE INDEX live_chat_stream_user_created_idx ON circles_app."liveChat" USING btree ("streamId", "userId", "createdAt" DESC)',
         },
       ],
     },
@@ -1768,7 +1947,7 @@ export const MOBILE_SCHEMA = {
       table_name: "liveSignals",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -1888,6 +2067,8 @@ export const MOBILE_SCHEMA = {
           table_name: "liveSignals",
           index_name: "liveSignals_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "liveSignals_pkey" ON circles_app."liveSignals" USING btree (id)',
@@ -1899,7 +2080,7 @@ export const MOBILE_SCHEMA = {
       table_name: "liveViewers",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "streamId",
@@ -1989,6 +2170,8 @@ export const MOBILE_SCHEMA = {
           table_name: "liveViewers",
           index_name: "liveViewers_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "liveViewers_pkey" ON circles_app."liveViewers" USING btree ("streamId", "userId")',
@@ -2000,7 +2183,7 @@ export const MOBILE_SCHEMA = {
       table_name: "memberships",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -2116,6 +2299,8 @@ export const MOBILE_SCHEMA = {
           table_name: "memberships",
           index_name: "memberships_circle_user_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX memberships_circle_user_unique ON circles_app.memberships USING btree ("circleId", "userId")',
@@ -2124,6 +2309,8 @@ export const MOBILE_SCHEMA = {
           table_name: "memberships",
           index_name: "memberships_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX memberships_pkey ON circles_app.memberships USING btree (id)",
@@ -2132,6 +2319,8 @@ export const MOBILE_SCHEMA = {
           table_name: "memberships",
           index_name: "memberships_user_role_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX memberships_user_role_idx ON circles_app.memberships USING btree ("userId", role)',
@@ -2143,7 +2332,7 @@ export const MOBILE_SCHEMA = {
       table_name: "messages",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -2215,6 +2404,16 @@ export const MOBILE_SCHEMA = {
           udt_schema: "pg_catalog",
           maxLength: 96,
         },
+        {
+          name: "inboxCreatedXid",
+          type: "bigint",
+          default: "((pg_current_xact_id())::text)::bigint",
+          identity: null,
+          nullable: "NO",
+          udt_name: "int8",
+          udt_schema: "pg_catalog",
+          maxLength: null,
+        },
       ],
       constraints: [
         {
@@ -2239,18 +2438,17 @@ export const MOBILE_SCHEMA = {
           table_name: "messages",
           constraint_name: "messages_client_message_id_check",
           constraint_type: "c",
-          validated: false,
+          validated: true,
           definition:
-            'CHECK ("clientMessageId" IS NULL OR "clientMessageId"::text ~ \'^[A-Za-z0-9][A-Za-z0-9_-]{15,95}$\'::text) NOT VALID',
+            'CHECK ("clientMessageId" IS NULL OR "clientMessageId"::text ~ \'^[A-Za-z0-9][A-Za-z0-9_-]{15,95}$\'::text)',
         },
         {
           schema_name: "circles_app",
           table_name: "messages",
           constraint_name: "messages_content_check",
           constraint_type: "c",
-          validated: false,
-          definition:
-            "CHECK (btrim(text) <> ''::text OR media IS NOT NULL) NOT VALID",
+          validated: true,
+          definition: "CHECK (btrim(text) <> ''::text OR media IS NOT NULL)",
         },
         {
           schema_name: "circles_app",
@@ -2287,6 +2485,8 @@ export const MOBILE_SCHEMA = {
           table_name: "messages",
           index_name: "messages_author_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX messages_author_idx ON circles_app.messages USING btree ("authorId")',
@@ -2295,6 +2495,8 @@ export const MOBILE_SCHEMA = {
           table_name: "messages",
           index_name: "messages_conversation_author_client_message_id_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE UNIQUE INDEX messages_conversation_author_client_message_id_unique ON circles_app.messages USING btree ("conversationId", "authorId", "clientMessageId") WHERE ("clientMessageId" IS NOT NULL)',
@@ -2303,6 +2505,8 @@ export const MOBILE_SCHEMA = {
           table_name: "messages",
           index_name: "messages_conversation_created_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX messages_conversation_created_idx ON circles_app.messages USING btree ("conversationId", "createdAt")',
@@ -2311,6 +2515,8 @@ export const MOBILE_SCHEMA = {
           table_name: "messages",
           index_name: "messages_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX messages_pkey ON circles_app.messages USING btree (id)",
@@ -2447,6 +2653,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationActions",
           index_name: "moderationActions_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "moderationActions_pkey" ON circles_app."moderationActions" USING btree (id)',
@@ -2455,6 +2663,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationActions",
           index_name: "moderation_actions_case_id_desc_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX moderation_actions_case_id_desc_idx ON circles_app."moderationActions" USING btree ("caseId", id DESC)',
@@ -2463,6 +2673,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationActions",
           index_name: "moderation_actions_case_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX moderation_actions_case_unique ON circles_app."moderationActions" USING btree ("caseId")',
@@ -2471,6 +2683,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationActions",
           index_name: "moderation_actions_reviewer_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX moderation_actions_reviewer_idx ON circles_app."moderationActions" USING btree ("reviewerId")',
@@ -2691,6 +2905,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationCases",
           index_name: "moderation_cases_subject_user_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX moderation_cases_subject_user_idx ON circles_app."moderationCases" USING btree ("subjectUserId")',
@@ -2699,6 +2915,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationCases",
           index_name: "moderationCases_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "moderationCases_pkey" ON circles_app."moderationCases" USING btree (id)',
@@ -2707,6 +2925,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationCases",
           index_name: "moderation_cases_circle_source_post_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX moderation_cases_circle_source_post_unique ON circles_app."moderationCases" USING btree ("circleId", "sourcePostId")',
@@ -2715,6 +2935,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationCases",
           index_name: "moderation_cases_circle_status_id_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX moderation_cases_circle_status_id_idx ON circles_app."moderationCases" USING btree ("circleId", status, id DESC)',
@@ -2723,6 +2945,8 @@ export const MOBILE_SCHEMA = {
           table_name: "moderationCases",
           index_name: "moderation_cases_post_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX moderation_cases_post_idx ON circles_app."moderationCases" USING btree ("postId")',
@@ -2734,7 +2958,7 @@ export const MOBILE_SCHEMA = {
       table_name: "posts",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -2844,6 +3068,14 @@ export const MOBILE_SCHEMA = {
           validated: true,
           definition: "PRIMARY KEY (id)",
         },
+        {
+          schema_name: "circles_app",
+          table_name: "posts",
+          constraint_name: "circles_posts_id_circle_id_db17_key",
+          constraint_type: "u",
+          validated: true,
+          definition: 'UNIQUE (id, "circleId")',
+        },
       ],
       policies: [
         {
@@ -2862,6 +3094,8 @@ export const MOBILE_SCHEMA = {
           table_name: "posts",
           index_name: "posts_author_created_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX posts_author_created_idx ON circles_app.posts USING btree ("authorId", "createdAt")',
@@ -2870,6 +3104,8 @@ export const MOBILE_SCHEMA = {
           table_name: "posts",
           index_name: "posts_circle_created_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX posts_circle_created_idx ON circles_app.posts USING btree ("circleId", "createdAt")',
@@ -2878,6 +3114,8 @@ export const MOBILE_SCHEMA = {
           table_name: "posts",
           index_name: "posts_created_at_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX posts_created_at_idx ON circles_app.posts USING btree ("createdAt")',
@@ -2886,9 +3124,21 @@ export const MOBILE_SCHEMA = {
           table_name: "posts",
           index_name: "posts_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX posts_pkey ON circles_app.posts USING btree (id)",
+        },
+        {
+          table_name: "posts",
+          index_name: "circles_posts_id_circle_id_db17_key",
+          is_unique: true,
+          is_valid: true,
+          is_ready: true,
+          constraint_backed: true,
+          definition:
+            'CREATE UNIQUE INDEX circles_posts_id_circle_id_db17_key ON circles_app.posts USING btree (id, "circleId")',
         },
       ],
     },
@@ -2897,7 +3147,7 @@ export const MOBILE_SCHEMA = {
       table_name: "profiles",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -3026,27 +3276,27 @@ export const MOBILE_SCHEMA = {
           table_name: "profiles",
           constraint_name: "profiles_onboarding_completion_check",
           constraint_type: "c",
-          validated: false,
+          validated: true,
           definition:
-            'CHECK (("onboardingStep"::text = \'complete\'::text) = ("onboardingCompletedAt" IS NOT NULL)) NOT VALID',
+            'CHECK (("onboardingStep"::text = \'complete\'::text) = ("onboardingCompletedAt" IS NOT NULL))',
         },
         {
           schema_name: "circles_app",
           table_name: "profiles",
           constraint_name: "profiles_onboarding_interests_check",
           constraint_type: "c",
-          validated: false,
+          validated: true,
           definition:
-            'CHECK (\nCASE\n    WHEN jsonb_typeof(interests) = \'array\'::text THEN jsonb_array_length(interests) <= 6 AND interests <@ \'["lifestyle", "outdoors", "design", "photography", "fitness", "music", "food", "travel", "books", "gaming", "technology", "art"]\'::jsonb AND interests::text !~ \'"lifestyle".*"lifestyle"\'::text AND interests::text !~ \'"outdoors".*"outdoors"\'::text AND interests::text !~ \'"design".*"design"\'::text AND interests::text !~ \'"photography".*"photography"\'::text AND interests::text !~ \'"fitness".*"fitness"\'::text AND interests::text !~ \'"music".*"music"\'::text AND interests::text !~ \'"food".*"food"\'::text AND interests::text !~ \'"travel".*"travel"\'::text AND interests::text !~ \'"books".*"books"\'::text AND interests::text !~ \'"gaming".*"gaming"\'::text AND interests::text !~ \'"technology".*"technology"\'::text AND interests::text !~ \'"art".*"art"\'::text\n    ELSE false\nEND) NOT VALID',
+            'CHECK (\nCASE\n    WHEN jsonb_typeof(interests) = \'array\'::text THEN jsonb_array_length(interests) <= 6 AND interests <@ \'["lifestyle", "outdoors", "design", "photography", "fitness", "music", "food", "travel", "books", "gaming", "technology", "art"]\'::jsonb AND interests::text !~ \'"lifestyle".*"lifestyle"\'::text AND interests::text !~ \'"outdoors".*"outdoors"\'::text AND interests::text !~ \'"design".*"design"\'::text AND interests::text !~ \'"photography".*"photography"\'::text AND interests::text !~ \'"fitness".*"fitness"\'::text AND interests::text !~ \'"music".*"music"\'::text AND interests::text !~ \'"food".*"food"\'::text AND interests::text !~ \'"travel".*"travel"\'::text AND interests::text !~ \'"books".*"books"\'::text AND interests::text !~ \'"gaming".*"gaming"\'::text AND interests::text !~ \'"technology".*"technology"\'::text AND interests::text !~ \'"art".*"art"\'::text\n    ELSE false\nEND)',
         },
         {
           schema_name: "circles_app",
           table_name: "profiles",
           constraint_name: "profiles_onboarding_step_check",
           constraint_type: "c",
-          validated: false,
+          validated: true,
           definition:
-            "CHECK (\"onboardingStep\"::text = ANY (ARRAY['interests'::character varying, 'circles'::character varying, 'first-post'::character varying, 'complete'::character varying]::text[])) NOT VALID",
+            "CHECK (\"onboardingStep\"::text = ANY (ARRAY['interests'::character varying, 'circles'::character varying, 'first-post'::character varying, 'complete'::character varying]::text[]))",
         },
         {
           schema_name: "circles_app",
@@ -3091,6 +3341,8 @@ export const MOBILE_SCHEMA = {
           table_name: "profiles",
           index_name: "profiles_handle_ci_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             "CREATE UNIQUE INDEX profiles_handle_ci_unique ON circles_app.profiles USING btree (lower((handle)::text))",
@@ -3099,6 +3351,8 @@ export const MOBILE_SCHEMA = {
           table_name: "profiles",
           index_name: "profiles_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX profiles_pkey ON circles_app.profiles USING btree (id)",
@@ -3107,6 +3361,8 @@ export const MOBILE_SCHEMA = {
           table_name: "profiles",
           index_name: "profiles_user_id_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX profiles_user_id_unique ON circles_app.profiles USING btree ("userId")',
@@ -3118,7 +3374,7 @@ export const MOBILE_SCHEMA = {
       table_name: "reactions",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -3224,6 +3480,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reactions",
           index_name: "reactions_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX reactions_pkey ON circles_app.reactions USING btree (id)",
@@ -3232,6 +3490,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reactions",
           index_name: "reactions_post_user_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX reactions_post_user_unique ON circles_app.reactions USING btree ("postId", "userId")',
@@ -3240,6 +3500,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reactions",
           index_name: "reactions_user_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX reactions_user_idx ON circles_app.reactions USING btree ("userId")',
@@ -3251,7 +3513,7 @@ export const MOBILE_SCHEMA = {
       table_name: "reports",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -3367,6 +3629,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reports",
           index_name: "reports_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX reports_pkey ON circles_app.reports USING btree (id)",
@@ -3375,6 +3639,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reports",
           index_name: "reports_post_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX reports_post_idx ON circles_app.reports USING btree ("postId")',
@@ -3383,6 +3649,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reports",
           index_name: "reports_reporter_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX reports_reporter_idx ON circles_app.reports USING btree ("reporterId")',
@@ -3391,6 +3659,8 @@ export const MOBILE_SCHEMA = {
           table_name: "reports",
           index_name: "reports_post_reporter_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX reports_post_reporter_unique ON circles_app.reports USING btree ("postId", "reporterId")',
@@ -3402,7 +3672,7 @@ export const MOBILE_SCHEMA = {
       table_name: "socialSeedMarkers",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "key",
@@ -3452,6 +3722,8 @@ export const MOBILE_SCHEMA = {
           table_name: "socialSeedMarkers",
           index_name: "socialSeedMarkers_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "socialSeedMarkers_pkey" ON circles_app."socialSeedMarkers" USING btree (key)',
@@ -3463,7 +3735,7 @@ export const MOBILE_SCHEMA = {
       table_name: "socialUploads",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -3590,6 +3862,8 @@ export const MOBILE_SCHEMA = {
           table_name: "socialUploads",
           index_name: "socialUploads_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "socialUploads_pkey" ON circles_app."socialUploads" USING btree (id)',
@@ -3598,6 +3872,8 @@ export const MOBILE_SCHEMA = {
           table_name: "socialUploads",
           index_name: "social_uploads_storage_key_unique",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX social_uploads_storage_key_unique ON circles_app."socialUploads" USING btree ("storageKey")',
@@ -3606,6 +3882,8 @@ export const MOBILE_SCHEMA = {
           table_name: "socialUploads",
           index_name: "social_uploads_user_idx",
           is_unique: false,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: false,
           definition:
             'CREATE INDEX social_uploads_user_idx ON circles_app."socialUploads" USING btree ("userId")',
@@ -3617,7 +3895,7 @@ export const MOBILE_SCHEMA = {
       table_name: "streams",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -3757,6 +4035,8 @@ export const MOBILE_SCHEMA = {
           table_name: "streams",
           index_name: "streams_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX streams_pkey ON circles_app.streams USING btree (id)",
@@ -3768,7 +4048,7 @@ export const MOBILE_SCHEMA = {
       table_name: "users",
       table_type: "BASE TABLE",
       rls_enabled: true,
-      rls_forced: false,
+      rls_forced: true,
       columns: [
         {
           name: "id",
@@ -3896,6 +4176,8 @@ export const MOBILE_SCHEMA = {
           table_name: "users",
           index_name: "users_openId_key",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             'CREATE UNIQUE INDEX "users_openId_key" ON circles_app.users USING btree ("openId")',
@@ -3904,6 +4186,8 @@ export const MOBILE_SCHEMA = {
           table_name: "users",
           index_name: "users_pkey",
           is_unique: true,
+          is_valid: true,
+          is_ready: true,
           constraint_backed: true,
           definition:
             "CREATE UNIQUE INDEX users_pkey ON circles_app.users USING btree (id)",

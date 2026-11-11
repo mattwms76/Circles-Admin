@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "path": "/api/admin/audit",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/data",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/readiness",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/review-handoffs",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/schema",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/session",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/sessions",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/snapshot",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/admin/status",
+      "mode": "public"
+    },
+    {
+      "path": "/api/admin/supabase/config",
+      "mode": "public"
+    },
+    {
+      "path": "/api/admin/team",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/auth/intent/readiness",
+      "mode": "public"
+    },
+    {
+      "path": "/api/auth/me",
+      "mode": "protected"
+    },
+    {
+      "path": "/api/health",
+      "mode": "public"
+    },
+    {
+      "path": "/api/oauth/callback",
+      "mode": "auth-issuance-excluded"
+    },
+    {
+      "path": "/api/platform/config.js",
+      "mode": "public"
+    },
+    {
+      "path": "/api/ready",
+      "mode": "public"
+    }
+  ],
+  "nativeFunctions": [
+    {
+      "name": "native_require_actor",
+      "argtypes": "uuid, text, text, text",
+      "runtimeCallable": false
+    },
+    {
+      "name": "native_append_audit",
+      "argtypes": "uuid, text, text, integer, uuid, text, text, text, text, text, jsonb",
+      "runtimeCallable": false
+    },
+    {
+      "name": "native_profile_correct",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, text, text, text",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_circle_home",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, text, jsonb",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_circle_pin",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, integer",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_membership_approve",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, integer",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_membership_role",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, integer, text",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_membership_remove",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, integer",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_moderation_resolve",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer, integer, text",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_stream_force_end",
+      "argtypes": "uuid, text, text, text, uuid, text, text, integer",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_circle_home_read",
+      "argtypes": "uuid, text, text, text, integer",
+      "runtimeCallable": true
+    },
+    {
+      "name": "native_assert_replay",
+      "argtypes": "uuid, text, text, text, text, integer, integer",
+      "runtimeCallable": true
+    }
+  ]
+}

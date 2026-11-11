@@ -1,0 +1,53 @@
+// Exact body pins derived from the reviewed PREPARED Home successor and saved installed authority metadata.
+// This does not declare the successor installed.
+export const NATIVE_HOME_READ_CONTRACTS = [
+  {
+    proname: "native_require_home_read_actor",
+    argtypes: "uuid, text, text, text",
+    body_md5: "1314b214462f2b3f7328125f9c3ff1b3",
+    proconfig: ["search_path=pg_catalog, circles_admin, circles_app"],
+    prosecdef: true,
+    owner_name: "circles_admin_native_executor",
+    provolatile: "v",
+    result_type:
+      "TABLE(source_user_id integer, operator_name text, operator_role text, source_role text)",
+    acl: "{circles_admin_native_executor=X/circles_admin_native_executor}",
+    language: "plpgsql",
+  },
+  {
+    proname: "native_circle_home_read",
+    argtypes: "uuid, text, text, text, integer",
+    body_md5: "fe54d79fb483d75886d67e0bcc336915",
+    proconfig: ["search_path=pg_catalog, circles_admin, circles_app"],
+    prosecdef: true,
+    owner_name: "circles_admin_native_executor",
+    provolatile: "v",
+    result_type: "jsonb",
+    acl: "{circles_admin_native_executor=X/circles_admin_native_executor,circles_admin_runtime=X/circles_admin_native_executor}",
+    language: "plpgsql",
+  },
+  {
+    proname: "scoped_read_allowed",
+    argtypes: "uuid, text, text, text, text, integer, text",
+    body_md5: "accfabedfacd65345720d06abfb6d7c4",
+    proconfig: ["search_path=pg_catalog, circles_admin, circles_app"],
+    prosecdef: true,
+    owner_name: "postgres",
+    provolatile: "v",
+    result_type: "boolean",
+    acl: "{postgres=X/postgres,circles_admin_runtime=X/postgres}",
+    language: "plpgsql",
+  },
+  {
+    proname: "supabase_session_allowed",
+    argtypes: "text",
+    body_md5: "ffc24a53734fabce1331f2bd92d0d88d",
+    proconfig: ["search_path=pg_catalog, circles_admin, auth"],
+    prosecdef: true,
+    owner_name: "postgres",
+    provolatile: "v",
+    result_type: "boolean",
+    acl: "{postgres=X/postgres,circles_admin_runtime=X/postgres,circles_admin_native_executor=X/postgres}",
+    language: "sql",
+  },
+] as const;

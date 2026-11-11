@@ -153,17 +153,76 @@ export function createDeploymentReadinessProbe(
   };
 }
 
+import { authIntentReadiness } from "../_core/auth-intent";
+import { requireAdminPool } from "./store";
+
+export type OperationalReadiness = {
+  ready: boolean;
+  connectivityReady: boolean;
+  authIntent: { schema: "circles_auth_intent"; version: 1; ready: boolean };
+};
+
+/** Separate bounded operational schema gate, not native/application parity attestation. */
+export function withAuthIntentReadiness(
+  connectivity: () => Promise<{ ready: boolean }>,
+  intent: () => Promise<{ ready: boolean }> = () =>
+    authIntentReadiness(requireAdminPool())
+): () => Promise<OperationalReadiness> {
+  return async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let connectivityReady = false;
+    let intentReady = false;
+    try {
+      const results = await Promise.race([
+        Promise.all([connectivity(), intent()]),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new ReadinessTimeout()), 1000);
+        }),
+      ]);
+      connectivityReady = results[0].ready === true;
+      intentReady = results[1].ready === true;
+    } catch {
+      /* fail closed, never emit raw driver metadata */
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+    return {
+      ready: connectivityReady && intentReady,
+      connectivityReady,
+      authIntent: {
+        schema: "circles_auth_intent",
+        version: 1,
+        ready: intentReady,
+      },
+    };
+  };
+}
+
 export function registerDeploymentReadinessRoute(
   app: Express,
-  probe: () => Promise<{ ready: boolean }> = createDeploymentReadinessProbe()
+  probe: () => Promise<{
+    ready: boolean;
+    connectivityReady?: boolean;
+    authIntent?: OperationalReadiness["authIntent"];
+  }> = createDeploymentReadinessProbe()
 ): void {
   app.get("/api/ready", async (_req, res) => {
     res.set("Cache-Control", "no-store");
     try {
       const result = await probe();
-      res
-        .status(result.ready ? 200 : 503)
-        .json({ ready: result.ready === true });
+      res.status(result.ready ? 200 : 503).json({
+        ready: result.ready === true,
+        ...(result.authIntent
+          ? {
+              connectivityReady: result.connectivityReady === true,
+              authIntent: {
+                schema: "circles_auth_intent",
+                version: 1,
+                ready: result.authIntent.ready === true,
+              },
+            }
+          : {}),
+      });
     } catch {
       res.status(503).json({ ready: false });
     }

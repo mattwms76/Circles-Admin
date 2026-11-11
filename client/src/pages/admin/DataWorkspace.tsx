@@ -87,6 +87,28 @@ const NEVER_BROWSE_TABLES = new Set<MobileTable>([
   "messages",
   "socialUploads",
 ]);
+const SOCIAL_UPLOAD_AGGREGATE_FIELDS = [
+  "mimeType",
+  "total",
+  "bytes",
+  "claimed",
+] as const;
+function approvedSocialUploadAggregate(policy: TablePolicy) {
+  return (
+    policy.classification === "aggregate" &&
+    !policy.scope &&
+    !policy.scopedFields?.length &&
+    policy.fields.length === SOCIAL_UPLOAD_AGGREGATE_FIELDS.length &&
+    SOCIAL_UPLOAD_AGGREGATE_FIELDS.every(field => policy.fields.includes(field))
+  );
+}
+function canExposeAggregate(table: MobileTable, policy: TablePolicy) {
+  return (
+    policy.classification === "aggregate" &&
+    (!NEVER_BROWSE_TABLES.has(table) ||
+      (table === "socialUploads" && approvedSocialUploadAggregate(policy)))
+  );
+}
 const PRIVATE_FIELD_NAMES = new Set([
   "avatar",
   "cover",
@@ -177,6 +199,12 @@ export function isPrivateColumn(
   policy: TablePolicy
 ) {
   if (policy.classification === "protected") return true;
+  if (table === "socialUploads") {
+    return (
+      !approvedSocialUploadAggregate(policy) ||
+      !SOCIAL_UPLOAD_AGGREGATE_FIELDS.some(field => field === name)
+    );
+  }
   if (NEVER_BROWSE_TABLES.has(table)) return true;
   if (table === "profiles" && (name === "avatar" || name === "cover"))
     return false;
@@ -361,8 +389,35 @@ function safeAggregateRows(
   policy: TablePolicy,
   page: DataPage | null
 ) {
-  if (!page) return [];
+  if (!page || !canExposeAggregate(table, policy)) return [];
   const fields = safeFields(table, policy, page);
+  if (table === "socialUploads") {
+    // Grouped operational summaries only. Never stringify an object/raw record
+    // or accept a locator hidden inside an ostensibly approved summary field.
+    if (
+      fields.length !== SOCIAL_UPLOAD_AGGREGATE_FIELDS.length ||
+      page.aggregate
+    )
+      return [];
+    return page.rows
+      .filter(
+        row =>
+          typeof row.mimeType === "string" &&
+          row.mimeType.length <= 255 &&
+          /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(row.mimeType) &&
+          ["total", "bytes", "claimed"].every(field => {
+            const value = row[field];
+            return typeof value === "number"
+              ? Number.isSafeInteger(value) && value >= 0
+              : typeof value === "string" && /^\d+$/.test(value);
+          })
+      )
+      .map(row =>
+        Object.fromEntries(
+          SOCIAL_UPLOAD_AGGREGATE_FIELDS.map(field => [field, row[field]])
+        )
+      );
+  }
   if (page.aggregate) {
     return [
       Object.fromEntries(
@@ -1160,22 +1215,6 @@ export function DataWorkspace({
   // Keep this current during render so late responses cannot populate a newly
   // selected mode, operator, or role before its cleanup effects run.
   workspaceIdentityRef.current = workspaceIdentity;
-  const {
-    schema,
-    schemaState,
-    schemaError,
-    page: rawPage,
-    pageState,
-    pageError,
-    refreshSchema,
-    requestPage,
-    clearPage,
-    runNativeAction,
-  } = useDataWorkspace({
-    mode: data.connection.mode,
-    actorId: actorIdentity,
-  });
-
   const [savedLoad, setSavedLoad] = React.useState<PendingSavedLoad | null>(
     null
   );
@@ -1196,6 +1235,49 @@ export function DataWorkspace({
   const [actionSuccess, setActionSuccess] = React.useState("");
   const [actionBusy, setActionBusy] = React.useState(false);
 
+  const viewContext = JSON.stringify({
+    workspaceIdentity,
+    selectedTable,
+    query,
+    scope,
+    limit,
+  });
+  const viewScopeRef = React.useRef({ context: viewContext, generation: 0 });
+  if (viewScopeRef.current.context !== viewContext) {
+    viewScopeRef.current = {
+      context: viewContext,
+      generation: viewScopeRef.current.generation + 1,
+    };
+  }
+  const viewGeneration = viewScopeRef.current.generation;
+  const mountedRef = React.useRef(false);
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const isCurrentView = () =>
+    mountedRef.current &&
+    viewScopeRef.current.context === viewContext &&
+    viewScopeRef.current.generation === viewGeneration;
+  const {
+    schema,
+    schemaState,
+    schemaError,
+    page: rawPage,
+    pageState,
+    pageError,
+    refreshSchema,
+    requestPage,
+    clearPage,
+    runNativeAction,
+  } = useDataWorkspace({
+    mode: data.connection.mode,
+    actorId: actorIdentity,
+    scopeKey: viewContext,
+  });
+
   const selectedSchema = tableFor(selectedTable);
   const policy = policyFor(schema, selectedTable);
   const tableReadable = isReadableByActor(policy, data.actor.role);
@@ -1211,13 +1293,15 @@ export function DataWorkspace({
     schemaState === "ready" &&
     schema.source === "live" &&
     schema.ready &&
-    policy.classification === "aggregate" &&
+    canExposeAggregate(selectedTable, policy) &&
     tableReadable;
   const isAggregate = policy.classification === "aggregate";
   const scopeKind = policy.scope;
   const scopeRequired = requiresScope(policy);
   const effectiveQuery = isAggregate ? "" : query.trim();
   const page =
+    pageState === "ready" &&
+    rawPage?.table === selectedTable &&
     rawPage &&
     requestedPageKey ===
       pageRequestKey({
@@ -1241,7 +1325,6 @@ export function DataWorkspace({
   const availableActions = (policy.nativeActions ?? []).filter(action =>
     NATIVE_TABLES[selectedTable].includes(action)
   );
-  const viewContext = `${data.actor.id}:${data.connection.mode}:${selectedTable}:${effectiveQuery}:${scope}:${limit}`;
   const viewContextRef = React.useRef(viewContext);
   viewContextRef.current = viewContext;
 
@@ -1441,6 +1524,7 @@ export function DataWorkspace({
   }
 
   function browse(offset = 0) {
+    if (!isCurrentView()) return;
     if (!(canBrowse || canLoadAggregate) || (scopeRequired && !scope.trim()))
       return;
     setSelectedRow(null);
@@ -1583,7 +1667,10 @@ export function DataWorkspace({
           key={`${data.actor.operatorId ?? data.actor.id}:${data.actor.role}:${data.connection.mode}:${scope.trim()}`}
           data={data}
           circleId={scope.trim()}
-          onResolved={() => browse(0)}
+          onResolved={() => {
+            // The keyed child can outlive its originating render in transport.
+            if (isCurrentView()) browse(0);
+          }}
         />
       ) : null}
       {!title && (
@@ -1736,7 +1823,12 @@ export function DataWorkspace({
               <ExportCsvButton
                 filename={`${selectedTable}-page`}
                 rows={exportRows}
-                disabled={!canBrowse || !page || page.rows.length === 0}
+                disabled={
+                  !canBrowse ||
+                  pageState !== "ready" ||
+                  !page ||
+                  page.rows.length === 0
+                }
               />
             </div>
             <p className="page-note">
@@ -1749,7 +1841,8 @@ export function DataWorkspace({
                 : "Only source-returned, policy-permitted fields from the current server page can be viewed or exported."}
             </p>
             {policy.classification === "protected" ||
-            NEVER_BROWSE_TABLES.has(selectedTable) ? (
+            (NEVER_BROWSE_TABLES.has(selectedTable) &&
+              !canExposeAggregate(selectedTable, policy)) ? (
               <EmptyState
                 title="Raw rows protected"
                 description="This protected source classification exposes schema metadata, not source row or aggregate actions."

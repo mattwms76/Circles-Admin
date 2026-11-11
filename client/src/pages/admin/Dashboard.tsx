@@ -347,18 +347,24 @@ export default function Dashboard({
           <div className="chart-toolbar">
             <div className="chart-tabs">
               <button
+                type="button"
+                aria-pressed={metric === "users"}
                 className={metric === "users" ? "active" : ""}
                 onClick={() => setMetric("users")}
               >
                 Member records
               </button>
               <button
+                type="button"
+                aria-pressed={metric === "posts"}
                 className={metric === "posts" ? "active" : ""}
                 onClick={() => setMetric("posts")}
               >
                 Post records
               </button>
               <button
+                type="button"
+                aria-pressed={metric === "engagement"}
                 className={metric === "engagement" ? "active" : ""}
                 onClick={() => setMetric("engagement")}
               >

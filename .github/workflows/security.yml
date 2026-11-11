@@ -28,7 +28,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22.14.0
+          node-version: 22.23.4
 
       - name: Enable the package-manager version declared by the repository
         run: corepack enable && corepack prepare pnpm@10.34.5 --activate
@@ -38,6 +38,28 @@ jobs:
 
       - name: Check release-security configuration
         run: node scripts/check-release-security.mjs
+
+      - name: Capture exact source and runtime evidence
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const { execFileSync } = require('child_process');
+          if (!/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA || '')) {
+            throw new Error('Hosted source SHA unavailable');
+          }
+          const files = ['package.json', 'pnpm-lock.yaml', 'Dockerfile', '.github/workflows/security.yml', 'scripts/check-release-security.mjs', 'scripts/inspect-node-base.mjs'];
+          const sourceHashes = Object.fromEntries(files.map(file => [file, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
+          fs.writeFileSync('security-runtime.json', JSON.stringify({
+            sourceSha: process.env.GITHUB_SHA,
+            runId: process.env.GITHUB_RUN_ID,
+            node: process.versions.node,
+            platform: process.platform,
+            architecture: process.arch,
+            pnpm: execFileSync('pnpm', ['--version'], { encoding: 'utf8' }).trim(),
+            sourceHashes,
+          }, null, 2) + '\n');
+          NODE
 
       - name: Type check source, tests, and rehearsal scripts
         run: pnpm check:all
@@ -143,6 +165,8 @@ jobs:
       - name: Verify non-root runtime and liveness without network access
         run: |
           docker buildx build --load --tag circles-admin:security .
+          test "$(docker run --rm --network none --read-only --entrypoint node circles-admin:security -p 'process.versions.node')" = '22.23.4'
+          docker image inspect circles-admin:security --format '{"imageId":{{json .Id}},"os":{{json .Os}},"architecture":{{json .Architecture}},"user":{{json .Config.User}}}' > security-image.json
           test "$(docker image inspect circles-admin:security --format '{{.Config.User}}')" = '10001:10001'
           test "$(docker run --rm --network none --entrypoint id circles-admin:security -u)" = '10001'
           docker run --detach --name circles-security-check --network none --read-only --tmpfs /tmp circles-admin:security
@@ -173,6 +197,8 @@ jobs:
           name: security-validation-evidence
           path: |
             pnpm-audit.json
+            security-runtime.json
+            security-image.json
             circles-admin.oci.tar
           if-no-files-found: warn
           retention-days: 14

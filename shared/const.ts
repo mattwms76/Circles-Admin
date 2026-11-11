@@ -1,4 +1,6 @@
-export const COOKIE_NAME = "webdev_app_session";
+export const COOKIE_NAME = "__Host-circles_admin_session";
+export const LEGACY_SESSION_COOKIE = "webdev_app_session";
+export const LOCAL_SESSION_COOKIE = "circles_admin_local_session";
 export const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
 export const AXIOS_TIMEOUT_MS = 30_000;
 export const UNAUTHED_ERR_MSG = "Please login (10001)";
@@ -9,6 +11,7 @@ export const NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
 // Domain), so a sibling *.manus.space site cannot plant a matching value in a
 // victim's browser.
 export const OAUTH_STATE_COOKIE = "__Host-oauth_state";
+export const LOCAL_OAUTH_STATE_COOKIE = "circles_admin_local_oauth_state";
 
 // `state` carries the callback redirect URI (used at token exchange) plus the
 // CSRF nonce. Defined here so the client encoder and server decoder never drift.

@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { AXIOS_TIMEOUT_MS, COOKIE_NAME } from "@shared/const";
+import { AXIOS_TIMEOUT_MS } from "@shared/const";
 import axios, { type AxiosInstance } from "axios";
-import { parse as parseCookieHeader } from "cookie";
 import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
@@ -14,9 +13,14 @@ import {
   fingerprintSessionId,
   markOperatorActive,
   requireAdminPool,
-  revokeDurableAdminSessions,
 } from "../admin/store";
 import type { AdminIdentity, AdminOperatorRecord } from "../admin/types";
+import {
+  cancelAuthIntents,
+  claimAuthIntent,
+  requestAuthIntents,
+} from "./auth-intent";
+import { presentedSessionCookies } from "./cookies";
 import { ENV } from "./env";
 import type {
   ExchangeTokenRequest,
@@ -53,6 +57,8 @@ export type SupabaseSessionBinding = {
 export type CreateAdminSessionOptions = {
   expiresInMs?: number;
   name?: string;
+  /** Browser-generated ID registered before provider work; required for fresh issuance. */
+  authIntent?: string;
   /**
    * Present only after the provider Auth /user endpoint validates a Supabase
    * access token. The database helper remains the authority for its mapping.
@@ -296,6 +302,9 @@ class SDKServer {
         expiresAt
       );
       const fingerprint = fingerprintSessionId(sessionId);
+      // Claim and insert share one transaction. Logout locks this exact row,
+      // so it either prevents issuance or revokes its committed fingerprint.
+      await claimAuthIntent(client, options.authIntent, fingerprint);
       await createDurableAdminSession(client, {
         fingerprint,
         operatorId: operator.id,
@@ -437,23 +446,36 @@ class SDKServer {
       typeof authorization === "string"
         ? /^Bearer\s+(\S+)$/.exec(authorization)?.[1]
         : undefined;
-    const cookie = req.headers.cookie
-      ? parseCookieHeader(req.headers.cookie)[COOKIE_NAME]
-      : undefined;
     return [
-      ...new Set([bearer, cookie].filter((value): value is string => !!value)),
+      ...new Set(
+        [bearer, ...presentedSessionCookies(req)].filter(
+          (value): value is string => !!value
+        )
+      ),
     ];
   }
 
   async authenticateAdminRequest(req: Request): Promise<AdminIdentity> {
-    const tokens = this.presentedTokens(req);
-    if (!tokens.length)
+    const authorization =
+      req.headers.authorization ?? req.headers.Authorization;
+    // Presence, including malformed bearer syntax, is authoritative: never fall through.
+    if (authorization !== undefined) {
+      const token =
+        typeof authorization === "string"
+          ? /^Bearer\s+(\S+)$/.exec(authorization)?.[1]
+          : undefined;
+      if (!token)
+        throw new AdminAuthenticationError("Invalid administrative session");
+      return this.authenticateAdminToken(token);
+    }
+    const cookies = presentedSessionCookies(req);
+    if (cookies.length > 1)
+      throw new AdminAuthenticationError("Ambiguous administrative session");
+    if (!cookies.length)
       throw new AdminAuthenticationError(
         "Administrative authentication is required"
       );
-    // A supplied bearer is authoritative. Do not silently fall back to a cookie
-    // if a caller accidentally or maliciously provides an invalid bearer.
-    return this.authenticateAdminToken(tokens[0]);
+    return this.authenticateAdminToken(cookies[0]);
   }
 
   /**
@@ -477,9 +499,27 @@ class SDKServer {
     const fingerprints = signed
       .filter((item): item is SignedAdminSession => item !== null)
       .map(item => fingerprintSessionId(item.sessionId));
-    if (!fingerprints.length) return;
+    let intents: string[] = [];
+    let invalidIntentMetadata = false;
     try {
-      await revokeDurableAdminSessions(requireAdminPool(), fingerprints);
+      intents = requestAuthIntents(req);
+    } catch {
+      invalidIntentMetadata = true;
+    }
+    // Malformed cancellation metadata must not shadow valid presented sessions.
+    // Revoke those tokens, but never claim that unknown intentions were fenced.
+    if (invalidIntentMetadata && !fingerprints.length)
+      throw new AdminAuthenticationError();
+    if (!fingerprints.length && !intents.length) return;
+    try {
+      // One statement/transaction cancels pending intentions and every same-app
+      // valid presented bearer/cookie. Invalid/expired cookies never shadow it.
+      await cancelAuthIntents(
+        requireAdminPool(),
+        intents,
+        [...new Set(fingerprints)].sort()
+      );
+      if (invalidIntentMetadata) throw new AdminAuthenticationError();
     } catch {
       throw new AdminAuthenticationError();
     }

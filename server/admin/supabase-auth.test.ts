@@ -260,10 +260,11 @@ describe("Supabase admin provider validation", () => {
       );
 
     await expect(
-      exchangeSupabaseAccessToken(tokenFor())
+      exchangeSupabaseAccessToken(tokenFor(), providerSessionId)
     ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
     expect(create).toHaveBeenCalledWith(null, {
       supabase: expect.objectContaining({ authUserId, providerSessionId }),
+      authIntent: providerSessionId,
     });
     expect(create).toHaveBeenCalledOnce();
   });
@@ -274,6 +275,7 @@ describe("Supabase admin provider validation", () => {
     vi.stubEnv("MANUS_JWT_SECRET", "unit-only-session-secret");
     const providerExpiry = new Date(Date.now() + 2 * 60 * 60_000);
     const query = vi.fn(async (sql: string, _values?: readonly unknown[]) => {
+      if (sql.includes("claim_intent")) return { rows: [{ accepted: true }] };
       if (sql.includes("lookup_supabase_operator")) {
         return {
           rows: [
@@ -298,6 +300,7 @@ describe("Supabase admin provider validation", () => {
 
     const before = Date.now();
     await sdk.createSessionToken(null, {
+      authIntent: providerSessionId,
       supabase: {
         authUserId,
         providerSessionId,
@@ -318,6 +321,9 @@ describe("Supabase admin provider validation", () => {
     expect(sqlCalls[0]).toBe("BEGIN");
     expect(lookupIndex).toBeGreaterThan(0);
     expect(insertIndex).toBeGreaterThan(lookupIndex);
+    const claimIndex = sqlCalls.findIndex(sql => sql.includes("claim_intent"));
+    expect(claimIndex).toBeGreaterThan(lookupIndex);
+    expect(insertIndex).toBeGreaterThan(claimIndex);
     expect(bindIndex).toBeGreaterThan(insertIndex);
     expect(sqlCalls.at(-1)).toBe("COMMIT");
 
@@ -409,6 +415,7 @@ describe("Supabase admin exchange HTTP surface", () => {
           "content-type": "application/json",
           origin: browserOrigin,
           "x-circles-admin": "1",
+          "x-circles-auth-intent": providerSessionId,
         },
         body: JSON.stringify({ accessToken: "provider-bearer-not-returned" }),
       });

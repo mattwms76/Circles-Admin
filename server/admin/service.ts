@@ -11,6 +11,7 @@ import { canAct } from "@shared/admin";
 import { settingsEqual } from "@shared/settings-concurrency";
 import { ENV } from "../_core/env";
 import { isAdminEnforcementReady } from "./config";
+import { controlPlaneRequestBinding } from "./control-request-digest";
 import {
   isRetiredLiveAdminActionType,
   retiredLiveAdminActionMessage,
@@ -381,13 +382,13 @@ export async function executeAdminAction(
       throw new AdminServiceError(403, "Your role cannot perform this action");
     const prior = await rows(
       client,
-      `SELECT action, target_id FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
+      `SELECT action, target_kind, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
       [actor.operatorId, requestId]
     );
     let target = actionTarget(action);
+    const binding = controlPlaneRequestBinding(action);
     if (prior[0]) {
-      // The legacy audit has no payload digest. Neither an identical retry nor
-      // changed settings can be proven safe to replay under the old request ID.
+      // Settings always require reconciliation, even with a matching digest.
       if (
         action.type === "settings.update" ||
         prior[0].action === "settings.update"
@@ -395,6 +396,19 @@ export async function executeAdminAction(
         throw new AdminServiceError(
           409,
           "This request identifier was already used; refresh settings to reconcile the result and review your changes before using a new request identifier"
+        );
+      }
+      // Legacy digest-less rows are immutable and cannot establish a semantic
+      // retry. Never silently succeed or backfill their digest after the fact.
+      if (
+        prior[0].action !== action.type ||
+        prior[0].target_kind !== target.kind ||
+        (target.id !== "new" && prior[0].target_id !== target.id) ||
+        prior[0].request_digest !== binding.digest
+      ) {
+        throw new AdminServiceError(
+          409,
+          "This request identifier was already used for a different or unverifiable action; reconcile the result before using a new request identifier"
         );
       }
       await client.query("COMMIT");
@@ -579,7 +593,7 @@ export async function executeAdminAction(
       throw new AdminServiceError(400, "Unsupported administrative action");
     }
     await client.query(
-      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)`,
+      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest, request_metadata) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11::jsonb)`,
       [
         randomUUID(),
         actor.operatorId,
@@ -590,6 +604,8 @@ export async function executeAdminAction(
         target.kind,
         target.id,
         action.note,
+        binding.digest,
+        JSON.stringify(binding.metadata),
       ]
     );
     await client.query("COMMIT");

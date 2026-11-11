@@ -2,6 +2,14 @@ import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./useAdmin";
+import {
+  completeBrowserAuthIntent,
+  authIntentCurrent,
+  authIntentHeaders,
+  beginBrowserAuthIntent,
+  cancelBrowserAuthIntent,
+  type BrowserAuthIntent,
+} from "./auth-intent";
 
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 
@@ -29,10 +37,14 @@ function removeLegacyAuthStorage() {
 
 export default function SupabaseLogin({
   onSuccess,
+  onBegin = beginBrowserAuthIntent,
 }: {
   onSuccess: () => Promise<void>;
+  onBegin?: () => Promise<BrowserAuthIntent>;
 }) {
   const [config, setConfig] = useState<PublicAuthConfig | null>(null);
+  const [configError, setConfigError] = useState(false);
+  const [configAttempt, setConfigAttempt] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -45,9 +57,11 @@ export default function SupabaseLogin({
   const client = useRef<SupabaseClient | null>(null);
   const epoch = useRef(0);
   const mounted = useRef(true);
+  const intent = useRef<BrowserAuthIntent | null>(null);
 
   useEffect(() => {
     mounted.current = true;
+    setConfigError(false);
     // Scrub the retired entry before config or sign-in traffic; it is never read.
     removeLegacyAuthStorage();
     const controller = new AbortController();
@@ -58,28 +72,41 @@ export default function SupabaseLogin({
         if (mounted.current) setConfig(next);
       })
       .catch(() => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          setConfigError(true);
           setError("Supabase sign-in is not available yet.");
+        }
       });
     return () => {
       mounted.current = false;
       epoch.current++;
+      if (intent.current) cancelBrowserAuthIntent(intent.current);
+      intent.current = null;
       controller.abort();
       client.current?.auth.stopAutoRefresh();
       // Do not sign the provider out here: that would invalidate a just-issued
       // admin session. No token/refresh token is written to browser storage.
       client.current = null;
     };
-  }, []);
+  }, [configAttempt]);
 
   async function exchange(accessToken: string, activeEpoch: number) {
     if (!mounted.current || activeEpoch !== epoch.current) return;
+    const activeIntent = intent.current;
+    if (!activeIntent || !authIntentCurrent(activeIntent))
+      throw new Error("Sign-in was canceled. Start a new attempt.");
     await api("/api/admin/supabase/session", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-circles-admin": "1",
+        ...authIntentHeaders(activeIntent),
+      },
       body: JSON.stringify({ accessToken }),
     });
     accessToken = "";
+    if (!authIntentCurrent(activeIntent))
+      throw new Error("Sign-in was canceled. Start a new attempt.");
     if (!mounted.current || activeEpoch !== epoch.current) return;
     client.current?.auth.stopAutoRefresh();
     // The supported local signOut scope also revokes the current provider
@@ -89,6 +116,8 @@ export default function SupabaseLogin({
     setPassword("");
     setCode("");
     setQr("");
+    completeBrowserAuthIntent(activeIntent);
+    intent.current = null;
     await onSuccess();
   }
 
@@ -101,6 +130,13 @@ export default function SupabaseLogin({
     setError("");
     try {
       if (step === "password") {
+        intent.current = await onBegin();
+        if (
+          !mounted.current ||
+          activeEpoch !== epoch.current ||
+          !authIntentCurrent(intent.current)
+        )
+          return;
         client.current?.auth.stopAutoRefresh();
         client.current = null;
         const authClient = createClient(config.url, config.publishableKey, {
@@ -205,6 +241,8 @@ export default function SupabaseLogin({
 
   async function restart() {
     epoch.current++;
+    if (intent.current) cancelBrowserAuthIntent(intent.current);
+    intent.current = null;
     const previous = client.current;
     client.current = null;
     previous?.auth.stopAutoRefresh();
@@ -234,7 +272,21 @@ export default function SupabaseLogin({
         <p className="source-note">
           {config
             ? "Not activated: configure the dedicated database connection, public Supabase key and reviewed security migration."
-            : "Checking Supabase sign-in configuration…"}
+            : configError
+              ? "Supabase sign-in configuration could not be loaded."
+              : "Checking Supabase sign-in configuration…"}
+          {configError && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setError("");
+                setConfigAttempt(value => value + 1);
+              }}
+            >
+              Retry configuration
+            </button>
+          )}
         </p>
       )}
       <form onSubmit={event => void submit(event)}>

@@ -9,7 +9,7 @@ import type {
 } from "@shared/enhancements/review-handoffs";
 import { errorMessage } from "./request-errors";
 import { Badge, EmptyState } from "./ui";
-import { adminDataFetch } from "./useData";
+import { AdminDataError, adminDataFetch } from "./useData";
 
 export interface ReviewHandoffsPanelProps {
   data: AdminSnapshot;
@@ -18,7 +18,7 @@ export interface ReviewHandoffsPanelProps {
   onResolved?: () => void | Promise<void>;
 }
 
-type PanelState = "idle" | "loading" | "ready" | "error";
+type PanelState = "idle" | "loading" | "ready" | "updating" | "error";
 
 function panelIdentity(data: AdminSnapshot, circleId: string): string {
   return `${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}:${circleId}`;
@@ -42,36 +42,74 @@ export function ReviewHandoffsPanel({
   const identity = panelIdentity(data, circleId);
   const identityRef = React.useRef(identity);
   identityRef.current = identity;
+  const mountedRef = React.useRef(false);
+  const generationRef = React.useRef(0);
+  const readSequenceRef = React.useRef(0);
+  const operationSequenceRef = React.useRef(0);
+  const readControllerRef = React.useRef<AbortController | null>(null);
+  const operationControllerRef = React.useRef<AbortController | null>(null);
+  const busyRef = React.useRef(false);
   const [items, setItems] = React.useState<ReviewHandoffItem[]>([]);
+  const [itemsIdentity, setItemsIdentity] = React.useState<string | null>(null);
   const [hasMore, setHasMore] = React.useState(false);
   const [state, setState] = React.useState<PanelState>("idle");
   const [error, setError] = React.useState("");
   const [busyCaseId, setBusyCaseId] = React.useState<string | null>(null);
+  const current = React.useCallback(
+    (requestIdentity: string, generation: number) =>
+      mountedRef.current &&
+      identityRef.current === requestIdentity &&
+      generationRef.current === generation,
+    []
+  );
 
   const load = React.useCallback(
-    async (requestIdentity = identity) => {
+    async (requestIdentity = identity, generation = generationRef.current) => {
+      // Guard before cancelling or starting work, not just after transport settles.
+      if (!current(requestIdentity, generation)) return;
+      const sequence = ++readSequenceRef.current;
+      readControllerRef.current?.abort();
+      setItems([]);
+      setItemsIdentity(null);
+      setHasMore(false);
+      setError("");
       if (data.connection.mode !== "live") {
-        if (identityRef.current === requestIdentity) {
-          setItems([]);
-          setHasMore(false);
-          setState("idle");
-          setError("");
-        }
+        setState("idle");
         return;
       }
+      const controller = new AbortController();
+      readControllerRef.current = controller;
       setState("loading");
-      setError("");
       try {
         const response = await adminDataFetch<ReviewHandoffListResponse>(
-          listPath(circleId)
+          listPath(circleId),
+          { signal: controller.signal }
         );
-        if (identityRef.current !== requestIdentity) return;
+        if (
+          !current(requestIdentity, generation) ||
+          readSequenceRef.current !== sequence
+        )
+          return;
+        if (
+          response.circleId !== circleId ||
+          response.items.some(item => item.circleId !== circleId)
+        ) {
+          throw new AdminDataError(
+            "The review workset did not match the selected circle."
+          );
+        }
         setItems(response.items);
+        setItemsIdentity(requestIdentity);
         setHasMore(response.hasMore);
         setState("ready");
       } catch (loadError) {
-        if (identityRef.current !== requestIdentity) return;
+        if (
+          !current(requestIdentity, generation) ||
+          readSequenceRef.current !== sequence
+        )
+          return;
         setItems([]);
+        setItemsIdentity(null);
         setHasMore(false);
         setError(
           errorMessage(
@@ -82,30 +120,59 @@ export function ReviewHandoffsPanel({
         setState("error");
       }
     },
-    [circleId, data.connection.mode, identity]
+    [circleId, current, data.connection.mode, identity]
   );
 
   React.useEffect(() => {
-    // Reset first so a prior account/circle response or workset is never shown
-    // while the fresh exact-scope request is pending.
-    setItems([]);
-    setHasMore(false);
-    setError("");
+    mountedRef.current = true;
+    const generation = ++generationRef.current;
+    busyRef.current = false;
     setBusyCaseId(null);
-    void load(identity);
+    void load(identity, generation);
+    return () => {
+      mountedRef.current = false;
+      generationRef.current++;
+      readSequenceRef.current++;
+      operationSequenceRef.current++;
+      readControllerRef.current?.abort();
+      operationControllerRef.current?.abort();
+    };
   }, [identity, load]);
 
   const update = React.useCallback(
     async (caseId: string, action: ReviewHandoffAction) => {
-      if (data.connection.mode !== "live") return;
       const requestIdentity = identity;
+      const generation = generationRef.current;
+      if (
+        data.connection.mode !== "live" ||
+        !current(requestIdentity, generation) ||
+        state !== "ready" ||
+        itemsIdentity !== requestIdentity ||
+        busyRef.current
+      )
+        return;
+      const operation = ++operationSequenceRef.current;
+      const isCurrentOperation = () =>
+        current(requestIdentity, generation) &&
+        operationSequenceRef.current === operation;
+      busyRef.current = true;
       setBusyCaseId(caseId);
+      setItems([]);
+      setItemsIdentity(null);
+      setHasMore(false);
+      setState("updating");
       setError("");
+      // A change makes the previous read uncertain. Never restore it on failure.
+      readSequenceRef.current++;
+      readControllerRef.current?.abort();
+      const controller = new AbortController();
+      operationControllerRef.current = controller;
       try {
         await adminDataFetch<ReviewHandoffUpdateResponse>(
           "/api/admin/review-handoffs",
           {
             method: "POST",
+            signal: controller.signal,
             headers: {
               "Content-Type": "application/json",
               "x-circles-admin": "1",
@@ -113,26 +180,44 @@ export function ReviewHandoffsPanel({
             body: JSON.stringify({ circleId, caseId, action }),
           }
         );
-        if (identityRef.current !== requestIdentity) return;
+        if (!isCurrentOperation()) return;
         await onResolved?.();
-        if (identityRef.current !== requestIdentity) return;
-        await load(requestIdentity);
+        if (!isCurrentOperation()) return;
+        await load(requestIdentity, generation);
       } catch (updateError) {
-        if (identityRef.current !== requestIdentity) return;
+        if (!isCurrentOperation()) return;
+        setItems([]);
+        setItemsIdentity(null);
+        setHasMore(false);
         setError(
           errorMessage(
             updateError,
-            "The review handoff request could not be completed."
+            "The review handoff change was not confirmed."
           )
         );
         setState("error");
       } finally {
-        if (identityRef.current === requestIdentity) setBusyCaseId(null);
+        if (isCurrentOperation()) {
+          busyRef.current = false;
+          setBusyCaseId(null);
+        }
       }
     },
-    [circleId, data.connection.mode, identity, load, onResolved]
+    [
+      circleId,
+      current,
+      data.connection.mode,
+      identity,
+      itemsIdentity,
+      load,
+      onResolved,
+      state,
+    ]
   );
 
+  const currentItems =
+    state === "ready" && itemsIdentity === identity ? items : [];
+  const pending = state === "loading" || state === "updating";
   if (data.connection.mode !== "live") {
     return (
       <section
@@ -172,9 +257,9 @@ export function ReviewHandoffsPanel({
           className="btn btn-secondary"
           type="button"
           onClick={() => void load()}
-          disabled={state === "loading" || busyCaseId !== null}
+          disabled={pending || busyCaseId !== null}
         >
-          {state === "loading" ? (
+          {pending ? (
             <LoaderCircle className="spin" aria-hidden="true" size={16} />
           ) : (
             <RefreshCw aria-hidden="true" size={16} />
@@ -195,26 +280,31 @@ export function ReviewHandoffsPanel({
         </div>
       ) : null}
 
-      {state === "loading" && items.length === 0 ? (
+      {pending ? (
         <EmptyState
-          title="Loading review handoffs"
-          description="The prior scope and account workset were cleared before this request."
+          title={
+            state === "updating"
+              ? "Updating review handoff"
+              : "Loading review handoffs"
+          }
+          description="The previous workset is unavailable until a fresh exact-scope read settles."
         />
-      ) : state === "error" && items.length === 0 ? (
+      ) : state === "error" ? (
         <EmptyState
           title="Review handoffs unavailable"
-          description="No advisory workset is shown. Retry only after the selected source circle and prepared storage are available."
+          description="No advisory workset is shown. A failed change may still have completed. Refresh to recheck current authority and claims; changes are never retried automatically."
           action={
             <button
               className="btn btn-secondary"
               type="button"
               onClick={() => void load()}
+              disabled={busyCaseId !== null}
             >
               Retry workset
             </button>
           }
         />
-      ) : items.length === 0 ? (
+      ) : currentItems.length === 0 ? (
         <EmptyState
           title="No eligible open cases"
           description="This capped workset contains no currently eligible open cases for the selected circle."
@@ -230,7 +320,7 @@ export function ReviewHandoffsPanel({
               </tr>
             </thead>
             <tbody>
-              {items.map(item => {
+              {currentItems.map(item => {
                 const busy = busyCaseId === item.caseId;
                 return (
                   <tr key={item.caseId}>
@@ -252,7 +342,12 @@ export function ReviewHandoffsPanel({
                           className="btn btn-secondary"
                           type="button"
                           onClick={() => void update(item.caseId, "release")}
-                          disabled={busy || busyCaseId !== null}
+                          disabled={
+                            state !== "ready" ||
+                            itemsIdentity !== identity ||
+                            busy ||
+                            busyCaseId !== null
+                          }
                         >
                           {busy ? (
                             <LoaderCircle
@@ -270,7 +365,12 @@ export function ReviewHandoffsPanel({
                           className="btn btn-primary"
                           type="button"
                           onClick={() => void update(item.caseId, "claim")}
-                          disabled={busy || busyCaseId !== null}
+                          disabled={
+                            state !== "ready" ||
+                            itemsIdentity !== identity ||
+                            busy ||
+                            busyCaseId !== null
+                          }
                         >
                           {busy ? (
                             <LoaderCircle
@@ -291,7 +391,7 @@ export function ReviewHandoffsPanel({
         </div>
       )}
 
-      {hasMore ? (
+      {state === "ready" && itemsIdentity === identity && hasMore ? (
         <p className="page-note" role="status">
           This exact-circle workset is capped at 50 open cases. Refine or
           resolve source work through the existing moderation workspace before

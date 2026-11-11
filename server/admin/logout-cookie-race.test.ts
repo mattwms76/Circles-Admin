@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import express, { type Request } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_NAME } from "../../shared/const";
+import { AUTH_INTENT_HEADER } from "../../shared/auth-intent";
 
 const spies = vi.hoisted(() => ({
   authenticate: vi.fn(),
@@ -216,7 +217,10 @@ describe("admin route trusted-context and logout response integration", () => {
 
         const newerLogin = await fetch(`${base}/api/admin/supabase/session`, {
           method: "POST",
-          headers: protectedHeaders(),
+          headers: {
+            ...protectedHeaders(),
+            [AUTH_INTENT_HEADER]: "32e8ec79-a935-4f97-a257-94d01305f827",
+          },
           body: JSON.stringify({ accessToken: "new-provider-access-token" }),
         });
         expect(newerLogin.status).toBe(200);

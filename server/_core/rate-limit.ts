@@ -1,10 +1,16 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import {
+  AUTH_BODY_READ_DEADLINE_MS,
+  prevalidateRequestBody,
+  startRequestBodyDeadline,
+} from "./request-body";
 
 export const AUTH_ADMISSION_DEFAULTS = {
   maxConcurrent: 8,
   maxRequestsPerPeer: 10,
   peerWindowMs: 60_000,
   maxTrackedPeers: 1_024,
+  bodyReadDeadlineMs: AUTH_BODY_READ_DEADLINE_MS,
 } as const;
 
 type PeerWindow = {
@@ -30,6 +36,7 @@ export type AuthAdmissionOptions = {
   maxRequestsPerPeer?: number;
   peerWindowMs?: number;
   maxTrackedPeers?: number;
+  bodyReadDeadlineMs?: number;
   now?: () => number;
 };
 
@@ -116,6 +123,10 @@ export function createAuthAdmissionGate(
     options.maxTrackedPeers ?? AUTH_ADMISSION_DEFAULTS.maxTrackedPeers,
     "maxTrackedPeers"
   );
+  const bodyReadDeadlineMs = positiveInteger(
+    options.bodyReadDeadlineMs ?? AUTH_ADMISSION_DEFAULTS.bodyReadDeadlineMs,
+    "bodyReadDeadlineMs"
+  );
   const now = options.now ?? Date.now;
   const peers = new Map<string, PeerWindow>();
   let active = 0;
@@ -127,6 +138,9 @@ export function createAuthAdmissionGate(
   }
 
   function middleware(req: Request, res: Response, next: NextFunction): void {
+    // Cheap parser-compatible framing checks do not occupy a scarce auth slot.
+    // Route-specific origin/header/state checks may also run before this gate.
+    if (!prevalidateRequestBody(req, res)) return;
     const at = now();
     pruneExpiredPeers(at);
     if (active >= maxConcurrent) {
@@ -151,10 +165,18 @@ export function createAuthAdmissionGate(
     window.requests++;
     active++;
     let lease: AuthAdmissionLease;
+    let stopBodyDeadline: () => void = () => undefined;
     const release = () => {
       if (lease.released) return;
       lease.released = true;
       active--;
+      stopBodyDeadline();
+      res.off("finish", releaseIfNoActiveWork);
+      res.off("close", releaseIfNoActiveWork);
+      res.off("error", releaseIfNoActiveWork);
+      req.off("aborted", releaseIfNoActiveWork);
+      req.off("error", releaseIfNoActiveWork);
+      req.off("close", releaseIfIncomplete);
       if (admissionLeases.get(res) === lease) admissionLeases.delete(res);
     };
     lease = { activeWork: 0, released: false, release };
@@ -166,10 +188,23 @@ export function createAuthAdmissionGate(
     const releaseIfNoActiveWork = () => {
       if (lease.activeWork === 0) release();
     };
+    // IncomingMessage also emits close on successful body completion; only an
+    // incomplete request close may return the slot before route work begins.
+    const releaseIfIncomplete = () => {
+      if (!req.complete) releaseIfNoActiveWork();
+    };
     res.once("finish", releaseIfNoActiveWork);
     res.once("close", releaseIfNoActiveWork);
     res.once("error", releaseIfNoActiveWork);
     req.once("aborted", releaseIfNoActiveWork);
+    req.once("error", releaseIfNoActiveWork);
+    req.once("close", releaseIfIncomplete);
+    stopBodyDeadline = startRequestBodyDeadline(
+      req,
+      res,
+      bodyReadDeadlineMs,
+      releaseIfNoActiveWork
+    );
 
     try {
       next();

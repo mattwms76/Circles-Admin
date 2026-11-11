@@ -66,6 +66,7 @@ describe("AuditExportPanel", () => {
       writesReady: false,
       message: "Synthetic live test only",
     };
+    data.audit = [{ ...data.audit[0], note: "stale-private-snapshot-note" }];
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -79,6 +80,9 @@ describe("AuditExportPanel", () => {
             targetId: "7",
             note: "Synthetic review record",
             createdAt: "2026-10-26T09:00:00.000Z",
+            locator: "synthetic-private-storage-locator",
+            providerToken: "synthetic-private-provider-token",
+            sessionFingerprint: "synthetic-private-session-fingerprint",
           },
         ],
         nextCursor: null,
@@ -99,9 +103,16 @@ describe("AuditExportPanel", () => {
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
     expect(click).toHaveBeenCalledOnce();
+    expect(capturedCsv).toContain("Synthetic review record");
+    expect(capturedCsv).not.toContain("stale-private-snapshot-note");
+    expect(capturedCsv).not.toContain("synthetic-private-");
+    expect(capturedCsv.split("\r\n")[0]).toBe(
+      '\uFEFF"timestamp","actor","role","action","target","targetId","note"'
+    );
     const [path, options] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(path).toBe("/api/admin/audit/export");
     expect(options.method).toBe("POST");
+    expect(options.credentials).toBe("include");
     expect(options.headers).toMatchObject({
       "Content-Type": "application/json",
       "x-circles-admin": "1",
@@ -118,6 +129,7 @@ describe("AuditExportPanel", () => {
   });
 
   it("does not let a live moderator invoke the raw audit export endpoint", () => {
+    const click = captureDownloads();
     const data = createDemo();
     data.connection.mode = "live";
     data.actor.role = "moderator";
@@ -134,5 +146,78 @@ describe("AuditExportPanel", () => {
       screen.queryByRole("button", { name: "Export audit CSV" })
     ).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(click).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(capturedCsv).toBe("");
   });
+
+  it.each(["analyst", "moderator"] as const)(
+    "does not download demo audit records for a %s",
+    role => {
+      const click = captureDownloads();
+      const data = createDemo();
+      data.actor.role = role;
+      const fetchSpy = vi.fn();
+      vi.stubGlobal("fetch", fetchSpy);
+      render(React.createElement(AuditExportPanel, { data }));
+      expect(
+        screen.queryByRole("button", { name: "Export audit CSV" })
+      ).toBeNull();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(click).not.toHaveBeenCalled();
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(capturedCsv).toBe("");
+    }
+  );
+
+  it.each([401, 403])(
+    "does not download accumulated private records when a later chunk returns %s",
+    async status => {
+      const click = captureDownloads();
+      const data = createDemo();
+      data.connection.mode = "live";
+      const fetchSpy = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            entries: [
+              { ...data.audit[0], note: "partial-private-export-note" },
+            ],
+            nextCursor: "synthetic-next-chunk",
+            cap: 250,
+            truncated: false,
+            asOf: "2026-10-26T10:00:00.000Z",
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status,
+          json: async () => ({
+            error: "Synthetic export authorization denied.",
+          }),
+        });
+      vi.stubGlobal("fetch", fetchSpy);
+      const user = userEvent.setup();
+      render(React.createElement(AuditExportPanel, { data }));
+      await user.selectOptions(screen.getByLabelText("Export row cap"), "250");
+      await user.click(
+        screen.getByRole("button", { name: "Export audit CSV" })
+      );
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Synthetic export authorization denied."
+      );
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const [, options] = fetchSpy.mock.calls[1] as [string, RequestInit];
+      expect(JSON.parse(String(options.body))).toMatchObject({
+        cap: 250,
+        cursor: "synthetic-next-chunk",
+      });
+      expect(click).not.toHaveBeenCalled();
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(capturedCsv).toBe("");
+      expect(screen.queryByText("partial-private-export-note")).toBeNull();
+      expect(screen.queryByText(/Exported \d+ records?/)).toBeNull();
+    }
+  );
 });

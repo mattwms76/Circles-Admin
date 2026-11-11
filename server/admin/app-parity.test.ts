@@ -29,11 +29,11 @@ describe("pinned app capability inventory integrity", () => {
     expect(inventory.schemaSql).toHaveLength(16);
   });
 
-  it("includes the four child foreign-key indexes in the selected circles_app contract", () => {
+  it("retains the four canonical child foreign-key indexes after approved duplicate cleanup", () => {
     const indexes = MOBILE_SCHEMA.tables.flatMap<{ index_name: string }>(
       table => table.indexes
     );
-    expect(indexes).toHaveLength(74);
+    expect(indexes).toHaveLength(79);
     expect(indexes.map(index => index.index_name)).toEqual(
       expect.arrayContaining([
         "messages_author_idx",

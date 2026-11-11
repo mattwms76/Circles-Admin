@@ -1,5 +1,4 @@
-import { COOKIE_NAME } from "@shared/const";
-import type { Express, Request, Response } from "express";
+import type { Express, Request, Response, RequestHandler } from "express";
 import {
   adminDatabaseStatus,
   getAdminPool,
@@ -7,7 +6,8 @@ import {
 } from "../db";
 import { isAdminEnforcementReady, isAllowedAdminOrigin } from "./config";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
-import { getSessionCookieOptions } from "../_core/cookies";
+import { getSessionCookieOptions, sessionCookieName } from "../_core/cookies";
+import { requestAuthIntent } from "../_core/auth-intent";
 import { withAuthAdmissionWork } from "../_core/rate-limit";
 import {
   exchangeSupabaseAccessToken,
@@ -57,6 +57,21 @@ function actionRequestIsSafe(req: Request, res: Response): boolean {
   if (!req.is("application/json")) return false;
   return true;
 }
+
+/** Cheap POST-only admission check; route-level validation remains authoritative. */
+export const prevalidateSupabaseSessionRequest: RequestHandler = (
+  req,
+  res,
+  next
+) => {
+  if (req.method !== "POST") return next();
+  if (actionRequestIsSafe(req, res)) return next();
+  noStore(res).set("Connection", "close");
+  res.once("finish", () => {
+    if (!req.complete) req.destroy();
+  });
+  res.status(403).json({ error: "Administrative request was not accepted" });
+};
 
 function errorResponse(res: Response, error: unknown): void {
   noStore(res);
@@ -115,6 +130,11 @@ export function registerAdminRoutes(app: Express): void {
       "/api/admin/audit/export",
       "/api/admin/sessions/revoke-others",
       "/api/admin/review-handoffs",
+      "/api/admin/logout",
+      "/api/auth/logout",
+      "/api/auth/session",
+      "/api/auth/intent",
+      "/api/auth/intent/cancel",
     ],
     (req, res) => {
       if (!applyAllowedOrigin(req, res)) {
@@ -123,7 +143,7 @@ export function registerAdminRoutes(app: Express): void {
       }
       res.set(
         "Access-Control-Allow-Headers",
-        "Content-Type, Authorization, X-Circles-Admin, X-Request-Id"
+        "Content-Type, Authorization, X-Circles-Admin, X-Request-Id, X-Circles-Auth-Intent, X-Circles-Auth-Intents"
       );
       res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
       res.status(204).end();
@@ -151,12 +171,15 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const exchange = await withAuthAdmissionWork(res, () =>
-        exchangeSupabaseAccessToken(req.body?.accessToken)
+        exchangeSupabaseAccessToken(
+          req.body?.accessToken,
+          requestAuthIntent(req)
+        )
       );
       const maxAge = exchange.actor.expiresAt.getTime() - Date.now();
       if (!Number.isFinite(maxAge) || maxAge <= 0)
         throw new SupabaseAdminAuthenticationError();
-      res.cookie(COOKIE_NAME, exchange.token, {
+      res.cookie(sessionCookieName(req), exchange.token, {
         ...getSessionCookieOptions(req),
         maxAge,
       });

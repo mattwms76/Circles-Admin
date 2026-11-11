@@ -1,13 +1,21 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
-import { registerOAuthRoutes } from "./oauth";
+import {
+  registerOAuthRoutes,
+  prevalidateOAuthCallback,
+  prevalidateAuthIntentRequest,
+} from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { serveStatic, setupVite } from "./vite";
-import { registerAdminRoutes } from "../admin/routes";
+import {
+  registerAdminRoutes,
+  prevalidateSupabaseSessionRequest,
+} from "../admin/routes";
 import { registerRequestBodyMiddleware } from "./request-body";
 import {
   createDeploymentReadinessProbe,
+  withAuthIntentReadiness,
   markDeploymentDraining,
   registerDeploymentReadinessRoute,
 } from "../admin/deployment-readiness";
@@ -25,8 +33,18 @@ async function startServer() {
   const authAdmission = createAuthAdmissionGate();
   // Mount before body parsing and route-level validation so malformed or
   // cross-origin requests cannot force unbounded concurrent auth work.
+  app.use("/api/admin/supabase/session", prevalidateSupabaseSessionRequest);
+  app.use("/api/oauth/callback", prevalidateOAuthCallback);
+  app.post(
+    ["/api/auth/intent", "/api/auth/intent/cancel"],
+    prevalidateAuthIntentRequest
+  );
   app.use("/api/admin/supabase/session", authAdmission.middleware);
   app.use("/api/oauth/callback", authAdmission.middleware);
+  app.post(
+    ["/api/auth/intent", "/api/auth/intent/cancel"],
+    authAdmission.middleware
+  );
   registerRequestBodyMiddleware(app);
   app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -37,14 +55,16 @@ async function startServer() {
   );
   registerDeploymentReadinessRoute(
     app,
-    createDeploymentReadinessProbe({
-      configuration: getAdminConfigurationStatus,
-      pool: getAdminPool,
-      emit: event => {
-        if (event.result !== "ready")
-          console.warn("Circles admin readiness:", JSON.stringify(event));
-      },
-    })
+    withAuthIntentReadiness(
+      createDeploymentReadinessProbe({
+        configuration: getAdminConfigurationStatus,
+        pool: getAdminPool,
+        emit: event => {
+          if (event.result !== "ready")
+            console.warn("Circles admin readiness:", JSON.stringify(event));
+        },
+      })
+    )
   );
   app.get("/api/platform/config.js", (_req, res) => {
     res

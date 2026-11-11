@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
 import { trustedAdminPublicHttpsOrigin } from "../admin/config";
+import { parseFrameAncestorOrigins } from "./frame-ancestors";
 
-export const HTTP_SECURITY_POLICY_VERSION = "2026-10-27.1";
+export const HTTP_SECURITY_POLICY_VERSION = "2026-11-11.1";
 const HSTS_VALUE = "max-age=31536000";
 
 export type HttpSecurityHeaderOptions = {
@@ -10,7 +11,17 @@ export type HttpSecurityHeaderOptions = {
   nonce?: () => string;
 };
 
-export function contentSecurityPolicy(nonce: string): string {
+function frameAncestorsDirective(env: NodeJS.ProcessEnv): string {
+  return [
+    "frame-ancestors 'self'",
+    ...parseFrameAncestorOrigins(env.CIRCLES_ADMIN_FRAME_ANCESTORS),
+  ].join(" ");
+}
+
+function buildContentSecurityPolicy(
+  nonce: string,
+  frameAncestors: string
+): string {
   return [
     "default-src 'self'",
     // The application bootstrap and compiled application scripts are same-origin;
@@ -34,17 +45,24 @@ export function contentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    // Preview is deliberately embedded cross-site. Do not replace this with
-    // X-Frame-Options or a self/none frame-ancestors directive.
-    "frame-ancestors *",
+    // Public HTTPS Preview may be embedded only by explicitly approved parents.
+    frameAncestors,
   ].join("; ");
 }
 
+export function contentSecurityPolicy(
+  nonce: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return buildContentSecurityPolicy(nonce, frameAncestorsDirective(env));
+}
+
 /**
- * Applies browser hardening that is compatible with cross-site Preview. CSP is
- * production-only because Vite development injects its own HMR resources. HSTS
- * needs a separately trusted public HTTPS configuration and never depends on
- * the upstream connection's req.secure or forwarding headers.
+ * Applies browser hardening with same-origin framing by default. The full CSP is
+ * production-only because Vite development injects HMR resources; a frame-only
+ * CSP protects development without restricting those resources. HSTS needs a
+ * separately trusted public HTTPS configuration and never depends on req.secure
+ * or forwarding headers. Cookie transport policy remains independent.
  */
 export function createHttpSecurityHeaders(
   options: HttpSecurityHeaderOptions = {}
@@ -52,6 +70,10 @@ export function createHttpSecurityHeaders(
   const env = options.env ?? process.env;
   const production = env.NODE_ENV === "production";
   const trustedPublicHttps = trustedAdminPublicHttpsOrigin(env);
+  // Parse at construction, before serving requests, and capture the validated
+  // policy rather than reflecting Host/Origin/Referer or mutable request input.
+  const frameAncestors = frameAncestorsDirective(env);
+  const explicitAncestors = frameAncestors !== "frame-ancestors 'self'";
   const nonce = options.nonce ?? (() => randomBytes(16).toString("base64"));
 
   return (_req, res, next) => {
@@ -64,10 +86,21 @@ export function createHttpSecurityHeaders(
         "accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()"
       );
 
+    if (explicitAncestors) {
+      // XFO cannot express an HTTPS parent allowlist and would contradict CSP.
+      res.removeHeader("X-Frame-Options");
+    } else {
+      res.set("X-Frame-Options", "SAMEORIGIN");
+    }
     if (production) {
       const requestNonce = nonce();
       res.locals.cspNonce = requestNonce;
-      res.set("Content-Security-Policy", contentSecurityPolicy(requestNonce));
+      res.set(
+        "Content-Security-Policy",
+        buildContentSecurityPolicy(requestNonce, frameAncestors)
+      );
+    } else {
+      res.set("Content-Security-Policy", frameAncestors);
     }
     if (trustedPublicHttps) res.set("Strict-Transport-Security", HSTS_VALUE);
     next();

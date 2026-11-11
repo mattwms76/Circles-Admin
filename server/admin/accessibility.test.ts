@@ -187,6 +187,15 @@ describe("accessibility enhancement DOM seams", () => {
     expect(
       document.querySelector("[data-chart-measurement-stub='true']")
     ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Member records", pressed: true })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Post records", pressed: false })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Likes recorded", pressed: false })
+    ).toBeTruthy();
 
     const summary = screen.getByText(
       "View member records chart data as a table"
@@ -206,7 +215,60 @@ describe("accessibility enhancement DOM seams", () => {
     expect(
       screen.getByText("View post records chart data as a table")
     ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Post records", pressed: true })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Member records", pressed: false })
+    ).toBeTruthy();
   });
+
+  it.each([false, true])(
+    "keeps metric buttons keyboard-operable with one pressed metric (analyticsOnly=%s)",
+    async analyticsOnly => {
+      const user = userEvent.setup();
+      render(
+        React.createElement(Dashboard, { data: createDemo(), analyticsOnly })
+      );
+      const members = screen.getByRole("button", { name: "Member records" });
+      const posts = screen.getByRole("button", { name: "Post records" });
+      const likes = screen.getByRole("button", { name: "Likes recorded" });
+      const expectSelected = (selected: HTMLElement) => {
+        for (const button of [members, posts, likes]) {
+          expect(button.getAttribute("aria-pressed")).toBe(
+            String(button === selected)
+          );
+          expect(button.classList.contains("active")).toBe(button === selected);
+        }
+      };
+
+      members.focus();
+      expectSelected(members);
+      await user.tab();
+      expect(document.activeElement).toBe(posts);
+      expectSelected(members);
+      await user.keyboard("{Enter}");
+      expectSelected(posts);
+      expect(
+        screen.getByRole("img", { name: /^Post records per day/ })
+      ).toBeTruthy();
+
+      await user.tab();
+      expect(document.activeElement).toBe(likes);
+      expectSelected(posts);
+      await user.keyboard(" ");
+      expectSelected(likes);
+      expect(
+        screen.getByRole("img", { name: /^Likes recorded per day/ })
+      ).toBeTruthy();
+
+      await user.tab({ shift: true });
+      await user.tab({ shift: true });
+      expect(document.activeElement).toBe(members);
+      await user.keyboard("{Enter}");
+      expectSelected(members);
+    }
+  );
 
   it("renders the analytics report-chart disclosure from the same selected points", async () => {
     const user = userEvent.setup();

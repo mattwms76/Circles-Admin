@@ -76,6 +76,7 @@ describe("OAuth and legacy boundary security", () => {
         }
       );
       expect(response.status).toBe(403);
+      expect(response.headers.get("set-cookie")).toBeNull();
       expect(exchange).not.toHaveBeenCalled();
     });
   });
@@ -87,6 +88,7 @@ describe("OAuth and legacy boundary security", () => {
         `${base}/api/oauth/callback?code=fixture&state=${encodeURIComponent(encodeOAuthState({ redirectUri: `${origin}/api/oauth/callback`, nonce }))}`
       );
       expect(response.status).toBe(400);
+      expect(response.headers.get("set-cookie")).toBeNull();
       expect(exchange).not.toHaveBeenCalled();
     });
   });

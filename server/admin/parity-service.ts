@@ -1,4 +1,9 @@
 import { ENV } from "../_core/env";
+import { nativeHomeReadAvailable } from "./native-home-read-guard";
+import {
+  unscopedPrivateReadAllowed,
+  withUnscopedReadAuthority,
+} from "./unscoped-read-authority";
 import {
   isReadBoundaryCapabilityIssue,
   nativeCapabilityIssues,
@@ -9,6 +14,7 @@ import {
   withScopedReadAuthority,
 } from "./scoped-read-authority";
 import { cachedSourceReadiness } from "./source-readiness";
+import { normalizeCatalogDefinition as normalizeForCompare } from "./sql-catalog-definition";
 import { createHash } from "node:crypto";
 import {
   MOBILE_SCHEMA,
@@ -140,22 +146,6 @@ function escapeLike(value: string): string {
 function numeric(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function normalizeForCompare(value: unknown): string {
-  return (
-    String(value ?? "")
-      .replace(/\s+/g, " ")
-      // pg_get_constraintdef(..., true) may render an equivalent varchar[] to
-      // text[] coercion as per-element `varchar::text` casts instead of a final
-      // `::text[]` cast. Normalize that formatter-only distinction, while every
-      // identifier, operator, value, constraint state, and other type remains
-      // an exact comparison.
-      .replace(/::character varying::text/g, "::character varying")
-      .replace(/\]::text\[\]/g, "]")
-      .replace(/;$/, "")
-      .trim()
-  );
 }
 
 function nativeError(error: unknown): AdminServiceError {
@@ -456,7 +446,7 @@ function currentAppId(): string {
 /**
  * Live source pages first require a bounded structural source-parity result.
  * That cache never substitutes for the fresh durable actor/role/resource checks
- * below. Exact scopes use one transaction client from authorization through the
+ * below. All pages use one transaction client from authorization through the
  * final projection, count, and optional circle-home read.
  */
 export async function loadDataPage(
@@ -499,10 +489,19 @@ export async function loadDataPage(
       )
     );
   }
-  return loadForCurrentReader(
-    pool,
-    await requireLiveReader(pool, actor, appId)
-  );
+  return withUnscopedReadAuthority(pool, actor, appId, async client => {
+    let reader = await requireLiveReader(client, actor, appId);
+    if (
+      (page.table === "posts" || page.table === "streams") &&
+      canReadPrivateBroadly(reader) &&
+      !(await unscopedPrivateReadAllowed(client, actor, appId))
+    ) {
+      // An initially unlinked source actor must not introduce unheld private
+      // authority between the generic check and this final decision.
+      reader = { ...reader, sourceUserRole: null };
+    }
+    return loadForCurrentReader(client, reader);
+  });
 }
 
 async function loadDataPageForReader(
@@ -597,27 +596,40 @@ async function loadDataPageForReader(
           (await circleMembershipRole(client, reader, page.scope)) ?? ""
         )
       ) {
-        const home = await safeRows(
-          client,
-          `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int) AS home`,
-          [
-            actor.operatorId,
-            actor.openId,
-            actor.sessionFingerprint,
-            appId,
-            page.scope,
-          ]
-        );
-        if (isRecord(home[0]?.home)) {
-          response.fields = [
-            ...response.fields,
-            ...TABLE_POLICIES.circles.scopedFields!,
-          ];
-          response.rows = response.rows.map(row => ({
-            ...row,
-            ...(home[0].home as Row),
-          }));
+        // Home is optional. Never call an absent/unsafe helper, and isolate a
+        // catalog/read failure so it cannot abort an authorized base page.
+        await safeRows(client, "SAVEPOINT optional_circle_home");
+        try {
+          if (await nativeHomeReadAvailable(client)) {
+            const home = await safeRows(
+              client,
+              `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int) AS home`,
+              [
+                actor.operatorId,
+                actor.openId,
+                actor.sessionFingerprint,
+                appId,
+                page.scope,
+              ]
+            );
+            if (isRecord(home[0]?.home)) {
+              response.fields = [
+                ...response.fields,
+                ...TABLE_POLICIES.circles.scopedFields!,
+              ];
+              response.rows = response.rows.map(row => ({
+                ...row,
+                ...(home[0].home as Row),
+              }));
+            }
+          } else {
+            response.notice += " Circle Home enrichment is unavailable.";
+          }
+        } catch {
+          await safeRows(client, "ROLLBACK TO SAVEPOINT optional_circle_home");
+          response.notice += " Circle Home enrichment is unavailable.";
         }
+        await safeRows(client, "RELEASE SAVEPOINT optional_circle_home");
       }
       return response;
     }
@@ -1538,6 +1550,12 @@ function compareSourceContract(rows: {
       }
       if (hasBoolean(actual.is_unique) !== hasBoolean(expectedIndex.is_unique))
         issues.push(`${name}.${indexName}: index uniqueness differs`);
+      // pg_index returns booleans. Missing, malformed, invalid, or not-ready
+      // metadata must fail closed rather than being coerced into acceptance.
+      if (actual.is_valid !== true || expectedIndex.is_valid !== true)
+        issues.push(`${name}.${indexName}: index validity differs`);
+      if (actual.is_ready !== true || expectedIndex.is_ready !== true)
+        issues.push(`${name}.${indexName}: index readiness differs`);
       if (
         hasBoolean(actual.constraint_backed) !==
         hasBoolean(expectedIndex.constraint_backed)
@@ -1684,6 +1702,7 @@ async function inspectSourceParityStatus(
       ),
       pool.query<Row>(
         `SELECT rel.relname AS table_name, idx.relname AS index_name, ind.indisunique AS is_unique,
+           ind.indisvalid AS is_valid, ind.indisready AS is_ready,
            EXISTS (SELECT 1 FROM pg_catalog.pg_constraint con WHERE con.conindid = ind.indexrelid) AS constraint_backed,
            pg_get_indexdef(ind.indexrelid) AS definition
          FROM pg_catalog.pg_index ind

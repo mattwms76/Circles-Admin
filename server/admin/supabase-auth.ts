@@ -2,6 +2,7 @@ import { adminDatabaseStatus } from "../db";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { configuredAdminOrigins } from "./config";
 import type { AdminIdentity } from "./types";
+import { validAuthIntent } from "@shared/auth-intent";
 
 export const SUPABASE_ADMIN_PROJECT_URL =
   "https://vvclcsqletcxzoaayqzq.supabase.co";
@@ -269,8 +270,11 @@ export type SupabaseSessionExchange = {
  * the Manus/admin bearer authentication path.
  */
 export async function exchangeSupabaseAccessToken(
-  accessToken: unknown
+  accessToken: unknown,
+  authIntent?: string
 ): Promise<SupabaseSessionExchange> {
+  if (!validAuthIntent(authIntent))
+    throw new SupabaseAdminAuthenticationError();
   const publicConfig = getSupabaseBrowserConfiguration();
   if (!publicConfig.enabled) throw new SupabaseAdminAuthenticationError();
 
@@ -278,6 +282,7 @@ export async function exchangeSupabaseAccessToken(
   try {
     const token = await sdk.createSessionToken(null, {
       supabase: providerSession,
+      authIntent,
     });
     const actor = await sdk.authenticateAdminToken(token);
     return { token, actor };

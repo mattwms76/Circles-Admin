@@ -113,6 +113,8 @@ function dataPath({ table, q, offset, limit, scope }: DataRequest) {
 export interface UseDataWorkspaceOptions {
   mode: AdminSnapshot["connection"]["mode"];
   actorId: string;
+  /** Parent view affinity only; never substitutes for backend authority. */
+  scopeKey?: string;
 }
 
 /**
@@ -120,12 +122,29 @@ export interface UseDataWorkspaceOptions {
  * before every state update so a response or a draft cannot leak across a
  * connection/account switch.
  */
-export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
+export function useDataWorkspace({
+  mode,
+  actorId,
+  scopeKey,
+}: UseDataWorkspaceOptions) {
   const identity = `${mode}:${actorId}`;
   const identityRef = useRef(identity);
   // Update during render as well as inside requests: a response that resolves
   // before the connection-change effect runs cannot populate the next view.
   identityRef.current = identity;
+  const mountedRef = useRef(false);
+  const scopeRef = useRef({ identity, scopeKey, generation: 0 });
+  if (
+    scopeRef.current.identity !== identity ||
+    scopeRef.current.scopeKey !== scopeKey
+  ) {
+    scopeRef.current = {
+      identity,
+      scopeKey,
+      generation: scopeRef.current.generation + 1,
+    };
+  }
+  const scopeGeneration = scopeRef.current.generation;
   const schemaController = useRef<AbortController | null>(null);
   const dataController = useRef<AbortController | null>(null);
   const schemaSequence = useRef(0);
@@ -142,7 +161,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
 
   const refreshSchema = useCallback(async () => {
     const requestIdentity = `${mode}:${actorId}`;
-    identityRef.current = requestIdentity;
+    if (!mountedRef.current || identityRef.current !== requestIdentity) return;
     const sequence = ++schemaSequence.current;
     schemaController.current?.abort();
     dataController.current?.abort();
@@ -170,6 +189,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         }
       );
       if (
+        mountedRef.current &&
         schemaSequence.current === sequence &&
         identityRef.current === requestIdentity
       ) {
@@ -182,6 +202,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
     } catch (error) {
       if (isAbortError(error)) return;
       if (
+        mountedRef.current &&
         schemaSequence.current === sequence &&
         identityRef.current === requestIdentity
       ) {
@@ -197,8 +218,10 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   }, [actorId, mode]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void refreshSchema();
     return () => {
+      mountedRef.current = false;
       schemaController.current?.abort();
       dataController.current?.abort();
       schemaSequence.current++;
@@ -212,6 +235,15 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       { throwOnError = false }: DataRequestOptions = {}
     ): Promise<DataPage | undefined> => {
       const requestIdentity = `${mode}:${actorId}`;
+      // An old callback must not abort a newer operator/circle request.
+      const inCurrentScope = () =>
+        mountedRef.current &&
+        identityRef.current === requestIdentity &&
+        scopeRef.current.generation === scopeGeneration;
+      if (!inCurrentScope()) {
+        if (throwOnError) throw stalePageError();
+        return undefined;
+      }
       if (mode !== "live") {
         setPage(null);
         setPageState("idle");
@@ -230,16 +262,14 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       dataController.current?.abort();
       const controller = new AbortController();
       dataController.current = controller;
+      setPage(null);
       setPageState("loading");
       setPageError("");
       try {
         const next = await adminDataFetch<DataPage>(dataPath(request), {
           signal: controller.signal,
         });
-        if (
-          dataSequence.current === sequence &&
-          identityRef.current === requestIdentity
-        ) {
+        if (dataSequence.current === sequence && inCurrentScope()) {
           setPage(next);
           setPageState("ready");
           return next;
@@ -247,11 +277,16 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         if (throwOnError) throw stalePageError();
         return undefined;
       } catch (error) {
-        const current =
-          dataSequence.current === sequence &&
-          identityRef.current === requestIdentity;
+        const current = dataSequence.current === sequence && inCurrentScope();
         if (isAbortError(error)) {
-          if (throwOnError && !current) throw stalePageError();
+          if (current) {
+            setPage(null);
+            setPageError(
+              "The source page request was cancelled. Reload before using source rows."
+            );
+            setPageState("error");
+          }
+          if (throwOnError) throw stalePageError();
           return undefined;
         }
         if (current) {
@@ -268,7 +303,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         return undefined;
       }
     },
-    [actorId, mode]
+    [actorId, mode, scopeGeneration]
   );
 
   const clearPage = useCallback(() => {

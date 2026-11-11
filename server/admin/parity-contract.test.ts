@@ -31,7 +31,7 @@ describe("actual mobile schema metadata contract", () => {
       circle.constraints.find(
         c => c.constraint_name === "circles_home_rules_check"
       )?.validated
-    ).toBe(false);
+    ).toBe(true);
     expect(
       circle.constraints.find(
         c => c.constraint_name === "circles_home_pinned_post_id_fkey"

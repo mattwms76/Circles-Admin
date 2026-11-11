@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminAction, PlatformSettings } from "@shared/admin";
 import { SETTINGS_FIELDS } from "@shared/settings-concurrency";
 import { executeAdminAction, loadAdminSnapshot } from "./service";
+import { controlPlaneRequestBinding } from "./control-request-digest";
 import { parseActionRequest } from "./validation";
 import type {
   AdminIdentity,
@@ -889,23 +890,29 @@ describe("settings concurrency preconditions", () => {
     ).toBe(false);
   });
 
-  it("retains unrelated operator request-ID replay behavior", async () => {
+  it("retains exact operator request-ID replay only with a matching digest", async () => {
     const targetId = "4d05f170-d8ed-4204-80b2-d444d8e1b935";
+    const action: AdminAction = {
+      type: "operator.revoke",
+      id: targetId,
+      note: "Revoke",
+    };
     const { pool, client } = poolFor(sql => {
       if (sql.includes("FROM circles_admin.operators WHERE id"))
         return liveActor("owner");
       if (sql.includes("FROM circles_admin.audit"))
-        return [{ action: "operator.revoke", target_id: targetId }];
+        return [
+          {
+            action: "operator.revoke",
+            target_kind: "operator",
+            target_id: targetId,
+            request_digest: controlPlaneRequestBinding(action).digest,
+          },
+        ];
       return [];
     });
     await expect(
-      executeAdminAction(
-        pool,
-        actor,
-        { type: "operator.revoke", id: targetId, note: "Revoke" },
-        requestId(),
-        false
-      )
+      executeAdminAction(pool, actor, action, requestId(), false)
     ).resolves.toMatchObject({
       action: "operator.revoke",
       targetId,

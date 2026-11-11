@@ -17,6 +17,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output', required=True, type=Path)
+parser.add_argument('--frame-ancestors', help='Synthetic approved HTTPS parent list for a separately selected smoke case; never a deployment setting')
 args = parser.parse_args()
 output = args.output.expanduser().resolve()
 if output == ROOT or ROOT in output.parents:
@@ -33,6 +34,8 @@ if not node or not pnpm:
 
 env = {'HOME': str(Path.home()), 'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
        'LANG': 'C.UTF-8', 'CI': '1', 'NODE_ENV': 'production'}
+if args.frame_ancestors is not None:
+    env['CIRCLES_ADMIN_FRAME_ANCESTORS'] = args.frame_ancestors
 checks: list[str] = []
 process: subprocess.Popen[str] | None = None
 work: Path | None = None
@@ -105,7 +108,16 @@ try:
         check('production CSP preserves scripts and reviewed inline-style attributes',
               "script-src 'self' 'nonce-" in csp and "script-src-attr 'none'" in csp and
               "style-src-attr 'unsafe-inline'" in csp and "'unsafe-eval'" not in csp)
-        check('cross-site Preview is not blocked by frame headers', 'X-Frame-Options' not in headers and 'frame-ancestors *' in csp)
+        if args.frame_ancestors and args.frame_ancestors.strip(' '):
+            parents = [item.strip(' ') for item in args.frame_ancestors.split(',')]
+            check('explicit synthetic HTTPS parents are allowed without contradictory XFO',
+                  'X-Frame-Options' not in headers and
+                  "frame-ancestors 'self' " + ' '.join(parents) in csp and
+                  'frame-ancestors *' not in csp)
+        else:
+            check('secure default permits only same-origin framing',
+                  headers.get('X-Frame-Options') == 'SAMEORIGIN' and
+                  "frame-ancestors 'self'" in csp.split('; ') and 'frame-ancestors *' not in csp)
         check('production MIME sniffing is disabled', headers.get('X-Content-Type-Options') == 'nosniff')
     result['passed'] = True
 except Exception as error:

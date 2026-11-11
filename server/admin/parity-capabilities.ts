@@ -1,6 +1,8 @@
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import type { AdminQueryClient } from "./types";
 import { runtimeBoundaryIssues } from "./runtime-boundary";
+import { matchesNativeHomeReadContract } from "./native-home-read-guard";
+import { NATIVE_HOME_READ_CONTRACTS } from "./native-home-read-contract";
 
 type Row = Record<string, unknown>;
 
@@ -380,11 +382,13 @@ function executorOwnedFunctionIssues(rows: readonly Row[]): string[] {
   for (const row of rows) {
     const expected =
       String(row.schema_name) === "circles_admin" &&
-      FUNCTION_CONTRACTS.some(
+      (FUNCTION_CONTRACTS.some(
         contract =>
           contract.name === String(row.proname) &&
           contract.argtypes === normalizedWhitespace(row.argtypes)
-      );
+      ) ||
+        (row.proname === "native_require_home_read_actor" &&
+          normalizedWhitespace(row.argtypes) === "uuid, text, text, text"));
     if (!expected) {
       issues.push("Native executor owns an unexpected callable helper");
     }
@@ -845,7 +849,41 @@ export async function nativeCapabilityIssues(
       runtimeBoundaryIssues(pool),
     ]);
 
+    // Preserve historical query fingerprints. Inspect the optional successor only
+    // when catalog ownership says it exists; missing it cannot block native writes.
+    const optionalHelperPresent = executorOwnedFunctionResult.rows.some(
+      row => row.proname === "native_require_home_read_actor"
+    );
+    const optionalIssues: string[] = [];
+    if (optionalHelperPresent) {
+      const expected = NATIVE_HOME_READ_CONTRACTS.find(
+        contract => contract.proname === "native_require_home_read_actor"
+      )!;
+      const result = await pool.query<Row>(
+        `SELECT p.proname, pg_catalog.oidvectortypes(p.proargtypes) AS argtypes,
+                pg_catalog.md5(p.prosrc) AS body_md5, p.proconfig, p.prosecdef,
+                owner.rolname AS owner_name, p.provolatile,
+                pg_catalog.pg_get_function_result(p.oid) AS result_type,
+                p.proacl::text AS acl, language.lanname AS language
+           FROM pg_catalog.pg_proc p
+           JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+           JOIN pg_catalog.pg_roles owner ON owner.oid = p.proowner
+           JOIN pg_catalog.pg_language language ON language.oid = p.prolang
+          WHERE n.nspname = $1 AND p.proname = $2
+          ORDER BY p.oid LIMIT 8`,
+        ["circles_admin", expected.proname]
+      );
+      if (
+        result.rows.length !== 1 ||
+        !matchesNativeHomeReadContract(result.rows[0]!, expected.proname)
+      ) {
+        optionalIssues.push(
+          `${expected.proname}: exact read-safe helper contract differs`
+        );
+      }
+    }
     const issues = [
+      ...optionalIssues,
       ...(functionResult.rows.length >= MAX_FUNCTION_ROWS
         ? ["Native function metadata limit reached"]
         : []),

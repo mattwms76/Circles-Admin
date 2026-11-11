@@ -3,6 +3,14 @@ import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { settingsEqual } from "@shared/settings-concurrency";
 import { toast } from "sonner";
 import { applyDemoAction, createDemo } from "./demo";
+import {
+  authSignInPending,
+  authLogoutHeaders,
+  confirmLogoutIntentHeaders,
+  beginBrowserAuthIntent,
+  coordinateLogout,
+  currentAuthGeneration,
+} from "./auth-intent";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
@@ -222,6 +230,11 @@ export function useAdmin() {
           throw error;
         }
       }
+      if (authSignInPending())
+        throw new AdminOperationError(
+          "busy",
+          "Finish or cancel sign-in before saving an administrator action."
+        );
       const activeEpoch = epoch.current;
       if (
         (pendingMutation.current?.epoch === activeEpoch &&
@@ -334,6 +347,11 @@ export function useAdmin() {
   );
 
   const connectLive = useCallback(async () => {
+    if (authSignInPending())
+      throw new AdminOperationError(
+        "busy",
+        "Finish or cancel sign-in before refreshing the workspace."
+      );
     if (
       pendingMutation.current?.epoch === epoch.current &&
       !pendingMutation.current.controller.signal.aborted
@@ -344,6 +362,7 @@ export function useAdmin() {
       );
     }
     const activeEpoch = ++epoch.current;
+    const authGeneration = currentAuthGeneration();
     abortPendingRequests();
     const controller = beginRequest();
     pendingConnection.current = controller;
@@ -353,7 +372,10 @@ export function useAdmin() {
       const next = await api<AdminSnapshot>("/api/admin/snapshot", {
         signal: controller.signal,
       });
-      if (activeEpoch === epoch.current) {
+      if (
+        activeEpoch === epoch.current &&
+        authGeneration === currentAuthGeneration()
+      ) {
         current.current = next;
         setData(next);
         toast.success(
@@ -406,6 +428,7 @@ export function useAdmin() {
   };
 
   const logout = useCallback(async () => {
+    const intentHeaders = authLogoutHeaders();
     const logoutEpoch = ++epoch.current;
     abortPendingRequests();
     setBusy(false);
@@ -415,18 +438,29 @@ export function useAdmin() {
     setData(next);
 
     const controller = new AbortController();
-    const timeout = window.setTimeout(
-      () => controller.abort(),
-      LOGOUT_REVOCATION_TIMEOUT_MS
-    );
+    let deadline!: (reason: unknown) => void;
+    const deadlinePromise = new Promise<never>((_, reject) => {
+      deadline = reject;
+    });
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      deadline(new Error("Revocation deadline exceeded"));
+    }, LOGOUT_REVOCATION_TIMEOUT_MS);
     let revocationConfirmed = true;
     try {
-      await api("/api/admin/logout", {
+      const transport = api("/api/admin/logout", {
         method: "POST",
         signal: controller.signal,
-        headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-circles-admin": "1",
+          ...intentHeaders,
+        },
         body: "{}",
       });
+      coordinateLogout(transport);
+      await Promise.race([transport, deadlinePromise]);
+      confirmLogoutIntentHeaders(intentHeaders);
     } catch {
       revocationConfirmed = false;
     } finally {
@@ -442,6 +476,15 @@ export function useAdmin() {
       );
   }, [abortPendingRequests]);
 
+  const beginSignIn = useCallback(async () => {
+    if (pendingMutation.current || pendingConnection.current)
+      throw new AdminOperationError(
+        "busy",
+        "Wait for the administrator action or workspace refresh before signing in."
+      );
+    return beginBrowserAuthIntent();
+  }, []);
+
   return {
     data,
     onAction,
@@ -453,5 +496,6 @@ export function useAdmin() {
     setDemoRole,
     refresh,
     logout,
+    beginSignIn,
   };
 }
