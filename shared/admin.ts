@@ -209,7 +209,13 @@ export type AdminAction =
       note: string;
     }
   | { type: "stream.end"; id: string; note: string }
-  | { type: "settings.update"; value: PlatformSettings; note: string }
+  | {
+      type: "settings.update";
+      value: PlatformSettings;
+      /** Optional only for the browser-local demo; required by the live API. */
+      expectedSettings?: PlatformSettings;
+      note: string;
+    }
   | {
       type: "operator.save";
       id?: string;

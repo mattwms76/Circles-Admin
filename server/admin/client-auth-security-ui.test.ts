@@ -333,19 +333,21 @@ describe("client auth security regressions", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     await connectLive(result);
 
-    let actionPromise!: Promise<void>;
+    let actionOutcome!: Promise<unknown>;
     act(() => {
-      actionPromise = result.current.onAction({
-        type: "user.status",
-        id: "1",
-        value: "suspended",
-        note: "Synthetic test action.",
-      });
+      actionOutcome = result.current
+        .onAction({
+          type: "user.status",
+          id: "1",
+          value: "suspended",
+          note: "Synthetic test action.",
+        })
+        .catch(error => error);
     });
     await waitFor(() => expect(actionSignal).toBeDefined());
     await act(async () => {
       await result.current.logout();
-      await actionPromise;
+      expect(await actionOutcome).toMatchObject({ code: "canceled" });
     });
     expect(actionSignal?.aborted).toBe(true);
 

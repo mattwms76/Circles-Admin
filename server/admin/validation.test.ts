@@ -73,7 +73,13 @@ describe("admin action validation", () => {
     };
     expect(
       parseActionRequest(
-        { type: "settings.update", value: base, note: "Review", requestId },
+        {
+          type: "settings.update",
+          value: base,
+          expectedSettings: base,
+          note: "Review",
+          requestId,
+        },
         undefined
       ).action.type
     ).toBe("settings.update");
@@ -82,6 +88,7 @@ describe("admin action validation", () => {
         {
           type: "settings.update",
           value: { ...base, maxUploadMb: 21 },
+          expectedSettings: base,
           note: "Review",
           requestId,
         },
@@ -93,6 +100,7 @@ describe("admin action validation", () => {
         {
           type: "settings.update",
           value: { ...base, reportThreshold: 101 },
+          expectedSettings: base,
           note: "Review",
           requestId,
         },
@@ -119,5 +127,121 @@ describe("admin action validation", () => {
         undefined
       )
     ).toThrow("Invalid operator identity");
+  });
+});
+
+const settings = {
+  appName: "Circles",
+  supportEmail: "support@example.test",
+  description: "Configuration",
+  registrationsOpen: true,
+  circleCreationEnabled: true,
+  liveStreamingEnabled: true,
+  maintenanceMode: false,
+  maxUploadMb: 20,
+  reportThreshold: 3,
+};
+
+function parseSettings(expectedSettings: unknown, value: unknown = settings) {
+  return parseActionRequest(
+    { type: "settings.update", value, expectedSettings, note: "Review" },
+    requestId
+  ).action;
+}
+
+describe("settings precondition validation", () => {
+  it("requires the live snapshot even though the shared demo contract is optional", () => {
+    expect(() => parseSettings(undefined)).toThrow(
+      "An expected settings snapshot is required"
+    );
+  });
+
+  it("preserves exact snapshot strings while normalizing only the desired values", () => {
+    const raw = {
+      ...settings,
+      appName: " Circles ",
+      supportEmail: " SUPPORT@example.test ",
+      description: " Configuration ",
+    };
+    const action = parseSettings(raw, raw);
+    expect(action).toEqual({
+      type: "settings.update",
+      expectedSettings: raw,
+      value: settings,
+      note: "Review",
+    });
+  });
+
+  it("accepts the legitimate DEFAULT_SETTINGS empty supportEmail and description snapshot", () => {
+    const defaults = { ...settings, supportEmail: "", description: "" };
+    expect(parseSettings(defaults)).toMatchObject({
+      expectedSettings: defaults,
+    });
+  });
+
+  it("keeps desired-value empty support email invalid", () => {
+    expect(() =>
+      parseSettings(settings, { ...settings, supportEmail: "" })
+    ).toThrow("Invalid support email");
+  });
+
+  it.each([null, [], "settings"])(
+    "rejects a non-object snapshot: %j",
+    input => {
+      expect(() => parseSettings(input)).toThrow(AdminValidationError);
+    }
+  );
+
+  it("requires exactly the nine known snapshot keys", () => {
+    const { description: _description, ...missing } = settings;
+    expect(() => parseSettings(missing)).toThrow("Invalid settings");
+    expect(() => parseSettings({ ...settings, unknown: "unsafe" })).toThrow(
+      "Invalid settings"
+    );
+    expect(() => parseSettings({ ...missing, unknown: "unsafe" })).toThrow(
+      "Invalid settings"
+    );
+  });
+
+  it.each([
+    { appName: "" },
+    { appName: "a".repeat(161) },
+    { appName: ` ${"a".repeat(159)} ` },
+    { appName: null },
+    { supportEmail: "a".repeat(321) },
+    { supportEmail: ` ${"a".repeat(319)} ` },
+    { supportEmail: null },
+    { description: "a".repeat(10_001) },
+    { description: null },
+    { registrationsOpen: 1 },
+    { circleCreationEnabled: "true" },
+    { liveStreamingEnabled: null },
+    { maintenanceMode: 0 },
+    { maxUploadMb: 0 },
+    { maxUploadMb: 21 },
+    { maxUploadMb: 1.5 },
+    { maxUploadMb: "20" },
+    { maxUploadMb: Number.NaN },
+    { reportThreshold: 0 },
+    { reportThreshold: 101 },
+    { reportThreshold: 3.5 },
+    { reportThreshold: "3" },
+    { reportThreshold: Number.POSITIVE_INFINITY },
+  ])("rejects malformed or out-of-bounds snapshot field: %j", change => {
+    expect(() => parseSettings({ ...settings, ...change })).toThrow(
+      AdminValidationError
+    );
+  });
+
+  it("accepts exact string-length and numeric boundaries without trimming", () => {
+    const bounded = {
+      ...settings,
+      appName: " ".repeat(160),
+      supportEmail: " ".repeat(320),
+      description: " ".repeat(10_000),
+      maxUploadMb: 1,
+      reportThreshold: 100,
+    };
+    expect(parseSettings(bounded)).toMatchObject({ expectedSettings: bounded });
   });
 });

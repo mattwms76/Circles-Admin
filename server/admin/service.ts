@@ -8,6 +8,7 @@ import type {
   PlatformSettings,
 } from "@shared/admin";
 import { canAct } from "@shared/admin";
+import { settingsEqual } from "@shared/settings-concurrency";
 import { ENV } from "../_core/env";
 import { isAdminEnforcementReady } from "./config";
 import {
@@ -348,6 +349,12 @@ export async function executeAdminAction(
       retiredLiveAdminActionMessage(action.type)
     );
   }
+  if (action.type === "settings.update" && !action.expectedSettings) {
+    throw new AdminServiceError(
+      409,
+      "An expected settings snapshot is required; refresh settings and review your changes"
+    );
+  }
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
@@ -379,6 +386,17 @@ export async function executeAdminAction(
     );
     let target = actionTarget(action);
     if (prior[0]) {
+      // The legacy audit has no payload digest. Neither an identical retry nor
+      // changed settings can be proven safe to replay under the old request ID.
+      if (
+        action.type === "settings.update" ||
+        prior[0].action === "settings.update"
+      ) {
+        throw new AdminServiceError(
+          409,
+          "This request identifier was already used; refresh settings to reconcile the result and review your changes before using a new request identifier"
+        );
+      }
       await client.query("COMMIT");
       return {
         action: text(prior[0].action) as AdminAction["type"],
@@ -410,6 +428,15 @@ export async function executeAdminAction(
         existingSettings[0]?.value,
         false
       );
+      if (
+        !action.expectedSettings ||
+        !settingsEqual(action.expectedSettings, normalizedExisting)
+      ) {
+        throw new AdminServiceError(
+          409,
+          "Settings changed since this draft was loaded; refresh settings and review your changes before saving"
+        );
+      }
       if (action.value.reportThreshold !== normalizedExisting.reportThreshold) {
         throw new AdminServiceError(
           409,
@@ -582,6 +609,18 @@ export async function executeAdminAction(
       await client.query("ROLLBACK");
     } catch {
       /* transaction is already closed */
+    }
+    if (
+      action.type === "settings.update" &&
+      error !== null &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "40001"
+    ) {
+      throw new AdminServiceError(
+        409,
+        "Settings changed concurrently; refresh settings and review your changes before saving"
+      );
     }
     throw error;
   } finally {

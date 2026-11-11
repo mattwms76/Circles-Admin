@@ -52,19 +52,66 @@ import {
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import { downloadCsv } from "@/admin/demo";
 import { useControlPage } from "@/admin/useControlPage";
+import { useSettingsDraft } from "@/admin/useSettingsDraft";
 
 const PAGE_SIZE = 8;
 
 type OperationsProps = {
   page: PageKey;
   data: AdminSnapshot;
-  onAction: (action: AdminAction) => Promise<void>;
+  onAction: (action: AdminAction) => Promise<AdminSnapshot | void>;
   search: string;
 };
 
 type CanPerform = (type: AdminAction["type"]) => boolean;
-type ActionRunner = (action: AdminAction) => Promise<void>;
+type ActionRunner = (action: AdminAction) => Promise<AdminSnapshot | void>;
 type StatusFilter<T extends string> = "all" | T;
+
+function workspaceIdentity(data: AdminSnapshot) {
+  return JSON.stringify([
+    data.actor.id,
+    data.actor.openId ?? null,
+    data.actor.operatorId ?? null,
+    data.actor.role,
+    data.connection.mode,
+  ]);
+}
+
+function useOperationLease() {
+  const [lease] = React.useState(() => {
+    let mounted = false;
+    let pending = false;
+    let generation = 0;
+    return {
+      isMounted: () => mounted,
+      isPending: () => pending,
+      mount: () => {
+        mounted = true;
+      },
+      cancel: () => {
+        mounted = false;
+        pending = false;
+        generation++;
+      },
+      begin: () => {
+        pending = true;
+        const activeGeneration = ++generation;
+        const current = () => mounted && generation === activeGeneration;
+        return {
+          current,
+          finish: () => {
+            if (current()) pending = false;
+          },
+        };
+      },
+    };
+  });
+  React.useEffect(() => {
+    lease.mount();
+    return lease.cancel;
+  }, [lease]);
+  return lease;
+}
 
 const ROLE_DESCRIPTIONS = {
   owner:
@@ -2730,25 +2777,15 @@ function SettingsPage({
   busy,
   error,
 }: Omit<PageProps, "search">) {
-  const [draft, setDraft] = React.useState<PlatformSettings>(data.settings);
-  const [formError, setFormError] = React.useState("");
-  const [saved, setSaved] = React.useState(false);
+  const settings = useSettingsDraft(data.settings);
+  const { draft, baseline, dirty, conflict, formError, saved } = settings;
+  const [submitting, setSubmitting] = React.useState(false);
+  const lease = useOperationLease();
   const isLive = data.connection.mode === "live";
   const liveFeatureControlsLocked = isLive;
-  const dirty = React.useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(data.settings),
-    [data.settings, draft]
-  );
+  const frozen = busy || submitting;
   React.useEffect(() => {
-    setDraft(data.settings);
-    setFormError("");
-    setSaved(false);
-  }, [data.actor.id, data.connection.mode]);
-  React.useEffect(() => {
-    if (!dirty) setDraft(data.settings);
-  }, [data.settings, dirty]);
-  React.useEffect(() => {
-    if (!dirty || saved) return;
+    if (!dirty) return;
     const unload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
@@ -2783,7 +2820,7 @@ function SettingsPage({
       window.removeEventListener("beforeunload", unload);
       document.removeEventListener("click", leave, true);
     };
-  }, [dirty, saved]);
+  }, [dirty]);
   const canSave = can("settings.update");
   function update<K extends keyof PlatformSettings>(
     key: K,
@@ -2791,6 +2828,9 @@ function SettingsPage({
   ) {
     if (
       !canSave ||
+      frozen ||
+      lease.isPending() ||
+      !lease.isMounted() ||
       key === "reportThreshold" ||
       (liveFeatureControlsLocked &&
         [
@@ -2802,8 +2842,7 @@ function SettingsPage({
         ].includes(key))
     )
       return;
-    setSaved(false);
-    setDraft(current => ({ ...current, [key]: value }));
+    settings.update(key, value);
   }
   function validate() {
     if (!draft.appName.trim()) return "Enter an application name.";
@@ -2819,36 +2858,52 @@ function SettingsPage({
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (
+      !lease.isMounted() ||
+      lease.isPending() ||
+      frozen ||
+      !canSave ||
+      !dirty ||
+      conflict
+    )
+      return;
     const validation = validate();
     if (validation) {
-      setFormError(validation);
+      settings.setFormError(validation);
       return;
     }
+    const operation = lease.begin();
+    setSubmitting(true);
     try {
       const value: PlatformSettings = {
         ...draft,
         appName: draft.appName.trim(),
         supportEmail: draft.supportEmail.trim(),
         description: draft.description.trim(),
-        reportThreshold: data.settings.reportThreshold,
+        reportThreshold: baseline.reportThreshold,
       };
       if (liveFeatureControlsLocked) {
-        value.registrationsOpen = data.settings.registrationsOpen;
-        value.circleCreationEnabled = data.settings.circleCreationEnabled;
-        value.liveStreamingEnabled = data.settings.liveStreamingEnabled;
-        value.maintenanceMode = data.settings.maintenanceMode;
-        value.maxUploadMb = data.settings.maxUploadMb;
+        value.registrationsOpen = baseline.registrationsOpen;
+        value.circleCreationEnabled = baseline.circleCreationEnabled;
+        value.liveStreamingEnabled = baseline.liveStreamingEnabled;
+        value.maintenanceMode = baseline.maintenanceMode;
+        value.maxUploadMb = baseline.maxUploadMb;
       }
-      await runAction({
+      const confirmed = await runAction({
         type: "settings.update",
         value,
+        expectedSettings: { ...baseline },
         note: "Platform configuration updated.",
       });
-      setFormError("");
-      setDraft(value);
-      setSaved(true);
+      if (operation.current())
+        settings.confirm(confirmed ? confirmed.settings : value);
     } catch {
       /* shared action error is visible above the form */
+    } finally {
+      if (operation.current()) {
+        operation.finish();
+        setSubmitting(false);
+      }
     }
   }
   return (
@@ -2871,6 +2926,13 @@ function SettingsPage({
           Demo changes are written to the demo workspace only.
         </p>
       )}
+      {conflict ? (
+        <p className="page-note page-note-error" role="alert">
+          Settings changed on the server while you were editing. Your changes
+          have been kept. Reset changes to discard them and adopt the latest
+          settings before saving.
+        </p>
+      ) : null}
       <form className="settings-form" onSubmit={submit}>
         <div className="form-grid">
           <label className="field">
@@ -2878,6 +2940,7 @@ function SettingsPage({
             <input
               className="input"
               readOnly={!canSave}
+              disabled={frozen}
               value={draft.appName}
               maxLength={100}
               onChange={event => update("appName", event.target.value)}
@@ -2892,6 +2955,7 @@ function SettingsPage({
                 className="input"
                 type="email"
                 readOnly={!canSave}
+                disabled={frozen}
                 value={draft.supportEmail}
                 maxLength={254}
                 onChange={event => update("supportEmail", event.target.value)}
@@ -2905,6 +2969,7 @@ function SettingsPage({
               className="input"
               rows={3}
               readOnly={!canSave}
+              disabled={frozen}
               value={draft.description}
               maxLength={500}
               onChange={event => update("description", event.target.value)}
@@ -2919,7 +2984,7 @@ function SettingsPage({
                 min={1}
                 max={20}
                 value={draft.maxUploadMb}
-                disabled={liveFeatureControlsLocked || !canSave}
+                disabled={frozen || liveFeatureControlsLocked || !canSave}
                 onChange={event =>
                   update("maxUploadMb", Number(event.target.value))
                 }
@@ -2958,7 +3023,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.registrationsOpen}
-              disabled={liveFeatureControlsLocked || !canSave}
+              disabled={frozen || liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("registrationsOpen", event.target.checked)
               }
@@ -2973,7 +3038,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.circleCreationEnabled}
-              disabled={liveFeatureControlsLocked || !canSave}
+              disabled={frozen || liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("circleCreationEnabled", event.target.checked)
               }
@@ -2988,7 +3053,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.liveStreamingEnabled}
-              disabled={liveFeatureControlsLocked || !canSave}
+              disabled={frozen || liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("liveStreamingEnabled", event.target.checked)
               }
@@ -3003,7 +3068,7 @@ function SettingsPage({
             <input
               type="checkbox"
               checked={draft.maintenanceMode}
-              disabled={liveFeatureControlsLocked || !canSave}
+              disabled={frozen || liveFeatureControlsLocked || !canSave}
               onChange={event =>
                 update("maintenanceMode", event.target.checked)
               }
@@ -3026,11 +3091,10 @@ function SettingsPage({
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={!dirty || busy}
+            disabled={(!dirty && !conflict) || frozen}
             onClick={() => {
-              setDraft(data.settings);
-              setFormError("");
-              setSaved(false);
+              if (lease.isMounted() && !lease.isPending() && !frozen)
+                settings.reset();
             }}
           >
             Reset changes
@@ -3038,7 +3102,7 @@ function SettingsPage({
           <button
             className="btn btn-primary"
             type="submit"
-            disabled={busy || !canSave || !dirty}
+            disabled={frozen || !canSave || !dirty || conflict}
           >
             <Save aria-hidden="true" size={16} />
             Save settings
@@ -3062,7 +3126,11 @@ type PageProps = {
  * Operational admin workspaces. All mutation actions are delegated to the parent data provider;
  * this component only maintains ephemeral view filters, dialogs, and controlled form drafts.
  */
-export default function Operations({
+export default function Operations(props: OperationsProps) {
+  return <OperationsWorkspace key={workspaceIdentity(props.data)} {...props} />;
+}
+
+function OperationsWorkspace({
   page,
   data,
   onAction,
@@ -3070,11 +3138,8 @@ export default function Operations({
 }: OperationsProps) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
-  const identity = `${data.actor.id}:${data.connection.mode}`;
-  React.useEffect(() => {
-    setBusy(false);
-    setError("");
-  }, [identity]);
+  const lease = useOperationLease();
+  const identity = workspaceIdentity(data);
   const can = React.useCallback<CanPerform>(
     type =>
       data.connection.writesReady &&
@@ -3092,28 +3157,46 @@ export default function Operations({
   );
   const runAction = React.useCallback<ActionRunner>(
     async action => {
+      if (!lease.isMounted())
+        throw new Error(
+          "This operation was canceled because the workspace changed."
+        );
+      if (lease.isPending())
+        throw new Error("An administrator operation is already in progress.");
       if (!can(action.type)) {
         const message =
           "This action is no longer available for the current connection or administrator role.";
         setError(message);
         throw new Error(message);
       }
+      const operation = lease.begin();
       setBusy(true);
       setError("");
       try {
-        await onAction(action);
+        const confirmed = await onAction(action);
+        if (
+          !operation.current() ||
+          (confirmed && workspaceIdentity(confirmed) !== identity)
+        )
+          throw new Error(
+            "This operation was canceled because the workspace changed."
+          );
+        return confirmed;
       } catch (cause) {
         const message =
           cause instanceof Error
             ? cause.message
             : "The operation could not be completed. Please try again.";
-        setError(message);
+        if (operation.current()) setError(message);
         throw cause;
       } finally {
-        setBusy(false);
+        if (operation.current()) {
+          operation.finish();
+          setBusy(false);
+        }
       }
     },
-    [can, onAction]
+    [can, identity, lease, onAction]
   );
   const common = { data, search, can, runAction, busy, error };
   if (isPrivateLiveSourceSnapshot(data) && LIVE_SOURCE_SNAPSHOT_PAGES.has(page))

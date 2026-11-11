@@ -1,4 +1,5 @@
 import type { AdminAction, AdminRole, PlatformSettings } from "@shared/admin";
+import { SETTINGS_FIELDS } from "@shared/settings-concurrency";
 import type { ParsedActionRequest } from "./types";
 
 export class AdminValidationError extends Error {
@@ -29,6 +30,19 @@ function string(value: unknown, field: string, max: number, min = 0): string {
   if (normalized.length < min || normalized.length > max)
     throw new AdminValidationError(`Invalid ${field}`);
   return normalized;
+}
+
+function snapshotString(
+  value: unknown,
+  field: string,
+  max: number,
+  min = 0
+): string {
+  // A precondition is an opaque snapshot, not a new desired value. Preserve
+  // legacy whitespace/casing so validation cannot turn a stale baseline fresh.
+  if (typeof value !== "string" || value.length < min || value.length > max)
+    throw new AdminValidationError(`Invalid ${field}`);
+  return value;
 }
 
 function entityId(value: unknown): string {
@@ -67,32 +81,19 @@ function enumValue<T extends string>(
   return value as T;
 }
 
-function platformSettings(value: unknown): PlatformSettings {
+function platformSettings(value: unknown, snapshot = false): PlatformSettings {
   const input = record(value, "Invalid settings");
-  const keys = [
-    "appName",
-    "supportEmail",
-    "description",
-    "registrationsOpen",
-    "circleCreationEnabled",
-    "liveStreamingEnabled",
-    "maintenanceMode",
-    "maxUploadMb",
-    "reportThreshold",
-  ];
+  const keys: readonly string[] = SETTINGS_FIELDS;
   if (
     Object.keys(input).some(key => !keys.includes(key)) ||
     Object.keys(input).length !== keys.length
   ) {
     throw new AdminValidationError("Invalid settings");
   }
-  const supportEmail = string(
-    input.supportEmail,
-    "support email",
-    320,
-    3
-  ).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail))
+  const supportEmail = snapshot
+    ? snapshotString(input.supportEmail, "support email snapshot", 320)
+    : string(input.supportEmail, "support email", 320, 3).toLowerCase();
+  if (!snapshot && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail))
     throw new AdminValidationError("Invalid support email");
   const maxUploadMb = input.maxUploadMb;
   const reportThreshold = input.reportThreshold;
@@ -112,10 +113,11 @@ function platformSettings(value: unknown): PlatformSettings {
   ) {
     throw new AdminValidationError("Invalid report threshold");
   }
+  const settingsString = snapshot ? snapshotString : string;
   return {
-    appName: string(input.appName, "application name", 160, 1),
+    appName: settingsString(input.appName, "application name", 160, 1),
     supportEmail,
-    description: string(input.description, "description", 10_000),
+    description: settingsString(input.description, "description", 10_000),
     registrationsOpen: boolean(
       input.registrationsOpen,
       "registrations setting"
@@ -230,7 +232,17 @@ export function parseAdminAction(value: unknown): AdminAction {
         "Legacy stream ending is unavailable; use the native stream force-end operation"
       );
     case "settings.update":
-      return { type, value: platformSettings(input.value), note: actionNote };
+      if (input.expectedSettings === undefined) {
+        throw new AdminValidationError(
+          "An expected settings snapshot is required; refresh settings and review your changes"
+        );
+      }
+      return {
+        type,
+        value: platformSettings(input.value),
+        expectedSettings: platformSettings(input.expectedSettings, true),
+        note: actionNote,
+      };
     case "operator.save": {
       const id =
         input.id === undefined

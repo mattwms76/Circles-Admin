@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlatformSettings } from "@shared/admin";
+import type { AdminAction, PlatformSettings } from "@shared/admin";
+import { SETTINGS_FIELDS } from "@shared/settings-concurrency";
 import { executeAdminAction, loadAdminSnapshot } from "./service";
+import { parseActionRequest } from "./validation";
 import type {
   AdminIdentity,
   AdminTransactionClient,
@@ -135,6 +137,7 @@ describe("admin action transactions", () => {
       {
         type: "settings.update",
         value: { ...settings, appName: "Rebranded Circles" },
+        expectedSettings: { ...settings },
         note: "Update branding",
       },
       requestId(),
@@ -153,11 +156,32 @@ describe("admin action transactions", () => {
         call.sql.includes("INSERT INTO circles_admin.settings")
       )
     ).toBe(true);
+    const lockIndex = client.calls.findIndex(call =>
+      call.sql.includes("pg_advisory_xact_lock")
+    );
+    const rowIndex = client.calls.findIndex(call =>
+      call.sql.includes("SELECT value FROM circles_admin.settings")
+    );
+    const writeIndex = client.calls.findIndex(call =>
+      call.sql.includes("INSERT INTO circles_admin.settings")
+    );
+    const auditIndex = client.calls.findIndex(call =>
+      call.sql.includes("INSERT INTO circles_admin.audit")
+    );
+    expect(lockIndex).toBeLessThan(rowIndex);
+    expect(rowIndex).toBeLessThan(writeIndex);
+    expect(writeIndex).toBeLessThan(auditIndex);
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    expect(client.released).toBe(true);
   });
 
   it("rejects feature and report-threshold changes even when legacy enforcement is true", async () => {
     for (const value of [
+      { ...settings, registrationsOpen: false },
+      { ...settings, circleCreationEnabled: false },
+      { ...settings, liveStreamingEnabled: false },
       { ...settings, maintenanceMode: true },
+      { ...settings, maxUploadMb: 19 },
       { ...settings, reportThreshold: 4 },
     ]) {
       const { pool, client } = poolFor(sql => {
@@ -175,6 +199,7 @@ describe("admin action transactions", () => {
           {
             type: "settings.update",
             value,
+            expectedSettings: { ...settings },
             note: "Attempt unsupported toggle",
           },
           requestId(),
@@ -191,6 +216,8 @@ describe("admin action transactions", () => {
           call.sql.includes("INSERT INTO circles_admin.audit")
         )
       ).toBe(false);
+      expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+      expect(client.released).toBe(true);
     }
   });
 
@@ -602,3 +629,381 @@ describe("admin-local snapshot projection", () => {
 function requestId(): string {
   return "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260";
 }
+
+const changedSettings: PlatformSettings = {
+  appName: "New Circles",
+  supportEmail: "other@example.test",
+  description: "New configuration",
+  registrationsOpen: false,
+  circleCreationEnabled: false,
+  liveStreamingEnabled: false,
+  maintenanceMode: true,
+  maxUploadMb: 19,
+  reportThreshold: 4,
+};
+
+function settingsAction(
+  overrides: Partial<Extract<AdminAction, { type: "settings.update" }>> = {}
+): Extract<AdminAction, { type: "settings.update" }> {
+  return {
+    type: "settings.update",
+    value: { ...settings, appName: "Rebranded Circles" },
+    expectedSettings: { ...settings },
+    note: "Update branding",
+    ...overrides,
+  };
+}
+
+function expectNoSettingsOrAuditWrite(client: MockClient) {
+  expect(
+    client.calls.some(call =>
+      /INSERT INTO circles_admin\.(?:settings|audit)/.test(call.sql)
+    )
+  ).toBe(false);
+  expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+  expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  expect(client.released).toBe(true);
+}
+
+describe("settings concurrency preconditions", () => {
+  it.each(SETTINGS_FIELDS)(
+    "rolls back a stale %s baseline before any settings or audit write",
+    async key => {
+      const { pool, client } = poolFor(sql => {
+        if (sql.includes("FROM circles_admin.operators WHERE id"))
+          return liveActor();
+        if (sql.includes("SELECT value FROM circles_admin.settings"))
+          return [{ value: { ...settings, [key]: changedSettings[key] } }];
+        return [];
+      });
+      await expect(
+        executeAdminAction(pool, actor, settingsAction(), requestId(), false)
+      ).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining("Settings changed since"),
+      });
+      expect(
+        client.calls.some(call => call.sql.includes("pg_advisory_xact_lock"))
+      ).toBe(true);
+      expect(
+        client.calls.some(call =>
+          call.sql.includes("settings WHERE singleton = true FOR UPDATE")
+        )
+      ).toBe(true);
+      expectNoSettingsOrAuditWrite(client);
+    }
+  );
+
+  it.each([undefined, null])(
+    "rejects missing direct-service preconditions (%s) before acquiring a pool client",
+    async expectedSettings => {
+      const { pool, client, connectCalls } = poolFor(() => []);
+      const action = {
+        ...settingsAction(),
+        expectedSettings,
+      } as unknown as AdminAction;
+      await expect(
+        executeAdminAction(pool, actor, action, requestId(), false)
+      ).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining(
+          "expected settings snapshot is required"
+        ),
+      });
+      expect(connectCalls()).toBe(0);
+      expect(client.calls).toHaveLength(0);
+    }
+  );
+
+  it("compares against snapshot-normalized defaults when the settings row is absent", async () => {
+    const { pool, client } = poolFor(sql =>
+      sql.includes("FROM circles_admin.operators WHERE id") ? liveActor() : []
+    );
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        settingsAction({
+          expectedSettings: { ...settings, supportEmail: "", description: "" },
+        }),
+        requestId(),
+        false
+      )
+    ).resolves.toMatchObject({ idempotent: false });
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+  });
+
+  it("compares against the normalized snapshot of a partial legacy settings row", async () => {
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id"))
+        return liveActor();
+      if (sql.includes("SELECT value FROM circles_admin.settings"))
+        return [
+          { value: { appName: "Circles", supportEmail: "", unknown: true } },
+        ];
+      return [];
+    });
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        settingsAction({
+          expectedSettings: { ...settings, supportEmail: "", description: "" },
+        }),
+        requestId(),
+        false
+      )
+    ).resolves.toMatchObject({ idempotent: false });
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+  });
+
+  it("preserves exact stored snapshot strings while writing a normalized desired value", async () => {
+    const stored = {
+      ...settings,
+      appName: " Circles ",
+      supportEmail: " SUPPORT@example.test ",
+      description: " Configuration ",
+    };
+    const action = parseActionRequest(
+      {
+        type: "settings.update",
+        expectedSettings: stored,
+        value: { ...stored, appName: " New Circles " },
+        note: "Normalize desired branding only",
+      },
+      requestId()
+    ).action;
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id"))
+        return liveActor();
+      if (sql.includes("SELECT value FROM circles_admin.settings"))
+        return [{ value: stored }];
+      return [];
+    });
+    await expect(
+      executeAdminAction(pool, actor, action, requestId(), false)
+    ).resolves.toMatchObject({ idempotent: false });
+    const write = client.calls.find(call =>
+      call.sql.includes("INSERT INTO circles_admin.settings")
+    );
+    expect(JSON.parse(String(write?.values?.[0]))).toEqual({
+      ...settings,
+      appName: "New Circles",
+    });
+  });
+
+  it("does not normalize a whitespace/case-mismatched expected snapshot into a match", async () => {
+    const action = parseActionRequest(
+      {
+        ...settingsAction(),
+        expectedSettings: {
+          ...settings,
+          supportEmail: " SUPPORT@example.test ",
+        },
+      },
+      requestId()
+    ).action;
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id"))
+        return liveActor();
+      if (sql.includes("SELECT value FROM circles_admin.settings"))
+        return [{ value: settings }];
+      return [];
+    });
+    await expect(
+      executeAdminAction(pool, actor, action, requestId(), false)
+    ).rejects.toMatchObject({ status: 409 });
+    expectNoSettingsOrAuditWrite(client);
+  });
+
+  it.each(["identical", "changed-value", "changed-baseline", "operator-prior"])(
+    "rejects reused settings request IDs without replay: %s",
+    async scenario => {
+      const { pool, client } = poolFor(sql => {
+        if (sql.includes("FROM circles_admin.operators WHERE id"))
+          return liveActor();
+        if (sql.includes("FROM circles_admin.audit"))
+          return [
+            {
+              action:
+                scenario === "operator-prior"
+                  ? "operator.save"
+                  : "settings.update",
+              target_id: "platform",
+            },
+          ];
+        return [];
+      });
+      const action = settingsAction({
+        ...(scenario === "changed-value"
+          ? { value: { ...settings, description: "Changed retry" } }
+          : {}),
+        ...(scenario === "changed-baseline"
+          ? { expectedSettings: { ...settings, appName: "Fresh baseline" } }
+          : {}),
+      });
+      await expect(
+        executeAdminAction(pool, actor, action, requestId(), false)
+      ).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining("reconcile"),
+      });
+      expect(
+        client.calls.some(call =>
+          call.sql.includes("SELECT value FROM circles_admin.settings")
+        )
+      ).toBe(false);
+      expectNoSettingsOrAuditWrite(client);
+    }
+  );
+
+  it("rejects a prior settings request ID even when reused for an operator action", async () => {
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id"))
+        return liveActor("owner");
+      if (sql.includes("FROM circles_admin.audit"))
+        return [{ action: "settings.update", target_id: "platform" }];
+      return [];
+    });
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        {
+          type: "operator.revoke",
+          id: "4d05f170-d8ed-4204-80b2-d444d8e1b935",
+          note: "Revoke",
+        },
+        requestId(),
+        false
+      )
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("reconcile"),
+    });
+    expectNoSettingsOrAuditWrite(client);
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("UPDATE circles_admin.operators")
+      )
+    ).toBe(false);
+  });
+
+  it("retains unrelated operator request-ID replay behavior", async () => {
+    const targetId = "4d05f170-d8ed-4204-80b2-d444d8e1b935";
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id"))
+        return liveActor("owner");
+      if (sql.includes("FROM circles_admin.audit"))
+        return [{ action: "operator.revoke", target_id: targetId }];
+      return [];
+    });
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        { type: "operator.revoke", id: targetId, note: "Revoke" },
+        requestId(),
+        false
+      )
+    ).resolves.toMatchObject({
+      action: "operator.revoke",
+      targetId,
+      idempotent: true,
+    });
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    expect(
+      client.calls.some(call => call.sql.includes("pg_advisory_xact_lock"))
+    ).toBe(false);
+    expect(
+      client.calls.some(call =>
+        /(?:INSERT|UPDATE) circles_admin\./.test(call.sql)
+      )
+    ).toBe(false);
+  });
+
+  it.each([
+    "pg_advisory_xact_lock",
+    "SELECT value FROM circles_admin.settings",
+    "INSERT INTO circles_admin.settings",
+    "INSERT INTO circles_admin.audit",
+    "COMMIT",
+  ])(
+    "rolls back and translates settings SQLSTATE 40001 at %s into safe 409",
+    async stage => {
+      const sqlError = Object.assign(
+        new Error("private database error detail"),
+        { code: "40001" }
+      );
+      const { pool, client } = poolFor(sql => {
+        if (sql.includes(stage)) throw sqlError;
+        if (sql.includes("FROM circles_admin.operators WHERE id"))
+          return liveActor();
+        if (sql.includes("SELECT value FROM circles_admin.settings"))
+          return [{ value: settings }];
+        return [];
+      });
+      await expect(
+        executeAdminAction(pool, actor, settingsAction(), requestId(), false)
+      ).rejects.toMatchObject({
+        name: "AdminServiceError",
+        status: 409,
+        message:
+          "Settings changed concurrently; refresh settings and review your changes before saving",
+      });
+      expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+      expect(client.released).toBe(true);
+      expect(
+        client.calls.filter(call => call.sql.includes(stage))
+      ).toHaveLength(1);
+      if (
+        stage === "pg_advisory_xact_lock" ||
+        stage === "SELECT value FROM circles_admin.settings"
+      ) {
+        expectNoSettingsOrAuditWrite(client);
+      }
+    }
+  );
+
+  it("keeps non-serialization settings errors unchanged after rollback", async () => {
+    const sqlError = Object.assign(new Error("constraint failure"), {
+      code: "23514",
+    });
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id"))
+        return liveActor();
+      if (sql.includes("SELECT value FROM circles_admin.settings"))
+        throw sqlError;
+      return [];
+    });
+    await expect(
+      executeAdminAction(pool, actor, settingsAction(), requestId(), false)
+    ).rejects.toBe(sqlError);
+    expectNoSettingsOrAuditWrite(client);
+  });
+
+  it("does not translate unrelated operator SQLSTATE 40001 errors", async () => {
+    const sqlError = Object.assign(new Error("operator serialization error"), {
+      code: "40001",
+    });
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("FROM circles_admin.operators WHERE id")) throw sqlError;
+      return [];
+    });
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        {
+          type: "operator.revoke",
+          id: "4d05f170-d8ed-4204-80b2-d444d8e1b935",
+          note: "Revoke",
+        },
+        requestId(),
+        false
+      )
+    ).rejects.toBe(sqlError);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(client.released).toBe(true);
+  });
+});
