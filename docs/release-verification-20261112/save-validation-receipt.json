@@ -1,0 +1,47 @@
+{
+  "recorded_at": "2026-11-12T13:49:37.250601+00:00",
+  "operation": "User-authorized documentation/evidence commit and push; no merge or deployment",
+  "base_sha": "d79b13a1ad1054426c58dc72e819776577956d4f",
+  "branch": "fix/admin-security-outstanding",
+  "node": "22.23.4",
+  "pnpm": "10.34.5",
+  "frozen_install_passed": true,
+  "whole_source_format_check_passed": true,
+  "all_three_typescript_configs_passed": true,
+  "release_security_policy_passed": true,
+  "git_diff_check_passed": true,
+  "independent_save_review_confirmed_issues": 0,
+  "protected_credential_values_detected": false,
+  "application_runtime_dependency_and_workflow_files": [
+    {
+      "path": "Dockerfile",
+      "sha256": "45907f7890b20463395a3285d16675f0da158e92e40f44a96707f070dab5f290",
+      "unchanged_from_verified_application_source": true
+    },
+    {
+      "path": "package.json",
+      "sha256": "21711705b53efbb899972cb24ffa0efde6f8066667cd26233bc8739ea593136b",
+      "unchanged_from_verified_application_source": true
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "7ef6ea322a8a88057908d76713cd5552e3e10203afee4138e94eab881310d111",
+      "unchanged_from_verified_application_source": true
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "73f87cb80dcfeb3bc2d96396550d1307fecdec9708c2460a594db7e1b1aed743",
+      "unchanged_from_verified_application_source": true
+    },
+    {
+      "path": ".github/workflows/security.yml",
+      "sha256": "3b2e170605a770bac5964fcdb5d3cc39486f94a0472b0b5c7bf895e56e40b164",
+      "unchanged_from_verified_application_source": true
+    }
+  ],
+  "approved_sql_hashes_unchanged": true,
+  "binary_archives_byte_identical_and_crc_verified": true,
+  "new_hosted_ci_or_rescan_for_saving_commit_claimed": false,
+  "verification_report_source_remains": "d79b13a1ad1054426c58dc72e819776577956d4f",
+  "full_tests_not_repeated_for_docs_only_save": "930 tests and 31 Python tests were hosted and passed on exact d79b13a; no new app/test code changed"
+}

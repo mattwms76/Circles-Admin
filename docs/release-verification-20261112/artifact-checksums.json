@@ -1,0 +1,20 @@
+{
+  "verified_source_sha": "d79b13a1ad1054426c58dc72e819776577956d4f",
+  "hosted_run_id": 43226435930,
+  "artifacts": [
+    {
+      "file": "release-evidence-bundle.zip",
+      "size_bytes": 1872072,
+      "sha256": "bc4b6f33040c9f8bebdeaed253b3e5908cb5d5883bf44326d009a4f0d7e83f85",
+      "byte_identical_to_delivered_archive": true,
+      "zip_crc_pass": true
+    },
+    {
+      "file": "security-validation-evidence.zip",
+      "size_bytes": 99750328,
+      "sha256": "0ee085cc9378f3f7caa5be39b48c946f3bdd9bd7f791c7be0d44bef489b956bd",
+      "byte_identical_to_delivered_archive": true,
+      "zip_crc_pass": true
+    }
+  ]
+}
