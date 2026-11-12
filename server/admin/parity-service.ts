@@ -19,6 +19,7 @@ import {
   type SourceParityStatus,
 } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
+import { schemaForSourceColumns } from "@shared/mobile-schema-current";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -1398,8 +1399,9 @@ export async function executeNativeAction(
   }
 }
 
-function expectedTableMap() {
-  return new Map(MOBILE_SCHEMA.tables.map(table => [table.table_name, table]));
+function expectedTableMap(columns: readonly Row[]) {
+  const contract = schemaForSourceColumns(columns);
+  return new Map(contract.tables.map(table => [table.table_name, table]));
 }
 
 function arrayValue(value: unknown): string[] {
@@ -1416,7 +1418,7 @@ function hasBoolean(value: unknown): boolean {
   return value === true || value === "t" || value === "true" || value === 1;
 }
 
-function compareSourceContract(rows: {
+export function compareSourceContract(rows: {
   tables: Row[];
   columns: Row[];
   constraints: Row[];
@@ -1425,7 +1427,7 @@ function compareSourceContract(rows: {
   indexes: Row[];
 }): string[] {
   const issues: string[] = [];
-  const expectedTables = expectedTableMap();
+  const expectedTables = expectedTableMap(rows.columns);
   const actualTables = new Map(
     rows.tables.map(row => [String(row.table_name), row])
   );
@@ -1741,7 +1743,7 @@ async function inspectSourceParityStatus(
       schema: "circles_app",
       projectRef: MOBILE_SCHEMA.projectRef,
       checkedAt,
-      capturedAt: MOBILE_SCHEMA.capturedAt,
+      capturedAt: schemaForSourceColumns(columnRows.rows).capturedAt,
       source: "live",
       ready: schemaIssues.length === 0,
       sourceWritesReady: schemaIssues.length === 0 && writeIssues.length === 0,
