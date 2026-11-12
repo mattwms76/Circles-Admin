@@ -1,0 +1,84 @@
+{
+  "demo_metadata": {
+    "deployment_performed": false,
+    "git_commit_or_push_performed": false,
+    "github_accessed": false,
+    "image_executed": false,
+    "network_used": false,
+    "observed_at": "2026-11-12T14:31:24.088846+00:00",
+    "scope": "Offline synthetic fixtures; not current Circles release evidence",
+    "synthetic_demo": true,
+    "vulnerability_scan_performed": false,
+    "workflow_dispatched": false
+  },
+  "demonstrations": [
+    {
+      "case": 1,
+      "name": "Older green CI is not latest-SHA CI",
+      "receipt": "receipts/01-latest-commit-not-run.json",
+      "result": "LATEST_COMMIT_NOT_RUN"
+    },
+    {
+      "case": 2,
+      "name": "Same-size changed archive rejected",
+      "receipts": [
+        "receipts/02a-intact-archive.json",
+        "receipts/02b-changed-archive-rejected.json"
+      ],
+      "result": "EXPECTED_INTEGRITY_FAILURE"
+    },
+    {
+      "case": 3,
+      "live_runtime": "not tested",
+      "lodash_fixture_version": "4.18.1",
+      "lower_layer_npm_bytes_preserved": true,
+      "name": "Whiteout removal verified in merged filesystem",
+      "receipt": "receipts/03-layered-runtime-integrity.json",
+      "result": "SYNTHETIC_INTEGRITY_AND_RUNTIME_EXPECTATIONS_PASS",
+      "signature_verified": false,
+      "vulnerability_scan": "not performed"
+    },
+    {
+      "case": 4,
+      "name": "Different-image liveness bridge rejected",
+      "receipt": "receipts/04-separate-image-receipt-rejected.json",
+      "result": "EXPECTED_CONFIG_MISMATCH_FAILURE"
+    }
+  ],
+  "live_release_gates": {
+    "1": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    },
+    "2": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    },
+    "3": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    },
+    "4": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    },
+    "5": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    },
+    "6": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    },
+    "7": {
+      "reason": "Synthetic offline demo only; no live acceptance or owner approvals established",
+      "status": "NOT_ASSESSED"
+    }
+  },
+  "navigation": {
+    "MANIFEST.json": "Per-file hashes and sizes for bundle members except itself",
+    "receipts/": "Labeled raw helper outputs; intentional failure receipts retained",
+    "regression-tests.log": "Actual local bundled unittest run, if included",
+    "run_demo.py": "Reproducible method; requires installed skill and its test fixtures"
+  }
+}

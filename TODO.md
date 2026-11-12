@@ -2,6 +2,14 @@
 
 The confirmed blueprint is the approved plan. The existing Circles coral (#ED604A), porcelain (#F9F8F5), charcoal (#242825), sage and ring brand are retained. This is a separate React web application with an Express API, not a change to the mobile app or its app identity. The optional managed Database power-up was not selected. Existing Circles PostgreSQL must use a dedicated restricted credential and explicit activation. The two specifically approved November parity SQL changes were installed; application/customer records were untouched. Further SQL, provider, credential, account and publication actions remain exact-approval/access gates.
 
+## Release-evidence skill demonstration and status save — 12 November 2026
+
+- [x] Run the user-added release-evidence skill's 65 offline regression tests and four synthetic demonstrations. Preserve original passing/rejection receipts and label them as synthetic, not current image, scan or live acceptance proof.
+- [x] Read the exact remote branch head and Actions status at 14:52 UTC, then recheck at 19:14:29 UTC: `a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b` has no exact-SHA run. Its active workflow does not trigger on ordinary pushes to `fix/admin-security-outstanding`; the latest passing run belongs to parent `d79b13a` only. No workflow was dispatched.
+- [x] Prepare this user-authorized documentation/evidence-only save on the existing private branch, with unchanged original task archives, skill snapshot, live receipts and source/SQL preservation checks. The actual resulting commit/push receipt is recorded externally after push; the later save is not a rebuilt or rescanned release. Auth/authority remain installed, Home pending, and all seven whole live phases remain open.
+
+See `docs/release-evidence-skill-demo-20261112/README.md`. This save preserves, rather than supersedes, the original d79b13a hosted/OCI evidence. No source repair, credential rotation, account/provider action, SQL replay, merge, signing, deployment or persistent monitor is authorized by saving it.
+
 ## Seven-phase activation and verification — 12 November 2026
 
 - [ ] Phase 1 — Credential containment: identify every owner-password/PAT consumer, custodian and protected destination; confirm maintenance/recovery and overlap limits; reset owner password once, update/drain/recycle confirmed clients, verify fresh certificate-checked connections; create/test a scoped Management PAT replacement, update acknowledged stores, then revoke the exact exposed token. Never print secrets, restore exposed credentials, assume pool sessions were killed, or use owner/service-role credentials as admin runtime.

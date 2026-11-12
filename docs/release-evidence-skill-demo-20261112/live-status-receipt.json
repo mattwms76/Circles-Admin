@@ -1,0 +1,107 @@
+{
+  "mode": "status_only",
+  "synthetic_demo": false,
+  "collected_at": "2026-11-12T14:52:50.132851+00:00",
+  "result": "NOT_RUN_FOR_EXACT_LATEST_SHA",
+  "actions": {
+    "observed_at": "2026-11-12T14:52:11.647993+00:00",
+    "repository": "mattwms76/Circles-Admin",
+    "branch": "fix/admin-security-outstanding",
+    "latest_commit_sha": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+    "latest_commit_subject": "docs(security): preserve verified OCI evidence and reconcile rollout gates",
+    "latest_commit_url": "https://github.com/mattwms76/Circles-Admin/commit/a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+    "branch_sha_after_read": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+    "branch_changed_during_read": false,
+    "workflow_filter": "security.yml",
+    "exact_sha_total_run_count": 0,
+    "exact_sha_returned_runs_complete": true,
+    "matching_exact_sha_run_count_in_returned_page": 0,
+    "latest_exact_sha_status": "no_run_for_exact_latest_sha",
+    "latest_commit_runs": [],
+    "latest_branch_runs": [
+      {
+        "id": 43226435930,
+        "name": "Security validation",
+        "head_sha": "d79b13a1ad1054426c58dc72e819776577956d4f",
+        "head_branch": "fix/admin-security-outstanding",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/mattwms76/Circles-Admin/actions/runs/43226435930",
+        "created_at": "2026-11-12T13:21:01Z",
+        "updated_at": "2026-11-12T13:25:41Z",
+        "run_attempt": 1
+      },
+      {
+        "id": 43179916490,
+        "name": "Security validation",
+        "head_sha": "61f71b239f1bbe54f89c59af82d725fc5fa1b990",
+        "head_branch": "fix/admin-security-outstanding",
+        "event": "workflow_dispatch",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/mattwms76/Circles-Admin/actions/runs/43179916490",
+        "created_at": "2026-11-12T08:03:57Z",
+        "updated_at": "2026-11-12T08:08:45Z",
+        "run_attempt": 1
+      }
+    ],
+    "workflows": [
+      {
+        "id": 399424170,
+        "name": "Security validation",
+        "path": ".github/workflows/security.yml",
+        "state": "active"
+      }
+    ],
+    "selected_run_jobs": [],
+    "selected_run_jobs_complete": null,
+    "dispatch_performed": false,
+    "credentials_reported": false
+  },
+  "source_workflow": {
+    "observed_at": "2026-11-12T14:52:30.006483+00:00",
+    "repository": "mattwms76/Circles-Admin",
+    "branch": "fix/admin-security-outstanding",
+    "source_sha": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+    "parent_shas": ["d79b13a1ad1054426c58dc72e819776577956d4f"],
+    "tree_sha": "a1fffbd6a55d58217284cb6dd02290c30c16d421",
+    "repository_private": true,
+    "workflow_path": ".github/workflows/security.yml",
+    "workflow_git_blob_sha": "f7b018f564ec69899b52a5b0a528b29648d0163b",
+    "workflow_bytes_sha256": "3b2e170605a770bac5964fcdb5d3cc39486f94a0472b0b5c7bf895e56e40b164",
+    "branch_sha_after_workflow_read": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+    "branch_changed_during_extended_read": false,
+    "local_checkout_inspected": false,
+    "local_worktree_status": null,
+    "operations": "GitHub GET reads only; local receipt writes outside application checkout"
+  },
+  "workflow_triggers": {
+    "pull_request_target_branches": ["main"],
+    "push_branches": ["main"],
+    "push_tags": ["v*-rc.*"],
+    "workflow_dispatch": true,
+    "ordinary_push_to_checked_branch_matches": false
+  },
+  "interpretation": "The latest commit has no Actions run. The active workflow does not trigger on an ordinary push to this branch. The previous successful run belongs to its parent commit only. No claim is made about PR-to-main event history.",
+  "limits": {
+    "exact_sha_runs_complete": true,
+    "recent_branch_history_limit": 5,
+    "recent_branch_runs_returned": 2,
+    "latest_sha_jobs": "not applicable; no matching run",
+    "older_run_jobs_and_steps": "not inspected",
+    "artifact_recovery": "not performed",
+    "vulnerability_scan": "not performed",
+    "signing_trust": "not assessed",
+    "seven_live_phases": "not assessed"
+  },
+  "mutations": {
+    "workflow_dispatch": false,
+    "rerun": false,
+    "cancel": false,
+    "source_change": false,
+    "git_commit": false,
+    "git_push": false,
+    "deploy": false
+  }
+}

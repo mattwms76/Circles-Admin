@@ -12,6 +12,8 @@ This directory is saved by a later **documentation/evidence-only commit**. That 
 - [Independent workflow evidence review](workflow-evidence-review.md) describes OCI/runtime/source/trust pitfalls; its pending new-artifact references are historical and superseded by the final report where evidence is now complete.
 - [Independent rollout gate review](rollout-gates-review.md) records declarative missing-input requirements and installed/pending SQL hashes. Its status-document corrections are now incorporated in the living TODO, deployment checklist and security README where applicable; original review wording remains historical.
 
+The later [release-evidence skill demo and live status save](../release-evidence-skill-demo-20261112/README.md) preserves four synthetic examples, the user-added skill snapshot and actual status checks for a06a9ac at 14:52 UTC and 19:14:29 UTC. That commit had no exact-SHA run; an older passing run does not make it green. The subsequent save does not replace or relabel this directory's d79b13a image/scan evidence and does not close any live phase.
+
 The three supplied prior-task reports are retained under `inherited/`. They are unchanged historical receipts: their parent SHA and then-pending proof statements are not current-source claims, and the credential plan remains unexecuted. Original historical reports are not rewritten to appear as live acceptance.
 
 ## Complete preserved artifacts

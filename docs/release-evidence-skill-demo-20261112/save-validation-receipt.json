@@ -1,0 +1,130 @@
+{
+  "observed_at": "2026-11-12T19:19:00.594813+00:00",
+  "status": "PASS",
+  "scope": "Local documentation/evidence-only save checks; not a hosted build, scan, signing or live acceptance",
+  "node_version": "22.23.4",
+  "pnpm_version": "10.34.5",
+  "checks": {
+    "pinned_frozen_install": "PASS",
+    "typescript_source": "PASS",
+    "typescript_tests": "PASS",
+    "typescript_scripts": "PASS",
+    "static_release_security_policy": "PASS",
+    "whole_source_formatting": "PASS before final receipt/manifest; checked again on final indexed scope",
+    "diff_hygiene": "PASS",
+    "archived_skill_regressions": {
+      "status": "PASS",
+      "tests": 65
+    },
+    "synthetic_demo_reproduction": {
+      "status": "PASS",
+      "cases": 4
+    },
+    "independent_review": "PASS; promised receipt and manifest added during finalization",
+    "full_circles_application_tests": "Not rerun for documentation-only save; older exact-d79b13a hosted proof remains inherited, not newly inspected",
+    "production_build_or_smoke": "Not rerun; application/runtime inputs unchanged",
+    "fresh_scan_and_artifact_recovery": "Not performed"
+  },
+  "preservation_and_hygiene": {
+    "observed_at": "2026-11-12T19:18:02.066148+00:00",
+    "status": "PASS",
+    "baseline_source_sha": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+    "branch": "fix/admin-security-outstanding",
+    "staged_index_verified": false,
+    "intended_paths": [
+      "TODO.md",
+      "docs/release-evidence-skill-demo-20261112/README.md",
+      "docs/release-evidence-skill-demo-20261112/artifacts/original-status-receipts.zip",
+      "docs/release-evidence-skill-demo-20261112/artifacts/skill-snapshot.zip",
+      "docs/release-evidence-skill-demo-20261112/artifacts/synthetic-demo-evidence.zip",
+      "docs/release-evidence-skill-demo-20261112/live-status-receipt.json",
+      "docs/release-evidence-skill-demo-20261112/pre-save-actions-status.json",
+      "docs/release-evidence-skill-demo-20261112/run_demo.py",
+      "docs/release-evidence-skill-demo-20261112/save-gates.json",
+      "docs/release-evidence-skill-demo-20261112/synthetic-demo-results.json",
+      "docs/release-verification-20261112/README.md"
+    ],
+    "unchanged_preexisting_files_except_two_reviewed_docs": 417,
+    "preserved_file_identities_sha256": "d7f47e1248b1b279f20d1b82a14be45c39134260f86b3807ccc0293a878c87a3",
+    "prepared_sql_sha256": {
+      "auth-intent.sql": "8878a53e58f143241fca7793b5cd48e9bedff85d19dfe409b6a2aea9a14123e6",
+      "authority-unscoped-read.sql": "bdfd5e6635e67559730d5142b21022dbc63f789db29243d4ca6fcd0f91b0db26",
+      "native-home-share-read.sql": "f7e58ae4e13b608038c5099efa1366088e3b26c7b3164c74fefb2b4c95e8e4c2"
+    },
+    "archive_checks": [
+      {
+        "path": "docs/release-evidence-skill-demo-20261112/artifacts/original-status-receipts.zip",
+        "sha256": "c40d03e27dcbc6e22ba7ac98dfc7a165f5b945a22735ec8e699c3e633606b155",
+        "bytes": 8702,
+        "zip_crc": "PASS",
+        "members": 7
+      },
+      {
+        "path": "docs/release-evidence-skill-demo-20261112/artifacts/skill-snapshot.zip",
+        "sha256": "966d4815cf7444561c22761c4f6463b70caadc712332afa78f69767fc49b90f8",
+        "bytes": 36278,
+        "zip_crc": "PASS",
+        "members": 10
+      },
+      {
+        "path": "docs/release-evidence-skill-demo-20261112/artifacts/synthetic-demo-evidence.zip",
+        "sha256": "bb30540fdfae02e332af9f57751f280f9aced9604541067d6e65019565a55e56",
+        "bytes": 15091,
+        "zip_crc": "PASS",
+        "members": 11
+      }
+    ],
+    "unchanged_originals_and_json_semantics": true,
+    "available_exact_protected_values_checked": 3,
+    "utf8_text_members_checked": 36,
+    "credential_hygiene": "No matching available protected values or selected high-confidence patterns; not a universal credential/binary/layer guarantee",
+    "diff_hygiene": "PASS",
+    "unexpected_paths_or_deletions": false
+  },
+  "check_logs": {
+    "save-install.log": {
+      "sha256": "c1f6cbd7764fdf569f335d2d3e0cd94a7938f220d14e6869eae21ee3d8f5241c",
+      "bytes": 2249
+    },
+    "save-types.log": {
+      "sha256": "e154d6c3c7e0687dc77c7c87462a2fe375c626bc4ffb685cd0e83ccc0355844f",
+      "bytes": 438
+    },
+    "save-policy.log": {
+      "sha256": "46a22405b109b584accdab6b497f6a1969ba8e3e25067f5d5e2e30fa56ea5054",
+      "bytes": 45
+    },
+    "save-format-write.log": {
+      "sha256": "fb8770a96348e290d4c266e436662bed47c31eea6590074abf808c6800beb7ec",
+      "bytes": 464
+    },
+    "save-format-check.log": {
+      "sha256": "c2db38967c40e281bbf6b938a7ec0d78455cec87d2cc9fb994356fe7a9d09ae8",
+      "bytes": 182
+    },
+    "save-skill-tests.log": {
+      "sha256": "5bc22a258ba48ff6a23b88a1819a47b3c999c079e15c48b7fb907c68b6dcee07",
+      "bytes": 164
+    },
+    "save-demo-reproduction.log": {
+      "sha256": "f90fbe7f107af345dcd3e8f61760656e92c9a18d428fdf8591a3b441eccdc868",
+      "bytes": 2950
+    },
+    "prestage-scope-verification.json": {
+      "sha256": "9cc4f5540dddac4e45ec88cc370b87649b6b6588c364792470556bfbf2395ae6",
+      "bytes": 2636
+    },
+    "verify_save_scope.py": {
+      "sha256": "61d3851efd59be0c56d9cfdd8a23dafd32300a9cf2015cd6dd5742a79fd4df3f",
+      "bytes": 7192
+    },
+    "independent-save-review.md": {
+      "sha256": "ba5f729ea1987a402d37b539ee49d1b9872cf3e94bbfe4fe1dfb25bd70ee1bd7",
+      "bytes": 1769
+    }
+  },
+  "workflow_dispatch": false,
+  "sql_or_provider_changes": false,
+  "deployment": false,
+  "actual_new_commit_and_remote_verification": "Recorded externally after push; no self-SHA recursive commit"
+}

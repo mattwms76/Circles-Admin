@@ -1,0 +1,56 @@
+{
+  "observed_at": "2026-11-12T19:14:29.331780+00:00",
+  "repository": "mattwms76/Circles-Admin",
+  "branch": "fix/admin-security-outstanding",
+  "latest_commit_sha": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+  "latest_commit_subject": "docs(security): preserve verified OCI evidence and reconcile rollout gates",
+  "latest_commit_url": "https://github.com/mattwms76/Circles-Admin/commit/a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+  "branch_sha_after_read": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+  "branch_changed_during_read": false,
+  "workflow_filter": "security.yml",
+  "exact_sha_total_run_count": 0,
+  "exact_sha_returned_runs_complete": true,
+  "matching_exact_sha_run_count_in_returned_page": 0,
+  "latest_exact_sha_status": "no_run_for_exact_latest_sha",
+  "latest_commit_runs": [],
+  "latest_branch_runs": [
+    {
+      "id": 43226435930,
+      "name": "Security validation",
+      "head_sha": "d79b13a1ad1054426c58dc72e819776577956d4f",
+      "head_branch": "fix/admin-security-outstanding",
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/mattwms76/Circles-Admin/actions/runs/43226435930",
+      "created_at": "2026-11-12T13:21:01Z",
+      "updated_at": "2026-11-12T13:25:41Z",
+      "run_attempt": 1
+    },
+    {
+      "id": 43179916490,
+      "name": "Security validation",
+      "head_sha": "61f71b239f1bbe54f89c59af82d725fc5fa1b990",
+      "head_branch": "fix/admin-security-outstanding",
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/mattwms76/Circles-Admin/actions/runs/43179916490",
+      "created_at": "2026-11-12T08:03:57Z",
+      "updated_at": "2026-11-12T08:08:45Z",
+      "run_attempt": 1
+    }
+  ],
+  "workflows": [
+    {
+      "id": 399424170,
+      "name": "Security validation",
+      "path": ".github/workflows/security.yml",
+      "state": "active"
+    }
+  ],
+  "selected_run_jobs": [],
+  "selected_run_jobs_complete": null,
+  "dispatch_performed": false,
+  "credentials_reported": false
+}

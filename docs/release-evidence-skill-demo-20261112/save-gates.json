@@ -1,0 +1,24 @@
+{
+  "mode": "evidence_only_save",
+  "repository": "mattwms76/Circles-Admin",
+  "branch": "fix/admin-security-outstanding",
+  "status_observed_source_sha": "a06a9acf4f485df9d3bb4deb75b4bb8c87037b2b",
+  "inherited_built_scanned_source_sha": "d79b13a1ad1054426c58dc72e819776577956d4f",
+  "inherited_platform_manifest": "sha256:858be64d6ba3dfffbb8d999f0d4c1f6485b2caadc7b13c51ad102211407ac04b",
+  "inherited_image_claims_reverified_in_this_task": false,
+  "latest_pre_save_source_ci": "not_run",
+  "new_save_commit_ci": "not_run_or_assessed_yet",
+  "synthetic_demo_is_release_evidence": false,
+  "all_seven_whole_live_phases_closed": false,
+  "phase_status": "Inherited live gates remain unchanged and open; no live acceptance assessed in this task",
+  "source_dependency_workflow_sql_changes": false,
+  "dispatch_deploy_signing_migration_or_risk_acceptance": false,
+  "save_commit_sha": null,
+  "save_commit_sha_note": "An external post-push receipt records the resulting commit without a recursive self-SHA commit",
+  "exclusions": [
+    "Secrets and environment snapshots",
+    "Dependency directories and caches",
+    "Generated synthetic executable-shaped image fixtures; reproducible via run_demo.py",
+    "Scanner binaries/caches and duplicate extracted OCI layouts"
+  ]
+}

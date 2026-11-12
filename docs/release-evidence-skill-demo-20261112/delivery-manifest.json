@@ -1,0 +1,49 @@
+{
+  "scope": "This task evidence directory only; manifest excludes itself",
+  "files": {
+    "README.md": {
+      "sha256": "5497fa20f9c42fad11f222fb6896a8c1d7ee3de7b4c48150f943a45fe0770175",
+      "bytes": 8670
+    },
+    "artifacts/original-status-receipts.zip": {
+      "sha256": "c40d03e27dcbc6e22ba7ac98dfc7a165f5b945a22735ec8e699c3e633606b155",
+      "bytes": 8702
+    },
+    "artifacts/save-checks.zip": {
+      "sha256": "d8c8c807a1c5447f43bc655a532547239b060f2a2c94347baaa4d456c9f15801",
+      "bytes": 8512
+    },
+    "artifacts/skill-snapshot.zip": {
+      "sha256": "966d4815cf7444561c22761c4f6463b70caadc712332afa78f69767fc49b90f8",
+      "bytes": 36278
+    },
+    "artifacts/synthetic-demo-evidence.zip": {
+      "sha256": "bb30540fdfae02e332af9f57751f280f9aced9604541067d6e65019565a55e56",
+      "bytes": 15091
+    },
+    "live-status-receipt.json": {
+      "sha256": "bdd266bbc79392805f7a07e1b49d5e0a3abe34b257611534947abf545a98f9ff",
+      "bytes": 4357
+    },
+    "pre-save-actions-status.json": {
+      "sha256": "53072c44d1dce2833b24e8cce1964e8ee0bd1dbe22271ca4043fc242a7773747",
+      "bytes": 2102
+    },
+    "run_demo.py": {
+      "sha256": "e93cc46b2b1ea85c5128793fe426c2ef0c3ca891e7f37f7bf8d110a6ad7ef052",
+      "bytes": 7740
+    },
+    "save-gates.json": {
+      "sha256": "2b756f7ca517dfac447285fc567228dfd1b62beacceb2015c9b41d9d834aed56",
+      "bytes": 1276
+    },
+    "save-validation-receipt.json": {
+      "sha256": "34b01d168897a34b339bb0a73a239eb7d0f51b1869fd9cd9c942c9a947518c0e",
+      "bytes": 5551
+    },
+    "synthetic-demo-results.json": {
+      "sha256": "548ece028d9a85e857d7eec33257bfcd666244e1566233eb16a5754ed8da86ab",
+      "bytes": 2950
+    }
+  }
+}
