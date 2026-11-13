@@ -1,0 +1,13 @@
+{
+  "synthetic_demo_only": true,
+  "zip_crc_pass": true,
+  "member_hashes_match_manifest": true,
+  "archive_sha256": "1593324fc83bc0b2eb3ff7e0bad86d8ac5958ee1b2beb967f8f9d047d0a7b20d",
+  "archive_size_bytes": 17117,
+  "member_count": 15,
+  "bundled_regression_tests": {
+    "count": 178,
+    "result": "OK",
+    "scope": "local helper tests only"
+  }
+}

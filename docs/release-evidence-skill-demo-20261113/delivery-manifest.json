@@ -1,0 +1,67 @@
+{
+  "directory": "docs/release-evidence-skill-demo-20261113",
+  "synthetic_demo_only": true,
+  "files": [
+    {
+      "path": "README.md",
+      "size_bytes": 10640,
+      "sha256": "a7310654aa248b902348c4905aabf63d848055bdd878914180ef7b7fe60928b9"
+    },
+    {
+      "path": "artifacts/original-demo-evidence.zip",
+      "size_bytes": 17117,
+      "sha256": "1593324fc83bc0b2eb3ff7e0bad86d8ac5958ee1b2beb967f8f9d047d0a7b20d"
+    },
+    {
+      "path": "artifacts/original-synthetic-inputs.zip",
+      "size_bytes": 9504,
+      "sha256": "7d687d8852a1d9db135dc92406a364f80bf2f1f1b48d6ea6a39507f8284e3cac"
+    },
+    {
+      "path": "artifacts/save-checks.zip",
+      "size_bytes": 18370,
+      "sha256": "78d26f6ed9d390098af97b76a242ec0133a61be657a5258a67acdb4dfa11ea35"
+    },
+    {
+      "path": "artifacts/skill-snapshot.zip",
+      "size_bytes": 56939,
+      "sha256": "68b6168739ff2c51ace4996798d726f19680c67d54e45ab68b280ebc2a3e7e5d"
+    },
+    {
+      "path": "demo-bundle-proof.json",
+      "size_bytes": 353,
+      "sha256": "7d89f4278eba9365475346a549d216fdc61cbc739c07b3eb0692c804c4c03652"
+    },
+    {
+      "path": "demo-summary.json",
+      "size_bytes": 3867,
+      "sha256": "2d715578c7e727c34a78b8c10ed6b6a7e886e7c6157e5fb6deae77c608874907"
+    },
+    {
+      "path": "demo_release_evidence.py",
+      "size_bytes": 11844,
+      "sha256": "bf47dacb050ccfaab4651562aed79327d232c9ac6420633611f7fcf33578676d"
+    },
+    {
+      "path": "pre-save-actions-status.json",
+      "size_bytes": 2095,
+      "sha256": "ac04092e1a6432ee65d0db3581c0f92953481d409bf3a12279f16ecb3e65cd6c"
+    },
+    {
+      "path": "save-gates.json",
+      "size_bytes": 1218,
+      "sha256": "a3f13af19a79c862b2e2693fbc4db53ac13229978d8b96b5c6dbd93337d76f6a"
+    },
+    {
+      "path": "save-validation-receipt.json",
+      "size_bytes": 10213,
+      "sha256": "bb12f10c2ac4479d8dbd89fb40956004d2cafde8bf9a2577394f8c34be8b8e75"
+    },
+    {
+      "path": "synthetic-seven-phase-gates.json",
+      "size_bytes": 1879,
+      "sha256": "4a955a0f0cefe3196636dbaa813f1ec8189d3188a418226b6ade0efde5f74dea"
+    }
+  ],
+  "excludes_manifest_itself": true
+}

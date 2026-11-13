@@ -1,0 +1,237 @@
+{
+  "observed_at": "2026-11-13T13:41:22.524115+00:00",
+  "scope": "documentation and synthetic evidence only",
+  "base_sha": "d1378f8644fe5b5753aff52d0f8eed693d0088ff",
+  "frozen_install": {
+    "exit": 0,
+    "node": "22.23.4",
+    "pnpm": "10.34.5"
+  },
+  "local_checks": [
+    {
+      "check": "format-new-evidence",
+      "exit": 0,
+      "log": "/home/ubuntu/circles-release-demo/run-m7hhnzvC/save-format-new-evidence.log"
+    },
+    {
+      "check": "format-whole-source",
+      "exit": 0,
+      "log": "/home/ubuntu/circles-release-demo/run-m7hhnzvC/save-format-whole-source.log"
+    },
+    {
+      "check": "all-types",
+      "exit": 0,
+      "log": "/home/ubuntu/circles-release-demo/run-m7hhnzvC/save-all-types.log"
+    },
+    {
+      "check": "release-policy",
+      "exit": 0,
+      "log": "/home/ubuntu/circles-release-demo/run-m7hhnzvC/save-release-policy.log"
+    },
+    {
+      "check": "diff-hygiene",
+      "exit": 0,
+      "log": "/home/ubuntu/circles-release-demo/run-m7hhnzvC/save-diff-hygiene.log"
+    }
+  ],
+  "input_preservation": {
+    "base_sha": "d1378f8644fe5b5753aff52d0f8eed693d0088ff",
+    "existing_tracked_files_unchanged_except_TODO": true,
+    "prior_TODO_history_byte_preserved": true,
+    "original_demo_archive_byte_preserved": true,
+    "method_script_byte_preserved": true,
+    "snapshot_byte_preserved": true,
+    "standalone_json_original_parsed_values_preserved": true,
+    "immutable_input_hashes": [
+      {
+        "path": ".github/workflows/security.yml",
+        "sha256": "3b2e170605a770bac5964fcdb5d3cc39486f94a0472b0b5c7bf895e56e40b164"
+      },
+      {
+        "path": "Dockerfile",
+        "sha256": "45907f7890b20463395a3285d16675f0da158e92e40f44a96707f070dab5f290"
+      },
+      {
+        "path": "drizzle/0000_initial_users.sql",
+        "sha256": "96168d50097c6d417b7449651a2e617a98e7ffd93dbc832e9cf1d2a0c237a0ec"
+      },
+      {
+        "path": "drizzle/migrations/0001_circles_admin_schema.sql",
+        "sha256": "f9b6520f23f3e5f038c4bfcb88b3d8c2d9557490363a5e284e56b892608ee8a9"
+      },
+      {
+        "path": "drizzle/migrations/0002_supabase_admin_security.sql",
+        "sha256": "4dc9e7921e4dbe31119735fc755dbe18bc54254a779c8e733aec8a76ffe7595b"
+      },
+      {
+        "path": "drizzle/migrations/0003_native_executor_sealing.sql",
+        "sha256": "a134e8fba16fb941564c957001a62b03f86642b2afd761c43243d57d15147b48"
+      },
+      {
+        "path": "drizzle/migrations/0004_admin_review_handoffs.sql",
+        "sha256": "a18bda34abcd0b03f98ab3ddd35c420134c62701039232c30f8f12a87121cb43"
+      },
+      {
+        "path": "drizzle/migrations/0005_admin_runtime_boundary.sql",
+        "sha256": "7659a3edc60917ba1a26afde35242c8303a86f3cd091eb80b9f833cef0fada11"
+      },
+      {
+        "path": "drizzle/migrations/0006_admin_scoped_read_authority.sql",
+        "sha256": "c0c7440339743105665a8b26c76c016f6f57328b8a71c3c5ea1e63a1b6bbed40"
+      },
+      {
+        "path": "fixtures/circles-baseline.sql",
+        "sha256": "af5f63bdc42d22073f04315319e856e6d86b5a3fc386f04df1b6727faeae1a87"
+      },
+      {
+        "path": "fixtures/circles-current-schema.sql",
+        "sha256": "1baeb2c02a1326fbadfb78d3bf377ecc498cf06ab5314fcf187264aca0356bd7"
+      },
+      {
+        "path": "fixtures/supabase-auth.sql",
+        "sha256": "6791c01d5e87db39469499fa8e5aa4930b7c42d81d128204c99d21c341194ef0"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027124810_db02_dedicated_app_login_disabled_20261027.sql",
+        "sha256": "ce9d995ec2de21cf4e70ec9444fe3844c9014c211d054cd504cab9a27fba8cb7"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027133915_audit_remediation_0016_circles_validate_constraints_20261027.sql",
+        "sha256": "e9815de977a35b680ab9c31829de98594f042075731e429ba0656ac482218917"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027133941_audit_remediation_0020_circles_admin_invoker_search_paths_20261027.sql",
+        "sha256": "dc059a3044383465f1590369597a5ca0d41337290a367ec0e8193b24811efafa"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027133943_audit_remediation_0021_circles_duplicate_policy_consolidation_20261027.sql",
+        "sha256": "e56960ab03ff40ad82e93767bdf2a182804a88520be65a0c7072afa5e650b91a"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027133959_audit_remediation_0022_circles_publish_receipt_primary_key_20261027.sql",
+        "sha256": "3071dc8f641b912f1378f1aebac9819e4736ab2c0bbfb06302e3a56dafcb5c1d"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027134001_audit_remediation_db14_integrity_health_20261027.sql",
+        "sha256": "f8046d3538e14ee065637a83f4579b387e0facb773778d638edd297c3ce9a2a7"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027134632_circles_daily_critical_and_policy_health_20261027.sql",
+        "sha256": "85d83c391aae68c034f8dd6dd5e1daeee70c50e56691c331263c01363174b646"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027142500_drop_duplicate_pinned_post_index.sql",
+        "sha256": "3bf58dcc527f45d9398465477046ce504f2a20fd85b913950521c845e2841e54"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027145530_circles_email_identity.sql",
+        "sha256": "cfe85b7d4b97ef9c74c07e3dc7ade49eff4c2a4f47d4d3f481b7d9fe6e7a23cb"
+      },
+      {
+        "path": "integration/applied-live-20261027/20261027162915_circles_app_fk_child_indexes_20261027.sql",
+        "sha256": "ca41b3d79c493b7132a847cd1477e487855189ea0af59e833a18d12006845682"
+      },
+      {
+        "path": "integration/circles-admin-grants.sql",
+        "sha256": "a71d41460d83d4ad96cdbe79813311585145964e56c9577589669f2f45647972"
+      },
+      {
+        "path": "integration/circles-admin-parity-grants.sql",
+        "sha256": "10a2df321fb88ed6ec88935e746f76037fc48f111f7fccb6e15e1023ec2504dc"
+      },
+      {
+        "path": "integration/circles-admin-runtime-preflight.sql",
+        "sha256": "9bf5d0bc81438e2af03970c4c3858efad2b59c0fee4f6665a1778d2011d904c9"
+      },
+      {
+        "path": "integration/circles-admin-security-install.sql",
+        "sha256": "db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5"
+      },
+      {
+        "path": "integration/circles-mobile-feature-reader.sql",
+        "sha256": "e136322d80e3090d529f43e48bce93f85669a95ef1e14e074dab6aa0457cb905"
+      },
+      {
+        "path": "integration/prepared-maintenance-20261027/001_admin_trigger_search_paths.sql",
+        "sha256": "da0e0817ff65738c7665da5fe2ce0248cd5014848cfcbe3a77b4126079f3d201"
+      },
+      {
+        "path": "integration/prepared-maintenance-20261027/002_high_priority_fk_indexes.sql",
+        "sha256": "44c63070a9aea7954b2e4f9215eef3083111d9c0104a86fb200fed6d2c11e33b"
+      },
+      {
+        "path": "integration/prepared-maintenance-20261027/003_consolidate_duplicate_rls.sql",
+        "sha256": "80a849d4ccfe875f79925c921fb0de38ba4b5ec58f3a097fee47cef14498caf5"
+      },
+      {
+        "path": "integration/prepared-security-20261027/004_native_application_binding.sql",
+        "sha256": "8ceed766315fdd281239c2953751e158d304dce6e02fa96643eb96523e863793"
+      },
+      {
+        "path": "integration/prepared-security-20261027/005_remaining_fk_indexes.sql",
+        "sha256": "80713005e312d82ed814c72d6d22ba93d075d6ac60166fdbb3976a97698ff250"
+      },
+      {
+        "path": "integration/prepared-security-20261027/006_validate_source_constraints.sql",
+        "sha256": "c61a06b11ad8bf298226e2acf643259658f6bf96bedeb5d38f73395372d335ce"
+      },
+      {
+        "path": "integration/prepared-security-20261027/007_publish_receipt_primary_key.sql",
+        "sha256": "0cd206c8c7da747ea8cd00770814e11082154d48aba58ff882300595d800b310"
+      },
+      {
+        "path": "integration/prepared-security-20261027/008_admin_covering_fk_indexes.sql",
+        "sha256": "1ecd6f056fa1ba32b4a62028d008b45b749a59b535c1bbbc203dccea6205d63e"
+      },
+      {
+        "path": "integration/prepared-security-20261027/009_private_store_transactions_fk_index.sql",
+        "sha256": "a71a90b3a8ee3ecc65f4b48d0f6cd3286b8520f43cbe569f293c5c8891d2f895"
+      },
+      {
+        "path": "integration/prepared-security-20261111/auth-intent.sql",
+        "sha256": "8878a53e58f143241fca7793b5cd48e9bedff85d19dfe409b6a2aea9a14123e6"
+      },
+      {
+        "path": "integration/prepared-security-20261111/authority-unscoped-read.sql",
+        "sha256": "bdfd5e6635e67559730d5142b21022dbc63f789db29243d4ca6fcd0f91b0db26"
+      },
+      {
+        "path": "integration/prepared-security-20261111/native-home-share-read.sql",
+        "sha256": "f7e58ae4e13b608038c5099efa1366088e3b26c7b3164c74fefb2b4c95e8e4c2"
+      },
+      {
+        "path": "package.json",
+        "sha256": "21711705b53efbb899972cb24ffa0efde6f8066667cd26233bc8739ea593136b"
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "sha256": "7ef6ea322a8a88057908d76713cd5552e3e10203afee4138e94eab881310d111"
+      },
+      {
+        "path": "pnpm-workspace.yaml",
+        "sha256": "73f87cb80dcfeb3bc2d96396550d1307fecdec9708c2460a594db7e1b1aed743"
+      }
+    ]
+  },
+  "independent_review": {
+    "snapshot_tests_passed": 178,
+    "expected_demo_cases_confirmed": 9,
+    "blocking_local_helper_findings": 0,
+    "preliminary_missing_final_files": "Reviewer noted the three final receipts were not yet generated; they are completed during finalization.",
+    "scope": "offline helper/snapshot/scope review, not live approval"
+  },
+  "prior_full_application_test_evidence": "Inherited only; 930 application tests were not rerun for this documentation-only save.",
+  "all_seven_whole_live_phases_open": true,
+  "new_save_rebuilt_or_rescanned": false,
+  "workflow_dispatched": false,
+  "git_push_receipt": "External post-push receipt; not recursively committed.",
+  "exclusions": [
+    "credentials",
+    "environment/config snapshots",
+    "account rows",
+    "scanner binaries/caches",
+    "duplicate OCI layouts",
+    "extracted image executables"
+  ],
+  "hygiene_scope": "Final staged files and nested archive contents checked for available protected exact values; not universal secret detection."
+}

@@ -1,0 +1,122 @@
+{
+  "synthetic_demo_only": true,
+  "observed_at": "2026-11-13T13:32:24.079458+00:00",
+  "method": "Run the installed skill helpers against bundled in-memory test fixtures; no live service calls.",
+  "source_revision_is_fixture_not_real_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_is_synthetic_and_never_executed": true,
+  "certificate_is_synthetic_not_a_trusted_CA": true,
+  "declared_node_and_dependency_versions_are_fixture_values_not_live_project_claims": true,
+  "actual_scanning_and_signing_not_performed": true,
+  "all_expected_outcomes_confirmed": true,
+  "results": [
+    {
+      "case": "older green run does not cover latest SHA",
+      "expected": "not run",
+      "actual": "no_run_for_exact_latest_sha",
+      "assertions_passed": true
+    },
+    {
+      "case": "branch changes during status read",
+      "expected": "explicit drift",
+      "actual": true,
+      "assertions_passed": true
+    },
+    {
+      "case": "merged-runtime-valid",
+      "expected_exit": 0,
+      "actual_exit": 0,
+      "helper_status": "PASS",
+      "errors": [],
+      "assertions_passed": true
+    },
+    {
+      "case": "original-archive",
+      "expected_exit": 0,
+      "actual_exit": 0,
+      "archive_verified": true,
+      "error_category": null,
+      "assertions_passed": true
+    },
+    {
+      "case": "tampered-archive",
+      "expected_exit": 2,
+      "actual_exit": 2,
+      "archive_verified": false,
+      "error_category": "archive_identity_mismatch",
+      "assertions_passed": true
+    },
+    {
+      "case": "tampered-oci-blob",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "helper_status": "FAIL",
+      "errors": [
+        "Blob hash mismatch: sha256:9604a647efc8dcd471651a536400cd1f8513f6f9576666095efdce84b0ac022f"
+      ],
+      "assertions_passed": true
+    },
+    {
+      "case": "dangling-manager-shim",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "helper_status": "FAIL",
+      "errors": [
+        "Global managers or PATH shims remain (dangling links included)"
+      ],
+      "assertions_passed": true
+    },
+    {
+      "case": "separate-image-runtime",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "helper_status": "FAIL",
+      "errors": ["Loaded imageId/config digest mismatch"],
+      "assertions_passed": true
+    },
+    {
+      "case": "existing receipt overwrite",
+      "expected": "refused, original unchanged",
+      "actual_exit": 2,
+      "original_preserved": true,
+      "assertions_passed": true
+    }
+  ],
+  "synthetic_good_image": {
+    "manifest_digest": "sha256:91ab8e171ec66675dd819ac62964ce16fb36d4f3386393d95af3a19b5513d394",
+    "config_digest": "sha256:9604a647efc8dcd471651a536400cd1f8513f6f9576666095efdce84b0ac022f",
+    "whiteouts": [
+      {
+        "path": "usr/local/lib/node_modules/.wh.npm",
+        "opaque": false,
+        "layerDigest": "sha256:a044d24099b3e00288af441ba6e90beff95c5b40aeb743fc5fbc1550011ebb59"
+      },
+      {
+        "path": "usr/local/bin/.wh.pnpm",
+        "opaque": false,
+        "layerDigest": "sha256:a044d24099b3e00288af441ba6e90beff95c5b40aeb743fc5fbc1550011ebb59"
+      }
+    ],
+    "lodash_packages": [
+      {
+        "path": "app/node_modules/.pnpm/lodash/node_modules/lodash/package.json",
+        "resolvedPath": "app/node_modules/.pnpm/lodash/node_modules/lodash/package.json",
+        "manifestType": "file",
+        "name": "lodash",
+        "version": "4.18.1",
+        "sha256": "sha256:e88ac8ad2cb284a8b98b18aac2d0d6b3d89c3c892f337be688026731e2615a27"
+      }
+    ],
+    "source_declaration_observed": true,
+    "source_trusted_binding": false
+  },
+  "scope": {
+    "network_access": false,
+    "workflow_dispatched": false,
+    "git_commit_or_push": false,
+    "database_query_or_mutation": false,
+    "deployment": false,
+    "image_execution": false,
+    "scan_performed": false,
+    "risk_accepted": false
+  }
+}

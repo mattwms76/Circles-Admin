@@ -2,6 +2,14 @@
 
 The confirmed blueprint is the approved plan. The existing Circles coral (#ED604A), porcelain (#F9F8F5), charcoal (#242825), sage and ring brand are retained. This is a separate React web application with an Express API, not a change to the mobile app or its app identity. The optional managed Database power-up was not selected. Existing Circles PostgreSQL must use a dedicated restricted credential and explicit activation. The two specifically approved November parity SQL changes were installed; application/customer records were untouched. Further SQL, provider, credential, account and publication actions remain exact-approval/access gates.
 
+## Release-evidence skill demonstration and evidence save — 13 November 2026
+
+- [x] Run the current user-added skill's 178 offline regression tests and nine synthetic helper scenarios. Preserve valid and intentionally rejected receipts, the reusable script, original synthetic input archives and a byte-preserved skill snapshot. These are local helper demonstrations, not real image/scan/CI/live acceptance proof.
+- [x] Read actual pre-save Actions status for remote head `d1378f8644fe5b5753aff52d0f8eed693d0088ff`: no exact-SHA run exists, the collection is complete and the branch did not drift. No workflow was dispatched. Ordinary pushes to this fix branch are not a configured push trigger.
+- [x] Prepare the user-authorized evidence-only commit/push on the existing private `fix/admin-security-outstanding` branch. Preserve all application/runtime/workflow/dependency and exact SQL inputs, prior receipts and the inherited built/scanned d79b13a identity. Record the resulting save SHA and remote verification externally after push; do not relabel the later save as rebuilt or rescanned.
+
+See `docs/release-evidence-skill-demo-20261113/README.md`. The prior 12 November demo remains historical and unchanged. Auth/authority remain recorded as installed, Home pending, and all seven whole live phases open. No source repair, credential/provider/account change, SQL replay, merge, signing, release, deployment or persistent monitor is implied by this save.
+
 ## Release-evidence skill demonstration and status save — 12 November 2026
 
 - [x] Run the user-added release-evidence skill's 65 offline regression tests and four synthetic demonstrations. Preserve original passing/rejection receipts and label them as synthetic, not current image, scan or live acceptance proof.

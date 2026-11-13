@@ -1,0 +1,66 @@
+{
+  "synthetic_demo_only": true,
+  "live_release_verdict": "not assessed",
+  "local_components": {
+    "synthetic_archive_integrity": "verified",
+    "synthetic_oci_integrity_and_selected_static_expectations": "verified",
+    "vulnerability_scan": null,
+    "signature_trust": null,
+    "actual_executed_image": null,
+    "real_repository_latest_sha_status": null
+  },
+  "phases": [
+    {
+      "number": 1,
+      "name": "Credential containment",
+      "status": "open",
+      "missing": "owner-authorized containment and consumer/session proof"
+    },
+    {
+      "number": 2,
+      "name": "Target/access",
+      "status": "open",
+      "missing": "existing authorized target and operator/release/rollback owners"
+    },
+    {
+      "number": 3,
+      "name": "Database/Auth",
+      "status": "open",
+      "missing": "approved real schema/auth/runtime evidence"
+    },
+    {
+      "number": 4,
+      "name": "Immutable release",
+      "status": "open",
+      "missing": "real exact-source CI/artifact, attributable scan, signing and owner decisions"
+    },
+    {
+      "number": 5,
+      "name": "Staging",
+      "status": "open",
+      "missing": "approved deployment and restricted-runtime TLS/readiness evidence"
+    },
+    {
+      "number": 6,
+      "name": "Real acceptance",
+      "status": "open",
+      "missing": "nominated real accounts/operators/devices and scoped acceptance outcomes"
+    },
+    {
+      "number": 7,
+      "name": "Production/closeout",
+      "status": "open",
+      "missing": "explicit publication authorization, acceptance and observation/rollback plan"
+    }
+  ],
+  "external_actions": {
+    "network_access": false,
+    "workflow_dispatched": false,
+    "git_commit_or_push": false,
+    "database_query_or_mutation": false,
+    "deployment": false,
+    "image_execution": false,
+    "scan_performed": false,
+    "risk_accepted": false
+  }
+}
