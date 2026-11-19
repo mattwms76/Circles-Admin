@@ -158,8 +158,8 @@ try {
       value: { ...settings, appName: "Rehearsal Circles" },
       note: "Isolated configuration verification",
     };
-    const first = await executeAdminAction(runtime, actor, action, id, false);
-    const replay = await executeAdminAction(runtime, actor, action, id, false);
+    const first = await executeAdminAction(runtime, actor, action, id);
+    const replay = await executeAdminAction(runtime, actor, action, id);
     assert.equal(first.idempotent, false);
     assert.equal(replay.idempotent, true);
     assert.equal(
@@ -211,7 +211,7 @@ try {
       ];
       for (const action of retired) {
         await assert.rejects(
-          executeAdminAction(runtime, actor, action, randomUUID(), true),
+          executeAdminAction(runtime, actor, action, randomUUID()),
           error => error instanceof AdminServiceError && error.status === 410
         );
       }
@@ -268,8 +268,7 @@ try {
             value: "suspended",
             note: "Unactivated request rejected",
           },
-          randomUUID(),
-          false
+          randomUUID()
         ),
         error => error instanceof AdminServiceError && error.status === 410
       );
@@ -295,8 +294,7 @@ try {
               value,
               note: "Retired report cannot write",
             },
-            randomUUID(),
-            true
+            randomUUID()
           ),
           error => error instanceof AdminServiceError && error.status === 410
         );
@@ -327,8 +325,7 @@ try {
           runtime,
           actor,
           { type: "stream.end", id: "1", note: "Isolated broadcast review" },
-          randomUUID(),
-          true
+          randomUUID()
         ),
         /Legacy stream ending is unavailable/
       );

@@ -84,11 +84,27 @@ describe("current platform integration", () => {
       "originalImages"
     );
   });
-  it("uses a distinct secure app cookie behind the HTTPS Preview proxy", () => {
+  it("uses a distinct secure Lax app cookie by default", () => {
     expect(COOKIE_NAME).not.toBe("app_session_id");
     expect(
       getSessionCookieOptions({ protocol: "http", headers: {} } as never)
-    ).toMatchObject({ secure: true, httpOnly: true, sameSite: "none" });
+    ).toMatchObject({ secure: true, httpOnly: true, sameSite: "lax" });
+  });
+  it("only uses SameSite=None when the cross-site Preview embed is explicitly enabled", () => {
+    const req = { protocol: "http", headers: {} } as never;
+    const preview = { CIRCLES_ADMIN_PREVIEW_EMBED: "true" };
+    expect(getSessionCookieOptions(req, preview)).toMatchObject({
+      secure: true,
+      httpOnly: true,
+      sameSite: "none",
+    });
+    // A bare SameSite=None request is ignored outside Preview.
+    expect(
+      getSessionCookieOptions(req, { CIRCLES_ADMIN_COOKIE_SAMESITE: "none" })
+    ).toMatchObject({ sameSite: "lax" });
+    expect(
+      getSessionCookieOptions(req, { CIRCLES_ADMIN_COOKIE_SAMESITE: "strict" })
+    ).toMatchObject({ sameSite: "strict" });
   });
   it("does not accept a signed app JWT without a durable provisioned admin session", async () => {
     vi.stubEnv("MANUS_PROJECT_ID", "project-test");

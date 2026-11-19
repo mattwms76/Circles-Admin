@@ -81,31 +81,51 @@ describe("admin credential policy", () => {
     expect(isAllowedAdminOrigin(undefined, env)).toBe(false);
   });
 
-  it("fails closed for public HTTP origins while retaining explicitly configured loopback development origins", () => {
-    const productionLikeEnv = {
-      NODE_ENV: "production",
-      CIRCLES_ADMIN_FRONTEND_ORIGINS: [
-        "http://admin.example.test",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://[::1]:5173",
-      ].join(","),
-    };
-    expect(
-      isAllowedAdminOrigin("http://admin.example.test", productionLikeEnv)
-    ).toBe(false);
-    expect(
-      isAllowedAdminOrigin("http://localhost:5173", productionLikeEnv)
-    ).toBe(true);
-    expect(
-      isAllowedAdminOrigin("http://127.0.0.1:5173", productionLikeEnv)
-    ).toBe(true);
-    expect(isAllowedAdminOrigin("http://[::1]:5173", productionLikeEnv)).toBe(
-      true
-    );
-    expect(
-      isAllowedAdminOrigin("http://localhost.evil:5173", productionLikeEnv)
-    ).toBe(false);
+  it("fails closed for public HTTP origins and refuses loopback origins in production-like processes", () => {
+    const origins = [
+      "http://admin.example.test",
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://[::1]:5173",
+      "https://admin.example.test",
+    ].join(",");
+    for (const NODE_ENV of [
+      "production",
+      "Production",
+      "prod",
+      "",
+      undefined,
+    ]) {
+      const env = { NODE_ENV, CIRCLES_ADMIN_FRONTEND_ORIGINS: origins };
+      expect(isAllowedAdminOrigin("https://admin.example.test", env)).toBe(
+        true
+      );
+      expect(isAllowedAdminOrigin("http://admin.example.test", env)).toBe(
+        false
+      );
+      expect(isAllowedAdminOrigin("http://localhost:5173", env)).toBe(false);
+      expect(isAllowedAdminOrigin("http://127.0.0.1:5173", env)).toBe(false);
+      expect(isAllowedAdminOrigin("http://[::1]:5173", env)).toBe(false);
+    }
+  });
+
+  it("retains explicitly configured loopback origins only for development and test", () => {
+    for (const NODE_ENV of ["development", "test"]) {
+      const env = {
+        NODE_ENV,
+        CIRCLES_ADMIN_FRONTEND_ORIGINS:
+          "http://admin.example.test,http://localhost:5173,http://127.0.0.1:5173,http://[::1]:5173",
+      };
+      expect(isAllowedAdminOrigin("http://admin.example.test", env)).toBe(
+        false
+      );
+      expect(isAllowedAdminOrigin("http://localhost:5173", env)).toBe(true);
+      expect(isAllowedAdminOrigin("http://127.0.0.1:5173", env)).toBe(true);
+      expect(isAllowedAdminOrigin("http://[::1]:5173", env)).toBe(true);
+      expect(isAllowedAdminOrigin("http://localhost.evil:5173", env)).toBe(
+        false
+      );
+    }
   });
 
   it("requires an allowlisted explicit HTTPS public origin before HSTS can be enabled", () => {

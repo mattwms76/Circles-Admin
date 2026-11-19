@@ -105,7 +105,7 @@ try:
         check('production CSP preserves scripts and reviewed inline-style attributes',
               "script-src 'self' 'nonce-" in csp and "script-src-attr 'none'" in csp and
               "style-src-attr 'unsafe-inline'" in csp and "'unsafe-eval'" not in csp)
-        check('cross-site Preview is not blocked by frame headers', 'X-Frame-Options' not in headers and 'frame-ancestors *' in csp)
+        check('console cannot be framed by default', headers.get('X-Frame-Options') == 'DENY' and "frame-ancestors 'none'" in csp)
         check('production MIME sniffing is disabled', headers.get('X-Content-Type-Options') == 'nosniff')
     result['passed'] = True
 except Exception as error:

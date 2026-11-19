@@ -1,6 +1,6 @@
 # Mobile feature settings: prepared-only contract
 
-**Catalog status (27 October 2026):** `circles_admin.read_mobile_feature_settings()` is installed and returns the five keys below. Admin edits of those keys stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`. The app calls the function only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is not returned or enforced.
+**Catalog status (27 October 2026):** `circles_admin.read_mobile_feature_settings()` is installed and returns the five keys below. Admin edits of those keys are rejected unconditionally (the former `CIRCLES_ADMIN_ENFORCEMENT_READY` flag was removed in the 2026-11-19 audit fixes). The app calls the function only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is not returned or enforced.
 
 The Circles mobile task and standalone admin task agreed this contract on 24 October 2026. The panel remains separate. This is not permission to provision production grants, enable either application, or introduce global app administration.
 

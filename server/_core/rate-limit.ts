@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { clientAddress } from "./client-address";
 
 export const AUTH_ADMISSION_DEFAULTS = {
   maxConcurrent: 8,
@@ -44,13 +45,13 @@ function positiveInteger(value: number, name: string): number {
   return value;
 }
 
-function peerKey(req: Pick<Request, "socket">): string {
-  const address = req.socket.remoteAddress;
-  if (!address || address.length > 128) return "unknown";
-  // This comes from Node's accepted socket, never from X-Forwarded-For or a
-  // caller-supplied header. Normalize mapped loopback/IPv4 connections so a
-  // client cannot double its local allowance by changing address notation.
-  return address.startsWith("::ffff:") ? address.slice(7) : address;
+function peerKey(req: Pick<Request, "socket" | "get">): string {
+  // Socket address by default; the rightmost trusted X-Forwarded-For hop only
+  // when CIRCLES_ADMIN_TRUSTED_PROXY is configured. Without that setting a
+  // client-supplied header can never partition the budget, and with it each
+  // real client gets its own budget instead of every visitor sharing the
+  // reverse proxy's address.
+  return clientAddress(req);
 }
 
 function retryAfterSeconds(milliseconds: number): string {

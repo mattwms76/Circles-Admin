@@ -9,7 +9,6 @@ import type {
 } from "@shared/admin";
 import { canAct } from "@shared/admin";
 import { ENV } from "../_core/env";
-import { isAdminEnforcementReady } from "./config";
 import {
   isRetiredLiveAdminActionType,
   retiredLiveAdminActionMessage,
@@ -339,8 +338,7 @@ export async function executeAdminAction(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
   action: AdminAction,
-  requestId: string,
-  enforcementReady = isAdminEnforcementReady()
+  requestId: string
 ): Promise<AdminActionResult> {
   if (isRetiredLiveAdminActionType(action.type)) {
     throw new AdminServiceError(
@@ -387,10 +385,12 @@ export async function executeAdminAction(
         enforcement: "not-applicable",
       };
     }
-    if (requiresMobileEnforcement(action) && !enforcementReady) {
+    // No mobile enforcement adapter exists in this repository, so every action
+    // that would need one is refused unconditionally (there is no flag).
+    if (requiresMobileEnforcement(action)) {
       throw new AdminServiceError(
         409,
-        "Live writes are disabled until mobile enforcement integration is activated"
+        "Live writes are disabled: no mobile enforcement integration is installed"
       );
     }
     // Source tables remain SELECT-only. Serialize control-plane desired states
@@ -571,11 +571,7 @@ export async function executeAdminAction(
       action: action.type,
       targetId: target.id,
       idempotent: false,
-      enforcement: !needsMobile
-        ? "not-applicable"
-        : enforcementReady
-          ? "awaiting-mobile-adapter"
-          : "disabled",
+      enforcement: needsMobile ? "disabled" : "not-applicable",
     };
   } catch (error) {
     try {

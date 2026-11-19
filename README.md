@@ -50,7 +50,24 @@ Live Overview/Analytics are source-free admin-local summaries. Users, Circles, C
 
 Eight named operations cover public profile correction, circle welcome/rules, pin/clear, pending member approval, member/moderator transition, protected membership removal, exact keep/remove moderation and source-platform-authorized force-end. They preserve current authority, numeric targets, parent containment, lock order, text semantics and immutable auditing. Operators are not automatically source moderators or platform administrators. Retired fabricated live statuses/report overlays return 410 without database writes.
 
-Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. The five live feature settings stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, and the app reads the installed reader only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is unimplemented.
+Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. The five live feature settings are always rejected by this console (there is no enforcement flag; the former `CIRCLES_ADMIN_ENFORCEMENT_READY` setting was removed because it never enabled anything), and the app reads the installed reader only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is unimplemented.
+
+## Runtime hardening and configuration
+
+Hardening is fail-closed: a process is **production-like** unless `NODE_ENV` is exactly `development` or `test` (case-insensitive). A missing or misspelled value therefore keeps every protection on.
+
+| Setting                             | Default                              | Notes                                                                                                                                                                                                           |
+| ----------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content Security Policy             | on when production-like              | Off only for an explicit `development`/`test`.                                                                                                                                                                  |
+| `CIRCLES_ADMIN_FRAME_ANCESTORS`     | `'none'` (+ `X-Frame-Options: DENY`) | `'self'` and/or exact HTTPS origins.                                                                                                                                                                            |
+| `CIRCLES_ADMIN_PREVIEW_EMBED=true`  | off                                  | Hosted cross-site Preview only: `frame-ancestors *` and `SameSite=None`.                                                                                                                                        |
+| `CIRCLES_ADMIN_COOKIE_SAMESITE`     | `lax`                                | `lax` or `strict`; `none` is honoured only with Preview embedding.                                                                                                                                              |
+| Loopback frontend origins           | refused when production-like         | Allowed only for `development`/`test`.                                                                                                                                                                          |
+| Manus OAuth (`/api/oauth/callback`) | refused when production-like         | It skips the Supabase second factor. Break-glass: `CIRCLES_ADMIN_ALLOW_MANUS_OAUTH=true`.                                                                                                                       |
+| `CIRCLES_ADMIN_TRUSTED_PROXY`       | unset                                | `true` or 1-5 trusted hops. Sign-in rate limits then key on the rightmost trusted `X-Forwarded-For` hop; leftmost entries are never trusted. Without it, all visitors behind a proxy share the proxy's address. |
+| `MANUS_JWT_SECRET`                  | required                             | At least 32 bytes; shorter secrets are refused at startup and at signing time.                                                                                                                                  |
+
+HSTS is sent only when `CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN` is an allowlisted HTTPS origin. It is plain `max-age=31536000`; `includeSubDomains` and `preload` are deliberately not sent because they affect every sibling host and are hard to reverse. Add them at the edge only once the whole domain is HTTPS-only.
 
 ## Enhancements and roadmap
 

@@ -9,6 +9,7 @@ import { ADMIN_SESSION_TTL_MS, isAllowedAdminOrigin } from "../admin/config";
 import { AdminAuthenticationError, sdk } from "./sdk";
 import { getSessionCookieOptions } from "./cookies";
 import { withAuthAdmissionWork } from "./rate-limit";
+import { isManusOAuthAllowed } from "./runtime-mode";
 
 function queryString(req: Request, key: string): string | undefined {
   return typeof req.query[key] === "string" ? req.query[key] : undefined;
@@ -44,6 +45,16 @@ function hasAllowedOrigin(req: Request): boolean {
  */
 export function registerOAuthRoutes(app: Express) {
   app.get("/api/oauth/callback", async (req, res) => {
+    // The legacy Manus sign-in does not enforce the Supabase second factor, so
+    // production-like processes refuse it unless the operator has explicitly
+    // set CIRCLES_ADMIN_ALLOW_MANUS_OAUTH=true (break-glass).
+    if (!isManusOAuthAllowed()) {
+      res
+        .set("Cache-Control", "no-store")
+        .status(403)
+        .json({ error: "Manus sign-in is disabled in this deployment" });
+      return;
+    }
     const code = queryString(req, "code");
     const state = queryString(req, "state");
     const expectedNonce = parseCookieHeader(req.headers.cookie ?? "")[
@@ -52,7 +63,7 @@ export function registerOAuthRoutes(app: Express) {
     res.clearCookie(OAUTH_STATE_COOKIE, {
       path: "/",
       secure: true,
-      sameSite: "none",
+      sameSite: "lax",
     });
     if (!code || !state || !expectedNonce) {
       res.status(400).json({ error: "Invalid OAuth state" });

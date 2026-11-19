@@ -5,7 +5,7 @@ import {
   getAdminPool,
   AdminDatabaseUnavailableError,
 } from "../db";
-import { isAdminEnforcementReady, isAllowedAdminOrigin } from "./config";
+import { isAllowedAdminOrigin } from "./config";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { withAuthAdmissionWork } from "../_core/rate-limit";
@@ -103,7 +103,6 @@ export function registerAdminRoutes(app: Express): void {
     noStore(res).json({
       configured: status.configured,
       message: status.message,
-      enforcementReady: isAdminEnforcementReady(),
     });
   });
 
