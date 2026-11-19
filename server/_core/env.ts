@@ -1,4 +1,14 @@
-// Platform values are read at use time. See the Webdev service/authentication skills.
+/**
+ * How configuration is read (one convention, two sanctioned forms):
+ *
+ *  1. Server-wide platform values go through the lazily-read `ENV` object below.
+ *     No other module reads `process.env` directly for these.
+ *  2. Small pure policy helpers (runtime-mode, cookies, client-address,
+ *     http-security, admin/config) take an `env: NodeJS.ProcessEnv` parameter
+ *     that defaults to `process.env`, so tests can pass a plain object.
+ *
+ * Values are read at use time, never cached at import.
+ */
 export const ENV = {
   get appId() {
     return process.env.MANUS_PROJECT_ID ?? "";
@@ -16,13 +26,11 @@ export const ENV = {
   get ownerOpenId() {
     return process.env.OWNER_OPEN_ID ?? "";
   },
-  get isProduction() {
-    return process.env.NODE_ENV === "production";
+  /** Only an explicit NODE_ENV=development enables the Vite dev server. */
+  get isDevelopment() {
+    return process.env.NODE_ENV === "development";
   },
-  get forgeApiUrl() {
-    return process.env.MANUS_API_URL ?? "";
-  },
-  get forgeApiKey() {
-    return process.env.MANUS_API_KEY ?? "";
+  get port() {
+    return process.env.PORT || "3000";
   },
 };

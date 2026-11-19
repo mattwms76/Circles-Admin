@@ -4,6 +4,7 @@ import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
 import type { UserConfig } from "vite";
+import { ENV } from "./env";
 
 export async function setupVite(app: Express, server: Server) {
   // Production installs intentionally omit Vite and its build plugins. Resolve
@@ -53,7 +54,7 @@ export async function setupVite(app: Express, server: Server) {
 
 export function serveStatic(app: Express) {
   const distPath =
-    process.env.NODE_ENV === "development"
+    ENV.isDevelopment
       ? path.resolve(import.meta.dirname, "../..", "dist", "public")
       : path.resolve(import.meta.dirname, "public");
   if (!fs.existsSync(distPath)) {
