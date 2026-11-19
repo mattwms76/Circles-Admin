@@ -439,11 +439,11 @@ describe("safe source data pages", () => {
       call.sql.includes("INSERT INTO circles_admin.audit")
     );
     expect(readAudit).toBeDefined();
-    expect(readAudit?.sql).toContain("'source.read'");
     expect(readAudit?.values?.[3]).toBe("moderator");
-    expect(readAudit?.values?.[5]).toBe("posts");
-    expect(readAudit?.values?.[6]).toBe("circle:44");
-    expect(String(readAudit?.values?.[7])).not.toContain("private scoped post");
+    expect(readAudit?.values?.[5]).toBe("source.read");
+    expect(readAudit?.values?.[6]).toBe("posts");
+    expect(readAudit?.values?.[7]).toBe("circle:44");
+    expect(String(readAudit?.values?.[8])).not.toContain("private scoped post");
     expect(
       client.calls.findIndex(call =>
         call.sql.includes("INSERT INTO circles_admin.audit")
