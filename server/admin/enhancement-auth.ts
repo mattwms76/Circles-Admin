@@ -1,4 +1,5 @@
-import type { AdminRole } from "@shared/admin";
+import { inTransaction } from "./transaction";
+import { isAdminRole, type AdminRole } from "@shared/admin";
 import type {
   AdminIdentity,
   AdminQueryClient,
@@ -30,10 +31,7 @@ export async function requireEnhancementActor(
     [actor.operatorId, actor.openId, actor.sessionFingerprint]
   );
   const row = result.rows[0];
-  if (
-    !row ||
-    !["owner", "admin", "moderator", "analyst"].includes(String(row.role))
-  ) {
+  if (!row || !isAdminRole(row.role)) {
     throw new AdminServiceError(
       403,
       "Administrative session is no longer authorized"
@@ -51,17 +49,9 @@ export async function enhancementTransaction<T>(
   pool: AdminTransactionalPool,
   work: (client: AdminQueryClient) => Promise<T>
 ): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
-    await client.query("SET LOCAL statement_timeout = '8s'");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+  return inTransaction(
+    pool,
+    { isolation: "SERIALIZABLE", statementTimeout: "8s" },
+    work
+  );
 }

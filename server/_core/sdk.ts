@@ -1,3 +1,4 @@
+import { isAdminRole } from "@shared/admin";
 import { randomBytes } from "node:crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { type AxiosInstance } from "axios";
@@ -15,6 +16,7 @@ import {
   revokeDurableAdminSessions,
 } from "../admin/store";
 import { type AdminIdentity, type AdminOperatorRecord } from "../admin/types";
+import { inTransaction } from "../admin/transaction";
 import { ENV } from "./env";
 import { isSessionSecretStrong } from "./runtime-mode";
 import {
@@ -70,7 +72,7 @@ function operatorFromSupabaseHelper(
     typeof row.name !== "string" ||
     typeof row.email !== "string" ||
     typeof row.open_id !== "string" ||
-    !["owner", "admin", "moderator", "analyst"].includes(String(row.role)) ||
+    !isAdminRole(row.role) ||
     row.status !== "active"
   ) {
     return null;
@@ -224,64 +226,59 @@ class SDKServer {
     );
     if (!Number.isFinite(lifetime) || lifetime <= 0)
       throw new AdminAuthenticationError();
-    const pool = requireAdminPool();
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const operator = supabase
-        ? await this.lookupSupabaseOperator(client, supabase)
-        : await findActiveOperator(client, openId!);
-      // Supabase mappings never overwrite a Manus openId. A caller that already
-      // has one may request only that exact provisioned operator; the exchange
-      // path passes null and receives the helper's database-authoritative value.
-      if (!operator || (openId !== null && operator.openId !== openId))
-        throw new AdminAuthenticationError(
-          "Administrative access is not provisioned"
+    return inTransaction(
+      requireAdminPool(),
+      {
+        mapError: error =>
+          error instanceof AdminAuthenticationError
+            ? error
+            : new AdminAuthenticationError(),
+      },
+      async client => {
+        const operator = supabase
+          ? await this.lookupSupabaseOperator(client, supabase)
+          : await findActiveOperator(client, openId!);
+        // Supabase mappings never overwrite a Manus openId. A caller that already
+        // has one may request only that exact provisioned operator; the exchange
+        // path passes null and receives the helper's database-authoritative value.
+        if (!operator || (openId !== null && operator.openId !== openId))
+          throw new AdminAuthenticationError(
+            "Administrative access is not provisioned"
+          );
+        const sessionId = randomBytes(32).toString("base64url");
+        const expiresAt = new Date(now.getTime() + lifetime);
+        const token = await this.signWithSessionId(
+          {
+            openId: operator.openId,
+            appId: ENV.appId,
+            name: options.name ?? operator.name,
+          },
+          sessionId,
+          expiresAt
         );
-      const sessionId = randomBytes(32).toString("base64url");
-      const expiresAt = new Date(now.getTime() + lifetime);
-      const token = await this.signWithSessionId(
-        {
-          openId: operator.openId,
+        const fingerprint = fingerprintSessionId(sessionId);
+        await createDurableAdminSession(client, {
+          fingerprint,
+          operatorId: operator.id,
           appId: ENV.appId,
-          name: options.name ?? operator.name,
-        },
-        sessionId,
-        expiresAt
-      );
-      const fingerprint = fingerprintSessionId(sessionId);
-      await createDurableAdminSession(client, {
-        fingerprint,
-        operatorId: operator.id,
-        appId: ENV.appId,
-        expiresAt,
-      });
-      if (supabase) {
-        await client.query(
-          `SELECT circles_admin.bind_supabase_session(
-             $1::text, $2::uuid, $3::uuid, $4::timestamptz
-           )`,
-          [
-            fingerprint,
-            supabase.authUserId,
-            supabase.providerSessionId,
-            supabase.tokenExpiresAt,
-          ]
-        );
+          expiresAt,
+        });
+        if (supabase) {
+          await client.query(
+            `SELECT circles_admin.bind_supabase_session(
+               $1::text, $2::uuid, $3::uuid, $4::timestamptz
+             )`,
+            [
+              fingerprint,
+              supabase.authUserId,
+              supabase.providerSessionId,
+              supabase.tokenExpiresAt,
+            ]
+          );
+        }
+        return token;
       }
-      await client.query("COMMIT");
-      return token;
-    } catch (error) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        /* not opened */
-      }
-      if (error instanceof AdminAuthenticationError) throw error;
-      throw new AdminAuthenticationError();
-    } finally {
-      client.release();
-    }
+    );
   }
 
   /**

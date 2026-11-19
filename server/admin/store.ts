@@ -1,3 +1,4 @@
+import { isAdminRole } from "@shared/admin";
 import { createHash } from "node:crypto";
 import { getAdminPool, AdminDatabaseUnavailableError } from "../db";
 import type {
@@ -18,7 +19,7 @@ function operatorFromRow(
     typeof row.name !== "string" ||
     typeof row.email !== "string" ||
     typeof row.open_id !== "string" ||
-    !["owner", "admin", "moderator", "analyst"].includes(String(row.role)) ||
+    !isAdminRole(row.role) ||
     !["active", "revoked"].includes(String(row.status))
   )
     return null;

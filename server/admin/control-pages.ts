@@ -1,3 +1,4 @@
+import { inTransaction } from "./transaction";
 import type { AdminOperator, AdminRole, AuditEntry } from "@shared/admin";
 import { ENV } from "../_core/env";
 import { AdminServiceError } from "./service";
@@ -190,21 +191,14 @@ async function withCurrentControlProjection<T>(
   ) => Promise<T>
 ): Promise<T> {
   const appId = controlPageApplicationId();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-    await client.query("SET LOCAL statement_timeout = '8s'");
-    await client.query("SET LOCAL lock_timeout = '8s'");
-    const current = await requireCurrentControlOperator(client, actor, appId);
-    const result = await work(client, current);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+  return inTransaction(
+    pool,
+    { isolation: "READ COMMITTED", statementTimeout: "8s", lockTimeout: "8s" },
+    async client => {
+      const current = await requireCurrentControlOperator(client, actor, appId);
+      return work(client, current);
+    }
+  );
 }
 
 function pageOffset(page: number, pageSize: number): number {
