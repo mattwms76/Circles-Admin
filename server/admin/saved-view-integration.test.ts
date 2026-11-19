@@ -1,3 +1,4 @@
+import { deferred } from "../test-support/deferred";
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -98,14 +99,6 @@ function aggregatePage() {
     scope: "global",
     notice: "Aggregate only.",
   };
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(nextResolve => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
 }
 
 function installLiveFetch(

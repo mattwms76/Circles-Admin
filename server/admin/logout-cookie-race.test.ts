@@ -1,3 +1,5 @@
+import { deferred } from "../test-support/deferred";
+import { serveApp } from "../test-support/serve-app";
 import { createServer } from "node:http";
 import express, { type Request } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,22 +55,6 @@ const trustedActor = {
   expiresAt: new Date("2099-01-01T00:00:00.000Z"),
 };
 
-type Deferred<T> = {
-  promise: Promise<T>;
-  reject: (reason?: unknown) => void;
-  resolve: (value: T) => void;
-};
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((nextResolve, nextReject) => {
-    resolve = nextResolve;
-    reject = nextReject;
-  });
-  return { promise, reject, resolve };
-}
-
 /**
  * Node fetch does not maintain browser cookies. This intentionally small model
  * applies each HTTP Set-Cookie response in arrival order, including deletion.
@@ -115,19 +101,7 @@ async function withServer(run: (base: string) => Promise<void>): Promise<void> {
   app.use(express.json());
   registerAdminRoutes(app);
   registerOAuthRoutes(app);
-  const server = createServer(app);
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("Test listener is unavailable");
-  try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) =>
-      server.close(error => (error ? reject(error) : resolve()))
-    );
-  }
+  await serveApp(app, run);
 }
 
 function protectedHeaders(): Record<string, string> {

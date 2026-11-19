@@ -1,3 +1,4 @@
+import { deferred } from "../test-support/deferred";
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -27,13 +28,6 @@ function live(operatorId = "current-operator") {
   data.actor.role = "admin";
   data.actor.operatorId = operatorId;
   return data;
-}
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(res => {
-    resolve = res;
-  });
-  return { promise, resolve };
 }
 describe("enhancement account lifecycle", () => {
   it("does not download a completed old-account export after role/account switch", async () => {
