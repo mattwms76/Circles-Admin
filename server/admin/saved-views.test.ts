@@ -7,6 +7,7 @@ import {
   type SavedViewIdentity,
 } from "../../shared/enhancements/saved-views";
 import {
+  clearAllSavedViews,
   readSavedViews,
   savedViewsStorageKey,
   writeSavedViews,
@@ -197,5 +198,34 @@ describe("saved-view browser-local contract", () => {
     expect(result.error).toContain("invalid data");
     expect(result.views).toEqual([view("safe-view")]);
     expect(result.views[0]).not.toHaveProperty("rows");
+  });
+});
+
+describe("clearing saved views on logout", () => {
+  it("removes every operator's saved-views key and leaves unrelated keys alone", () => {
+    const storage = memoryStorage();
+    const other: SavedViewIdentity = {
+      mode: "live",
+      operatorId: "operator-two",
+      role: "analyst",
+    };
+    expect(writeSavedViews(owner, [view("a")], storage).ok).toBe(true);
+    expect(writeSavedViews(other, [view("b")], storage).ok).toBe(true);
+    storage.setItem("unrelated", "keep");
+    clearAllSavedViews(storage);
+    expect(readSavedViews(owner, storage).views).toEqual([]);
+    expect(readSavedViews(other, storage).views).toEqual([]);
+    expect(storage.getItem(savedViewsStorageKey(owner))).toBeNull();
+    expect(storage.getItem("unrelated")).toBe("keep");
+  });
+
+  it("never throws when storage is blocked or failing", () => {
+    expect(() => clearAllSavedViews(null)).not.toThrow();
+    const broken = {
+      get length(): number {
+        throw new Error("blocked");
+      },
+    } as unknown as Storage;
+    expect(() => clearAllSavedViews(broken)).not.toThrow();
   });
 });

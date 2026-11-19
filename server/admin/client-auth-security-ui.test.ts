@@ -177,6 +177,9 @@ describe("client auth security regressions", () => {
       LEGACY_AUTH_STORAGE_KEY,
       "synthetic-retired-entry"
     );
+    const savedViewsKey = "circles-admin:saved-views:v1:live:operator-x:owner";
+    window.localStorage.setItem(savedViewsKey, "[]");
+    window.localStorage.setItem("unrelated-preference", "keep");
 
     const { result } = renderHook(() => useAdmin());
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
@@ -188,6 +191,8 @@ describe("client auth security regressions", () => {
       logoutPromise = result.current.logout();
     });
     await waitFor(() => expect(logoutSignal).toBeDefined());
+    expect(window.localStorage.getItem(savedViewsKey)).toBeNull();
+    expect(window.localStorage.getItem("unrelated-preference")).toBe("keep");
     expect(result.current.data.connection.mode).toBe("demo");
     expect(result.current.busy).toBe(false);
     expect(window.localStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();

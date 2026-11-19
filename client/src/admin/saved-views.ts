@@ -47,6 +47,26 @@ function localStorageFor(storage?: Storage | null): Storage | null {
   }
 }
 
+/**
+ * Removes every saved-views key from this browser (all operators/roles/modes).
+ * Called on logout so a shared computer keeps no named filters or search terms
+ * from the previous operator. Never throws: logout must not depend on storage.
+ */
+export function clearAllSavedViews(storage?: Storage | null): void {
+  const target = localStorageFor(storage);
+  if (!target) return;
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < target.length; index += 1) {
+      const key = target.key(index);
+      if (key !== null && key.startsWith(`${STORAGE_PREFIX}:`)) keys.push(key);
+    }
+    for (const key of keys) target.removeItem(key);
+  } catch {
+    /* Storage may be blocked; there is nothing further to clear. */
+  }
+}
+
 function sanitizedViews(value: unknown): SavedViewsRead {
   if (!Array.isArray(value)) {
     return {
