@@ -11,6 +11,7 @@ import {
   enhancementTransaction,
   requireEnhancementActor,
 } from "./enhancement-auth";
+import { knownSpaceSql } from "./age-space-sql";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -234,7 +235,7 @@ async function requireCircleAuthority(
         AND source_user."openId" = $2::text
         AND membership.role::text IN ('owner', 'moderator')
         -- Teen/Adult separation: a circle with no established space is closed.
-        AND circle."ageSpace" IN ('teen', 'adult')
+        AND ${knownSpaceSql('circle."ageSpace"')}
       LIMIT 1`,
     [circleId, openId]
   );

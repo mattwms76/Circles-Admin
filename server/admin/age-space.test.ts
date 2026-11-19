@@ -6,6 +6,7 @@ import {
   assertReadScopeAgeSpace,
   isAgeSpaceConstraint,
 } from "./age-space";
+import { knownSpaceSql, postSpaceSql, sameSpaceSql } from "./age-space-sql";
 import { executeNativeAction, loadDataPage } from "./parity-service";
 import type {
   AdminIdentity,
@@ -108,21 +109,27 @@ describe("age-space contract readiness", () => {
 describe("read-scope guard", () => {
   const run = (rows: Row[]) => async () => rows;
 
-  it.each(["teen", "adult"])("allows an established %s space", async space => {
-    await expect(
-      assertReadScopeAgeSpace(
-        { resource: "circle", resourceId: 1 },
-        run([{ space }])
-      )
-    ).resolves.toBeUndefined();
-  });
+  it.each(["circle", "post", "stream", "case"] as const)(
+    "allows an established %s space",
+    async resource => {
+      await expect(
+        assertReadScopeAgeSpace(
+          { resource, resourceId: 1 },
+          run([{ allowed: true }])
+        )
+      ).resolves.toBeUndefined();
+    }
+  );
 
-  it.each([null, "", "under16", "child", "TEEN", 16])(
-    "denies unknown or under-16 space %j",
-    async space => {
+  it.each([false, null, undefined, "true", 1])(
+    "denies a target the database does not clearly allow (%j)",
+    async allowed => {
       for (const resource of ["circle", "post", "stream", "case"] as const) {
         await expect(
-          assertReadScopeAgeSpace({ resource, resourceId: 1 }, run([{ space }]))
+          assertReadScopeAgeSpace(
+            { resource, resourceId: 1 },
+            run([{ allowed }])
+          )
         ).rejects.toMatchObject({ status: 403 });
       }
     }
@@ -133,97 +140,70 @@ describe("read-scope guard", () => {
       assertReadScopeAgeSpace({ resource: "post", resourceId: 9 }, run([]))
     ).resolves.toBeUndefined();
   });
+
+  it("builds every guard from the shared space pieces", async () => {
+    const seen: string[] = [];
+    for (const resource of ["circle", "post", "stream", "case"] as const)
+      await assertReadScopeAgeSpace({ resource, resourceId: 1 }, async sql => {
+        seen.push(sql);
+        return [{ allowed: true }];
+      });
+    for (const sql of seen) expect(sql).toContain("IN ('teen','adult')");
+  });
 });
 
 describe("native-action guard", () => {
   const rows = (value: Row[]) => async () => value;
+  const allow = rows([{ allowed: true }]);
+  const deny = rows([{ allowed: false }]);
 
-  it("requires a known space for profile.correct", async () => {
+  it.each([
+    [{ type: "profile.correct", userId: 1 }],
+    [{ type: "circle", circleId: 1 }],
+    [{ type: "membership", circleId: 1, userId: 2 }],
+    [{ type: "moderation", circleId: 1, caseId: 3 }],
+    [{ type: "stream", streamId: 1 }],
+  ] as const)("allows or denies %j by the database verdict", async input => {
     await expect(
-      assertNativeActionAgeSpace(
-        { type: "profile.correct", userId: 1 },
-        rows([{ space: "teen" }])
-      )
+      assertNativeActionAgeSpace(input, allow)
     ).resolves.toBeUndefined();
+    await expect(assertNativeActionAgeSpace(input, deny)).rejects.toMatchObject(
+      { status: 403 }
+    );
     await expect(
-      assertNativeActionAgeSpace(
-        { type: "profile.correct", userId: 1 },
-        rows([{ space: null }])
-      )
+      assertNativeActionAgeSpace(input, rows([{ allowed: null }]))
     ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      assertNativeActionAgeSpace(input, rows([]))
+    ).resolves.toBeUndefined();
   });
 
-  it("requires the member to share the circle's established space", async () => {
-    const input = { type: "membership", circleId: 1, userId: 2 } as const;
-    await expect(
-      assertNativeActionAgeSpace(
-        input,
-        rows([{ circle_space: "teen", user_space: "teen" }])
-      )
-    ).resolves.toBeUndefined();
-    for (const row of [
-      { circle_space: "teen", user_space: "adult" },
-      { circle_space: "adult", user_space: "teen" },
-      { circle_space: "teen", user_space: null },
-      { circle_space: "teen", user_space: "under16" },
-      { circle_space: null, user_space: null },
-      { circle_space: "under16", user_space: "under16" },
-    ]) {
-      await expect(
-        assertNativeActionAgeSpace(input, rows([row]))
-      ).rejects.toMatchObject({ status: 403 });
-    }
-  });
-
-  it("denies circle actions on an unknown circle and pins by a mismatched author", async () => {
-    await expect(
-      assertNativeActionAgeSpace(
-        { type: "circle", circleId: 1 },
-        rows([{ space: null }])
-      )
-    ).rejects.toMatchObject({ status: 403 });
-    const responses: Row[][] = [
-      [{ space: "teen" }],
-      [{ space: "adult", circle_space: "teen" }],
-    ];
+  it("checks a pinned post's author against the circle only after the circle is allowed", async () => {
+    const calls: string[] = [];
+    const responses: Row[][] = [[{ allowed: true }], [{ allowed: false }]];
     await expect(
       assertNativeActionAgeSpace(
         { type: "circle", circleId: 1, pinnedPostId: 5 },
-        async () => responses.shift() ?? []
+        async sql => {
+          calls.push(sql);
+          return responses.shift() ?? [];
+        }
       )
     ).rejects.toMatchObject({ status: 403 });
-  });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toContain("age-space-guard:pin");
 
-  it("requires the case's circle and source post author to share a known space", async () => {
-    const input = { type: "moderation", circleId: 1, caseId: 3 } as const;
-    const base = { circle_space: "adult", post_id: 4, post_space: "adult" };
-    await expect(
-      assertNativeActionAgeSpace(input, rows([base]))
-    ).resolves.toBeUndefined();
-    await expect(
-      assertNativeActionAgeSpace(input, rows([{ ...base, post_space: "teen" }]))
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      assertNativeActionAgeSpace(input, rows([{ ...base, post_space: null }]))
-    ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      assertNativeActionAgeSpace(input, rows([{ ...base, circle_space: null }]))
-    ).rejects.toMatchObject({ status: 403 });
+    const denied: string[] = [];
     await expect(
       assertNativeActionAgeSpace(
-        input,
-        rows([{ ...base, post_id: null, post_space: null }])
-      )
-    ).resolves.toBeUndefined();
-  });
-
-  it("requires a known stream space", async () => {
-    await expect(
-      assertNativeActionAgeSpace(
-        { type: "stream", streamId: 1 },
-        rows([{ space: null }])
+        { type: "circle", circleId: 1, pinnedPostId: 5 },
+        async sql => {
+          denied.push(sql);
+          return [{ allowed: false }];
+        }
       )
     ).rejects.toMatchObject({ status: 403 });
+    expect(denied).toHaveLength(1);
   });
 });
 
@@ -251,10 +231,7 @@ describe("executeNativeAction age-space enforcement", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("never calls the native operation for a cross-space or unknown-space member", async () => {
-    for (const row of [
-      { circle_space: "teen", user_space: "adult" },
-      { circle_space: "adult", user_space: null },
-    ]) {
+    for (const row of [{ allowed: false }, { allowed: null }]) {
       const { pool, client } = nativePool([row]);
       await expect(
         executeNativeAction(pool, actor, approve, requestId)
@@ -270,9 +247,7 @@ describe("executeNativeAction age-space enforcement", () => {
   });
 
   it("calls the native operation when member and circle share a known space", async () => {
-    const { pool, client } = nativePool([
-      { circle_space: "teen", user_space: "teen" },
-    ]);
+    const { pool, client } = nativePool([{ allowed: true }]);
     await expect(
       executeNativeAction(pool, actor, approve, requestId)
     ).resolves.toMatchObject({ sourceApplied: true });
@@ -352,16 +327,7 @@ describe("executeNativeAction age-space enforcement", () => {
         if (sql.startsWith("SELECT o.id::text"))
           return [{ id: actor.operatorId }];
         if (sql.includes("FROM circles_admin.audit")) return [];
-        if (sql.includes(marker))
-          return [
-            {
-              space: null,
-              circle_space: null,
-              user_space: null,
-              subject_id: null,
-              post_id: null,
-            },
-          ];
+        if (sql.includes(marker)) return [{ allowed: false }];
         return [{}];
       });
       await expect(
@@ -470,7 +436,7 @@ describe("directory reads filter unknown, under-16 and mismatched subjects", () 
           },
         ];
       if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
-      if (sql.includes("age-space-guard")) return [{ space: "adult" }];
+      if (sql.includes("age-space-guard")) return [{ allowed: true }];
       return extra?.(sql, values) ?? [];
     });
   }
@@ -504,11 +470,10 @@ describe("directory reads filter unknown, under-16 and mismatched subjects", () 
     const postQuery = client.calls.find(call =>
       call.sql.includes("FROM circles_app.posts p")
     );
+    // The query embeds the shared post-space rule verbatim; the rule's
+    // behaviour is proven against a real database in tests/integration.
     expect(postQuery?.sql).toContain(
-      `CASE WHEN p."circleId" IS NULL THEN ap."ageSpace"`
-    );
-    expect(postQuery?.sql).toContain(
-      `WHEN ap."ageSpace" = c."ageSpace" THEN c."ageSpace" END IN ('teen','adult')`
+      knownSpaceSql(postSpaceSql("p", "c", "ap"))
     );
   });
 
@@ -539,7 +504,8 @@ describe("directory reads filter unknown, under-16 and mismatched subjects", () 
             },
           ];
         if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
-        if (sql.includes(`age-space-guard:${kind}`)) return [{ space: null }];
+        if (sql.includes(`age-space-guard:${kind}`))
+          return [{ allowed: false }];
         return [];
       });
       await expect(loadDataPage(pool, actor, query)).rejects.toMatchObject({
@@ -571,9 +537,7 @@ describe("directory reads filter unknown, under-16 and mismatched subjects", () 
         text =>
           text.includes("circles_app.memberships m") && text.includes("LIMIT $")
       );
-    expect(sql).toContain(
-      `mc."ageSpace" IN ('teen','adult') AND p."ageSpace" = mc."ageSpace"`
-    );
+    expect(sql).toContain(sameSpaceSql('p."ageSpace"', 'mc."ageSpace"'));
   });
 
   it.each([
