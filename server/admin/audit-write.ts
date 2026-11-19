@@ -47,3 +47,38 @@ export async function appendAudit(
     ]
   );
 }
+
+export const REQUEST_ID_REUSED_MESSAGE =
+  "request ID was already used for a different operation or payload";
+
+export type PriorRequest = {
+  action: string;
+  targetId: string;
+  /** NULL for rows written before the digest column existed. */
+  requestDigest: string | null;
+};
+
+/** The earlier audited use of this operator's request id, if any (the replay key). */
+export async function findPriorRequest(
+  client: AdminQueryClient,
+  operatorId: string,
+  requestId: string
+): Promise<PriorRequest | null> {
+  const result = await client.query(
+    `SELECT action, target_id, request_digest
+       FROM circles_admin.audit
+       WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
+       LIMIT 1`,
+    [operatorId, requestId]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    action: String(row.action),
+    targetId: String(row.target_id),
+    requestDigest:
+      row.request_digest === null || row.request_digest === undefined
+        ? null
+        : String(row.request_digest),
+  };
+}

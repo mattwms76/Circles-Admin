@@ -274,11 +274,6 @@ export const NATIVE_ACTIVE_SESSION_SQL = `SELECT o.id::text
          AND o.status = 'active'
        FOR UPDATE OF o, s`;
 
-export const NATIVE_PRIOR_REQUEST_SQL = `SELECT action, target_id, request_digest
-       FROM circles_admin.audit
-       WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
-       LIMIT 1`;
-
 export const NATIVE_REPLAY_SQL = `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::int,$7::int)`;
 
 export const MODERATION_EVIDENCE_SOURCE_SQL = `SELECT c.id, c."circleId", c."postId", c.status::text AS status,

@@ -1,4 +1,8 @@
-import { appendAudit } from "./audit-write";
+import {
+  REQUEST_ID_REUSED_MESSAGE,
+  appendAudit,
+  findPriorRequest,
+} from "./audit-write";
 import { inTransaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type {
@@ -366,34 +370,24 @@ export async function executeAdminAction(
       action.type === "operator.save" && !action.id && liveRole === "admin";
     if (!canAct(liveRole, action.type) && !canProvisionLinkedOperator)
       throw new AdminServiceError(403, "Your role cannot perform this action");
-    const prior = await rows(
-      client,
-      `SELECT action, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
-      [actor.operatorId, requestId]
-    );
+    const prior = await findPriorRequest(client, actor.operatorId, requestId);
     let target = actionTarget(action);
     const digest = payloadDigest(action);
-    if (prior[0]) {
+    if (prior) {
       // A replayed request ID is only idempotent for the identical operation. A
       // different action, target or payload under the same ID is refused, never
       // reported as an earlier success. Rows written before the digest column
       // existed (NULL digest) are compared by action and target only.
-      const priorDigest = prior[0].request_digest;
       if (
-        text(prior[0].action) !== action.type ||
-        text(prior[0].target_id) !== target.id ||
-        (priorDigest !== null &&
-          priorDigest !== undefined &&
-          text(priorDigest) !== digest)
+        prior.action !== action.type ||
+        prior.targetId !== target.id ||
+        (prior.requestDigest !== null && prior.requestDigest !== digest)
       ) {
-        throw new AdminServiceError(
-          409,
-          "request ID was already used for a different operation or payload"
-        );
+        throw new AdminServiceError(409, REQUEST_ID_REUSED_MESSAGE);
       }
       return {
-        action: text(prior[0].action) as AdminAction["type"],
-        targetId: text(prior[0].target_id),
+        action: prior.action as AdminAction["type"],
+        targetId: prior.targetId,
         idempotent: true,
         enforcement: "not-applicable",
       };
