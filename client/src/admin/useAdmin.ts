@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { applyDemoAction, createDemo } from "./demo";
+import { clearAllSavedViews } from "./saved-views";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
@@ -56,6 +57,7 @@ function removeLegacyAuthStorage() {
 
 function clearLocalAdminWorkspace() {
   removeLegacyAuthStorage();
+  clearAllSavedViews();
   try {
     demoStorage()?.removeItem(STORAGE_KEY);
   } catch {

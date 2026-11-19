@@ -99,10 +99,14 @@ function rawActionType(body: unknown): unknown {
 /** Registers only the standalone REST surface. Parent server startup owns mounting this function. */
 export function registerAdminRoutes(app: Express): void {
   app.get("/api/admin/status", (_req, res) => {
+    // Public and unauthenticated: report only whether live sign-in is
+    // available. Which setting is missing or invalid stays server-side.
     const status = adminDatabaseStatus();
     noStore(res).json({
       configured: status.configured,
-      message: status.message,
+      message: status.configured
+        ? "Live administration is available"
+        : "Live administration is not available. The isolated demo remains available.",
     });
   });
 

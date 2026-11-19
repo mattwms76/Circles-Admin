@@ -34,9 +34,28 @@ describe("admin REST route contract", () => {
       expect(response.headers.get("cache-control")).toBe("no-store");
       await expect(response.json()).resolves.toEqual({
         configured: false,
-        message: "Admin database credentials are not configured",
+        message:
+          "Live administration is not available. The isolated demo remains available.",
       });
     });
+  });
+
+  it("does not reveal which database setting is missing or invalid", async () => {
+    for (const url of [
+      "",
+      "not-a-url",
+      "postgres://postgres:secret@db.example/postgres",
+    ]) {
+      vi.stubEnv("CIRCLES_ADMIN_DATABASE_URL", url);
+      await withServer(async origin => {
+        const body = JSON.stringify(
+          await (await fetch(`${origin}/api/admin/status`)).json()
+        );
+        expect(body).not.toMatch(
+          /credential|invalid|database|secret|postgres/i
+        );
+      });
+    }
   });
 
   it("rejects an unauthenticated session without initializing a database connection", async () => {
