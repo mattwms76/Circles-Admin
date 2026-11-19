@@ -13,6 +13,12 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
+    include: [
+      "server/**/*.test.ts",
+      "server/**/*.spec.ts",
+      "tests/integration/**/*.test.ts",
+    ],
+    // The database-backed suite builds a disposable PostgreSQL cluster.
+    testTimeout: 30_000,
   },
 });
