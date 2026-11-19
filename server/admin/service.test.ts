@@ -154,6 +154,89 @@ describe("admin action transactions", () => {
     ).toBe(true);
   });
 
+  describe("request-ID replay is bound to the original payload", () => {
+    const brand = (appName: string) =>
+      ({
+        type: "settings.update",
+        value: { ...settings, appName },
+        note: "Update branding",
+      }) as const;
+    async function firstRun() {
+      const first = poolFor(sql => {
+        if (sql.includes("FROM circles_admin.operators WHERE id"))
+          return liveActor();
+        if (sql.includes("SELECT value FROM circles_admin.settings"))
+          return [{ value: settings }];
+        return [];
+      });
+      const id = requestId();
+      await executeAdminAction(first.pool, actor, brand("One"), id);
+      const insert = first.client.calls.find(call =>
+        call.sql.includes("INSERT INTO circles_admin.audit")
+      );
+      const values = insert?.values ?? [];
+      return {
+        id,
+        prior: {
+          action: values[5],
+          target_id: values[7],
+          request_digest: values[9],
+        },
+      };
+    }
+    function replayPool(prior: Record<string, unknown>) {
+      return poolFor(sql => {
+        if (sql.includes("FROM circles_admin.operators WHERE id"))
+          return liveActor();
+        if (sql.includes("FROM circles_admin.audit")) return [prior];
+        return [];
+      });
+    }
+
+    it("stores a SHA-256 digest of the payload with the audit row", async () => {
+      const { prior } = await firstRun();
+      expect(prior.request_digest).toMatch(/^[a-f0-9]{64}$/);
+    });
+
+    it("returns the earlier result for an identical replay without writing", async () => {
+      const { id, prior } = await firstRun();
+      const { pool, client } = replayPool(prior);
+      await expect(
+        executeAdminAction(pool, actor, brand("One"), id)
+      ).resolves.toMatchObject({ idempotent: true });
+      expect(client.calls.some(call => call.sql.includes("INSERT INTO"))).toBe(
+        false
+      );
+    });
+
+    it("refuses the same request ID carrying a different payload", async () => {
+      const { id, prior } = await firstRun();
+      const { pool, client } = replayPool(prior);
+      await expect(
+        executeAdminAction(pool, actor, brand("Two"), id)
+      ).rejects.toMatchObject({ status: 409 });
+      expect(client.calls.some(call => call.sql.includes("INSERT INTO"))).toBe(
+        false
+      );
+    });
+
+    it("refuses the same request ID for a different action type", async () => {
+      const { id, prior } = await firstRun();
+      const { pool } = replayPool({ ...prior, action: "operator.save" });
+      await expect(
+        executeAdminAction(pool, actor, brand("One"), id)
+      ).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("compares legacy rows with no digest by action and target only", async () => {
+      const { id, prior } = await firstRun();
+      const { pool } = replayPool({ ...prior, request_digest: null });
+      await expect(
+        executeAdminAction(pool, actor, brand("Two"), id)
+      ).resolves.toMatchObject({ idempotent: true });
+    });
+  });
+
   it("rejects feature and report-threshold changes even when legacy enforcement is true", async () => {
     for (const value of [
       { ...settings, maintenanceMode: true },
