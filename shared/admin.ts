@@ -1,4 +1,10 @@
-export type AdminRole = "owner" | "admin" | "moderator" | "analyst";
+/** The one list of console roles; every role check derives from it. */
+export const ADMIN_ROLES = ["owner", "admin", "moderator", "analyst"] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+export function isAdminRole(value: unknown): value is AdminRole {
+  return ADMIN_ROLES.includes(value as AdminRole);
+}
 export type PageKey =
   | "overview"
   | "users"
@@ -230,12 +236,28 @@ export const PAGE_TITLES: Record<PageKey, string> = {
   settings: "Settings",
   data: "Data & schema",
 };
+const OWNER_ADMIN: readonly AdminRole[] = ["owner", "admin"];
+const OPERATORS: readonly AdminRole[] = ["owner", "admin", "moderator"];
+
+/**
+ * Explicit allow-list per action. Deny by default: an action type that is not
+ * listed (it cannot be, the Record is exhaustive at compile time) or a role
+ * that is not recognised (a bad value from the database or a stale client) is
+ * refused. Analysts are read-only and appear nowhere.
+ */
+const ACTION_ROLES: Record<AdminAction["type"], readonly AdminRole[]> = {
+  "user.status": OWNER_ADMIN,
+  "user.verify": OWNER_ADMIN,
+  "circle.status": OWNER_ADMIN,
+  "post.status": OPERATORS,
+  "report.resolve": OPERATORS,
+  "stream.end": OPERATORS,
+  "settings.update": OWNER_ADMIN,
+  "operator.save": ["owner"],
+  "operator.revoke": ["owner"],
+};
+
 export function canAct(role: AdminRole, type: AdminAction["type"]): boolean {
-  if (role === "owner") return true;
-  if (role === "analyst") return false;
-  if (type.startsWith("operator.") || type === "settings.update")
-    return role === "admin" && type === "settings.update";
-  if (type.startsWith("user.") || type === "circle.status")
-    return role === "admin";
-  return true;
+  if (!Object.prototype.hasOwnProperty.call(ACTION_ROLES, type)) return false;
+  return ACTION_ROLES[type].includes(role);
 }

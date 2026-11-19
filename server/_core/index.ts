@@ -18,6 +18,7 @@ import { createHttpSecurityHeaders } from "./http-security";
 import { attachShutdown } from "./lifecycle";
 import { ENV } from "./env";
 import { isSessionSecretStrong } from "./runtime-mode";
+import { assertTrustedProxyConfiguration } from "./client-address";
 
 /** Refuse to start with a configured but weak session-signing secret. */
 function assertSessionSecretStrength(): void {
@@ -28,6 +29,7 @@ function assertSessionSecretStrength(): void {
 
 async function startServer() {
   assertSessionSecretStrength();
+  assertTrustedProxyConfiguration();
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
