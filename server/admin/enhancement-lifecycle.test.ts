@@ -12,10 +12,10 @@ vi.mock("../../client/src/admin/useData", async importOriginal => {
     await importOriginal<typeof import("../../client/src/admin/useData")>();
   return { ...original, adminDataFetch: mocks.fetch };
 });
-vi.mock("../../client/src/admin/ui", async importOriginal => {
+vi.mock("../../client/src/admin/csv", async importOriginal => {
   const original =
-    await importOriginal<typeof import("../../client/src/admin/ui")>();
-  return { ...original, downloadCsv: mocks.csv };
+    await importOriginal<typeof import("../../client/src/admin/csv")>();
+  return { ...original, exportCsv: mocks.csv };
 });
 afterEach(() => {
   cleanup();

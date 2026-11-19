@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/admin/ui";
-import { downloadCsv } from "@/admin/demo";
+import { exportCsv } from "@/admin/csv";
 import { type StatusFilter, titleCase } from "./common";
 
 export function PageHeader({
@@ -250,7 +250,7 @@ export function LoadedPageCsvButton({
       className="btn btn-secondary"
       type="button"
       disabled={!rows.length}
-      onClick={() => downloadCsv(filename, rows)}
+      onClick={() => exportCsv(filename, rows)}
     >
       <FileText aria-hidden="true" size={16} />
       Export loaded page CSV

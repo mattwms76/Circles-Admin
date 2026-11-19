@@ -547,26 +547,3 @@ export function applyDemoAction(
   });
   return next;
 }
-export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]);
-  const quote = (value: unknown) => {
-    let s = String(value ?? "");
-    if (/^[=+@\-\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replaceAll('"', '""')}"`;
-  };
-  const csv =
-    "\uFEFF" +
-    [
-      headers.map(quote).join(","),
-      ...rows.map(row => headers.map(h => quote(row[h])).join(",")),
-    ].join("\r\n");
-  const url = URL.createObjectURL(
-    new Blob([csv], { type: "text/csv;charset=utf-8;" })
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}

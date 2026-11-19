@@ -28,7 +28,7 @@ import {
   Eye,
 } from "lucide-react";
 import type { AdminSnapshot, AnalyticsPoint } from "@shared/admin";
-import { downloadCsv } from "@/admin/demo";
+import { exportCsv } from "@/admin/csv";
 import { ChartDataDisclosure } from "@/admin/ChartDataDisclosure";
 const num = (n: number) =>
   new Intl.NumberFormat("en", {
@@ -275,7 +275,7 @@ export default function Dashboard({
           <button
             className="btn btn-secondary"
             onClick={() =>
-              downloadCsv(
+              exportCsv(
                 `circles-${days}-day-analytics.csv`,
                 points.map(p => ({ ...p }))
               )
