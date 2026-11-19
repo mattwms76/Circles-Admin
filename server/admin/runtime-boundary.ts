@@ -1,3 +1,4 @@
+import { normalizedBoolean, normalizedWhitespace } from "./row-values";
 import type { AdminQueryClient } from "./types";
 
 type Row = Record<string, unknown>;
@@ -10,16 +11,6 @@ const EXPECTED_SEARCH_PATH =
   "search_path=pg_catalog, circles_admin, circles_app";
 const MAX_ROLE_EDGE_ROWS = 64;
 const MAX_INITIAL_OWNER_ROWS = 2;
-
-function normalizedBoolean(value: unknown): boolean {
-  return value === true || value === "t" || value === "true" || value === 1;
-}
-
-function normalizedWhitespace(value: unknown): string {
-  return String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function settings(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(normalizedWhitespace);

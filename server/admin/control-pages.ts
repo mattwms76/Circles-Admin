@@ -1,3 +1,4 @@
+import { date, escapeLike, rows, text, type Row } from "./row-values";
 import { inTransaction } from "./transaction";
 import type { AdminOperator, AdminRole, AuditEntry } from "@shared/admin";
 import { ENV } from "../_core/env";
@@ -36,22 +37,6 @@ export type AdminControlPage<T> = {
 type CurrentControlOperator = {
   role: AdminRole;
 };
-
-type Row = Record<string, unknown>;
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function date(value: unknown): string {
-  const parsed =
-    value instanceof Date
-      ? value
-      : new Date(typeof value === "string" ? value : 0);
-  return Number.isNaN(parsed.getTime())
-    ? new Date(0).toISOString()
-    : parsed.toISOString();
-}
 
 function pageInteger(
   value: unknown,
@@ -116,18 +101,6 @@ function parsePageQuery(value: unknown): ControlPageQuery {
     q: searchQuery(query.q),
     role: roleFilter(query.role),
   };
-}
-
-function escapeLike(value: string): string {
-  return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
-}
-
-async function rows(
-  client: AdminQueryClient,
-  sql: string,
-  values: readonly unknown[]
-): Promise<Row[]> {
-  return (await client.query(sql, values)).rows;
 }
 
 /**

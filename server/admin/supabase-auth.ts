@@ -1,3 +1,4 @@
+import { isRecord } from "./row-values";
 import { adminDatabaseStatus } from "../db";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { configuredAdminOrigins } from "./config";
@@ -49,10 +50,6 @@ export class SupabaseAdminAuthenticationError extends Error {
     super("Supabase administrator authentication was not accepted");
     this.name = "SupabaseAdminAuthenticationError";
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function exactProjectUrl(value: string | undefined): string | null {

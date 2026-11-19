@@ -1,3 +1,4 @@
+import { date, rows, text } from "./row-values";
 import {
   REQUEST_ID_REUSED_MESSAGE,
   appendAudit,
@@ -66,18 +67,6 @@ export class AdminServiceError extends Error {
   }
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-function date(value: unknown): string {
-  const parsed =
-    value instanceof Date
-      ? value
-      : new Date(typeof value === "string" ? value : 0);
-  return Number.isNaN(parsed.getTime())
-    ? new Date(0).toISOString()
-    : parsed.toISOString();
-}
 const EXTERNALLY_UNENFORCED_SETTING_KEYS = [
   "registrationsOpen",
   "circleCreationEnabled",
@@ -130,14 +119,6 @@ function settingsFrom(value: unknown, redactEmail: boolean): PlatformSettings {
       ? candidate.reportThreshold!
       : 3,
   };
-}
-
-async function rows(
-  client: AdminQueryClient,
-  sql: string,
-  values: readonly unknown[] = []
-) {
-  return (await client.query(sql, values)).rows;
 }
 
 function snapshotApplicationId(): string {

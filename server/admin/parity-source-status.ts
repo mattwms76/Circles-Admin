@@ -17,7 +17,7 @@ import {
 import { numeric } from "./parity-input";
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import { NATIVE_FUNCTIONS, SOURCE_CATALOG_SQL } from "./parity-sql";
-import type { Row } from "./parity-guards";
+import type { Row } from "./row-values";
 import type { AdminIdentity, AdminTransactionalPool } from "./types";
 
 function normalizeForCompare(value: unknown): string {
