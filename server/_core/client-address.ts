@@ -6,16 +6,42 @@ const MAX_TRUSTED_HOPS = 5;
 type Environment = NodeJS.ProcessEnv;
 
 /**
- * CIRCLES_ADMIN_TRUSTED_PROXY: unset/"false" = no proxy is trusted; "true" = one
- * trusted reverse proxy; an integer 1-5 = that many trusted proxy hops.
+ * CIRCLES_ADMIN_TRUSTED_PROXY: unset/"false"/"0" = no proxy is trusted; "true" =
+ * one trusted reverse proxy; an integer 1-5 = that many trusted proxy hops.
+ * Anything else (for example 6-9, "yes", "2.5") is a configuration mistake and
+ * throws, so a typo can never silently disable proxy handling and put every
+ * visitor behind the proxy's single shared sign-in budget.
  */
-export function trustedProxyHops(env: Environment = process.env): number {
+export function parseTrustedProxyHops(env: Environment = process.env): number {
   const raw = env.CIRCLES_ADMIN_TRUSTED_PROXY?.trim().toLowerCase();
   if (!raw || raw === "false" || raw === "0") return 0;
   if (raw === "true") return 1;
-  if (!/^[1-9]$/.test(raw)) return 0;
-  const hops = Number(raw);
-  return hops <= MAX_TRUSTED_HOPS ? hops : 0;
+  const hops = /^[1-9]$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isInteger(hops) || hops > MAX_TRUSTED_HOPS) {
+    throw new Error(
+      `CIRCLES_ADMIN_TRUSTED_PROXY must be unset, "false", "true", or an integer from 1 to ${MAX_TRUSTED_HOPS}`
+    );
+  }
+  return hops;
+}
+
+/** Startup check: refuses to boot on an invalid CIRCLES_ADMIN_TRUSTED_PROXY. */
+export function assertTrustedProxyConfiguration(
+  env: Environment = process.env
+): void {
+  parseTrustedProxyHops(env);
+}
+
+/**
+ * Request-time reader. The value is validated at startup; if it is somehow
+ * invalid here, trust nothing (the safe direction: X-Forwarded-For ignored).
+ */
+export function trustedProxyHops(env: Environment = process.env): number {
+  try {
+    return parseTrustedProxyHops(env);
+  } catch {
+    return 0;
+  }
 }
 
 function normalize(address: string): string {

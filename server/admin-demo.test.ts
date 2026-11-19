@@ -173,3 +173,35 @@ describe("explicitly isolated demo workspace", () => {
     expect(new Set(d.analytics.map(p => p.date)).size).toBe(90);
   });
 });
+
+describe("canAct is deny-by-default", () => {
+  it("refuses unrecognised roles and unlisted action types", () => {
+    for (const type of [
+      "user.status",
+      "post.status",
+      "settings.update",
+      "operator.save",
+    ] as const) {
+      expect(canAct("superuser" as never, type)).toBe(false);
+      expect(canAct(undefined as never, type)).toBe(false);
+    }
+    expect(canAct("owner", "constructor" as never)).toBe(false);
+    expect(canAct("admin", "__proto__" as never)).toBe(false);
+    expect(canAct("owner", "user.delete" as never)).toBe(false);
+  });
+
+  it("keeps analysts read-only", () => {
+    for (const type of [
+      "user.status",
+      "user.verify",
+      "circle.status",
+      "post.status",
+      "report.resolve",
+      "stream.end",
+      "settings.update",
+      "operator.save",
+      "operator.revoke",
+    ] as const)
+      expect(canAct("analyst", type)).toBe(false);
+  });
+});
