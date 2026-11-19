@@ -6,7 +6,7 @@
 - `server/admin/scoped-read-authority.test.ts`
 - `drizzle/migrations/0006_admin_scoped_read_authority.sql`
 - `scripts/rehearse-scoped-reads.ts`
-- `docs/phase01/DA-AUTH-01.md`
+- `docs/archive/phase01/DA-AUTH-01.md`
 
 The prior Phase 1 unit also established scoped wiring in `parity-service.ts`, structural readiness checks, and their tests. Those parent-integrated paths are intentionally not edited by this bounded repair.
 

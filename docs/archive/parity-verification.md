@@ -48,7 +48,7 @@ Supabase project `vvclcsqletcxzoaayqzq` was queried for bounded metadata only on
 - 27 RLS enabled/forced flag pairs;
 - 27 RLS policy command/role/permissiveness/USING/WITH CHECK definitions.
 
-The last five groups are 227 of 227 matching definitions. Source runtime role and client-denial expectations remain distinct from the still-uninstalled administrator roles. `docs/database-column-comparison.json` and `docs/database-contract-comparison.json` contain the compact result evidence, not user records. Source `NOT VALID` checks were preserved and are not misrepresented as historical-row audits.
+The last five groups are 227 of 227 matching definitions. Source runtime role and client-denial expectations remain distinct from the still-uninstalled administrator roles. `docs/archive/database-column-comparison.json` and `docs/archive/database-contract-comparison.json` contain the compact result evidence, not user records. Source `NOT VALID` checks were preserved and are not misrepresented as historical-row audits.
 
 ## Narrow reviewer corrections and regression proof
 

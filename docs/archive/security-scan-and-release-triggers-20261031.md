@@ -34,4 +34,4 @@ The workflow retains root and job permissions of `contents: read`. It is forbidd
 
 ## Deliberate deployment boundary
 
-No staging or production deployment step was configured. A real deployment must wait for a separately approved provider/target, protected environment and approval policy, restricted runtime secret management, approved HTTPS origin/TLS configuration, fresh owner-authorized catalog/readiness proof, initial-owner and MFA/provider-session readiness, and real-account acceptance checks. See `docs/production-activation-readiness-20261030.md` for the activation order.
+No staging or production deployment step was configured. A real deployment must wait for a separately approved provider/target, protected environment and approval policy, restricted runtime secret management, approved HTTPS origin/TLS configuration, fresh owner-authorized catalog/readiness proof, initial-owner and MFA/provider-session readiness, and real-account acceptance checks. See `docs/archive/production-activation-readiness-20261030.md` for the activation order.

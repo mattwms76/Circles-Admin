@@ -71,7 +71,7 @@ No provider calls or credentials were used. The deferred provider task in the in
   - Includes malformed/no-work `400` rejection release, accepted-socket peer handling (no X-Forwarded-For trust), peer-map bound, OAuth state/redirect guards, and Cloud Preview CSP compatibility.
 - `pnpm exec tsc --noEmit`
   - Passed.
-- `pnpm exec prettier --check server/_core/http-security.ts server/_core/rate-limit.ts server/_core/oauth.ts server/_core/http-security.test.ts docs/http-integration-repair.md`
+- `pnpm exec prettier --check server/_core/http-security.ts server/_core/rate-limit.ts server/_core/oauth.ts server/_core/http-security.test.ts docs/archive/http-integration-repair.md`
   - Passed after formatting.
-- `git diff --check -- server/_core/http-security.ts server/_core/rate-limit.ts server/_core/oauth.ts server/_core/http-security.test.ts docs/http-integration-repair.md`
+- `git diff --check -- server/_core/http-security.ts server/_core/rate-limit.ts server/_core/oauth.ts server/_core/http-security.test.ts docs/archive/http-integration-repair.md`
   - Passed.

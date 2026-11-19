@@ -2,7 +2,7 @@
 
 ## Current installation milestone
 
-**Historical base-install receipt:** the exact approved bundle SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5` was recorded as installed once as migration `20261027090357` on 27 October 2026. That receipt records eight administrator tables with FORCE RLS and zero native/runtime catalog-checker issues at the time. See `docs/approved-admin-installation-20261027.md`. **Do not rerun the first-install command for this milestone.**
+**Historical base-install receipt:** the exact approved bundle SHA256 `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5` was recorded as installed once as migration `20261027090357` on 27 October 2026. That receipt records eight administrator tables with FORCE RLS and zero native/runtime catalog-checker issues at the time. See `docs/archive/approved-admin-installation-20261027.md`. **Do not rerun the first-install command for this milestone.**
 
 **Branch-reported later-install history:** later the same day, a branch reported the four child foreign-key indexes, `circles_admin.review_handoffs`, `circles_admin.read_mobile_feature_settings()`, `circles_identity.provider_links`, and a `circles_admin_runtime` password. It also reported that no operator, MFA session, or deployment was created. These are not fresh current-catalog proof: a new owner-authorized catalog/readiness check is required before treating any of them as present. Feature toggles and `reportThreshold` stay unimplemented as mobile enforcement.
 
@@ -72,7 +72,7 @@ Do not drop `circles_admin` for routine rollback: it contains immutable audit an
 
 Before claiming full live parity, verify the real approved origin/account, unprovisioned-account denial, current metadata readiness, exact native circle role checks, safe isolated mutation/retry behavior and durable logout revocation. Those production activation and real-account checks remain open until actually performed.
 
-Current Phase 0/1 source and disposable-fixture validation is recorded in `docs/phase01/verification.md`; earlier historical test totals do not describe the current source. The base receipt records eight FORCE-RLS admin tables, while the runtime-password statement remains branch-reported until the fresh owner-authorized check. `CIRCLES_ADMIN_DATABASE_URL` is a deployment secret and is not stored in this repository. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.
+Current Phase 0/1 source and disposable-fixture validation is recorded in `docs/archive/phase01/verification.md`; earlier historical test totals do not describe the current source. The base receipt records eight FORCE-RLS admin tables, while the runtime-password statement remains branch-reported until the fresh owner-authorized check. `CIRCLES_ADMIN_DATABASE_URL` is a deployment secret and is not stored in this repository. Native stream force-end additionally requires the linked mobile user to already be an approved platform administrator; never promote it automatically during bootstrap.
 
 ## Phase 0/1 source read authorization
 

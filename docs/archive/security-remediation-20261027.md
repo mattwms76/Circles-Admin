@@ -292,7 +292,7 @@ Added bounded offline dependency/workload-aware index review. Primary/unique/FK/
 
 **Verified:** Five synthetic offline tests pass. The historical98 zero-scan notices remain observation-window/workload/reviewer/rollback decisions, not indexes safe to delete.
 
-**Source:** `scripts/review-unused-indexes.py`, `docs/security-unused-index-review-20261027.md`.
+**Source:** `scripts/review-unused-indexes.py`, `docs/archive/security-unused-index-review-20261027.md`.
 
 ### DB-DESIGN-06 — Publish receipt table has no primary key but has validated business uniqueness
 
@@ -302,7 +302,7 @@ Prepared007 is read-only catalog/aggregate preflight only. Existing publish-rece
 
 **Verified:** Synthetic PG17 preflight, shell syntax and read-only scan pass. No primary-key DDL is implemented; nullability/consumer/replication/owner decision remains required.
 
-**Source:** `integration/prepared-security-20261027/007_publish_receipt_primary_key.sql`, `docs/security-publish-key-20261027.md`.
+**Source:** `integration/prepared-security-20261027/007_publish_receipt_primary_key.sql`, `docs/archive/security-publish-key-20261027.md`.
 
 ### DEL-006 — No versioned CI or deploy-policy configuration is present in the repository
 
