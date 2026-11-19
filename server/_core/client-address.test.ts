@@ -96,5 +96,4 @@ describe("clientAddress", () => {
       ).toBe("203.0.113.8");
     }
   });
-
 });

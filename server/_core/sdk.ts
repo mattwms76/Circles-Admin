@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { AXIOS_TIMEOUT_MS, COOKIE_NAME } from "@shared/const";
-import axios, { type AxiosInstance } from "axios";
+import { COOKIE_NAME } from "@shared/const";
+import { type AxiosInstance } from "axios";
 import { parse as parseCookieHeader } from "cookie";
-import type { Request } from "express";
+import { type Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import { ADMIN_SESSION_TTL_MS } from "../admin/config";
 import {
@@ -14,30 +14,33 @@ import {
   requireAdminPool,
   revokeDurableAdminSessions,
 } from "../admin/store";
-import type { AdminIdentity, AdminOperatorRecord } from "../admin/types";
+import { type AdminIdentity, type AdminOperatorRecord } from "../admin/types";
 import { ENV } from "./env";
 import { isSessionSecretStrong } from "./runtime-mode";
-import type {
-  ExchangeTokenRequest,
-  ExchangeTokenResponse,
-  GetUserInfoResponse,
-  GetUserInfoWithJwtRequest,
-  GetUserInfoWithJwtResponse,
+import {
+  type ExchangeTokenResponse,
+  type GetUserInfoResponse,
+  type GetUserInfoWithJwtRequest,
+  type GetUserInfoWithJwtResponse,
 } from "./types/manusTypes";
+import {
+  GET_USER_INFO_WITH_JWT_PATH,
+  OAuthService,
+  createOAuthHttpClient,
+} from "./oauth-client";
 
-const EXCHANGE_TOKEN_PATH = "/webdev.v1.WebDevAuthPublicService/ExchangeToken";
-const GET_USER_INFO_PATH = "/webdev.v1.WebDevAuthPublicService/GetUserInfo";
-const GET_USER_INFO_WITH_JWT_PATH =
-  "/webdev.v1.WebDevAuthPublicService/GetUserInfoWithJwt";
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const SUPABASE_ADMIN_SESSION_TTL_MS = 30 * 60 * 1_000;
 
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
 export type SessionPayload = { openId: string; appId: string; name: string };
+
 type SignedAdminSession = SessionPayload & {
   sessionId: string;
   expiresAt: Date;
@@ -82,56 +85,6 @@ function operatorFromSupabaseHelper(
     lastActiveAt: null,
   };
 }
-
-class OAuthService {
-  constructor(private readonly client: AxiosInstance) {}
-
-  async getTokenByCode(
-    code: string,
-    state: string
-  ): Promise<ExchangeTokenResponse> {
-    const payload: ExchangeTokenRequest = {
-      clientId: ENV.appId,
-      grantType: "authorization_code",
-      code,
-      redirectUri: this.decodeState(state),
-    };
-    return (
-      await this.client.post<ExchangeTokenResponse>(
-        EXCHANGE_TOKEN_PATH,
-        payload
-      )
-    ).data;
-  }
-
-  async getUserInfoByToken(
-    token: ExchangeTokenResponse
-  ): Promise<GetUserInfoResponse> {
-    return (
-      await this.client.post<GetUserInfoResponse>(GET_USER_INFO_PATH, {
-        accessToken: token.accessToken,
-      })
-    ).data;
-  }
-
-  private decodeState(state: string): string {
-    try {
-      const decoded = Buffer.from(state, "base64").toString("utf8");
-      const parsed = JSON.parse(decoded) as { redirectUri?: unknown };
-      return typeof parsed.redirectUri === "string"
-        ? parsed.redirectUri
-        : decoded;
-    } catch {
-      return "";
-    }
-  }
-}
-
-const createOAuthHttpClient = (): AxiosInstance =>
-  axios.create({
-    baseURL: ENV.oAuthServerUrl,
-    timeout: AXIOS_TIMEOUT_MS,
-  });
 
 export class AdminAuthenticationError extends Error {
   constructor(message = "Administrative authentication is unavailable") {
