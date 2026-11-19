@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { ENV } from "../_core/env";
+import { payloadDigest } from "./request-digest";
 import {
   isReadBoundaryCapabilityIssue,
   nativeCapabilityIssues,
@@ -19,7 +21,6 @@ import {
   postSpaceSql,
   streamSpaceSql,
 } from "./age-space";
-import { createHash } from "node:crypto";
 import {
   MOBILE_SCHEMA,
   type DataPage,
@@ -515,13 +516,49 @@ export async function loadDataPage(
           { resource: context.resource, resourceId: context.resourceId },
           (sql, values) => safeRows(client, sql, values)
         );
-        return loadForCurrentReader(client, reader);
+        const result = await loadForCurrentReader(client, reader);
+        // Exact-scope reads expose private circle content. Record who read what
+        // in the same transaction; if the audit row cannot be written the read
+        // fails closed rather than going unrecorded. Row content is never copied.
+        await recordSensitiveRead(client, actor, reader, page, context, result);
+        return result;
       }
     );
   }
   return loadForCurrentReader(
     pool,
     await requireLiveReader(pool, actor, appId)
+  );
+}
+
+/** Immutable audit row for a scoped (private-content) source read. */
+async function recordSensitiveRead(
+  client: AdminQueryClient,
+  actor: AdminIdentity,
+  reader: LiveReader,
+  page: ParsedPageQuery,
+  context: ScopedReadContext,
+  result: DataPage
+): Promise<void> {
+  const id = randomUUID();
+  const note =
+    `Scoped source read: ${page.table} for ${context.resource} ${context.resourceId}; ` +
+    `offset ${page.offset}, limit ${page.limit}, ${result.rows.length} rows` +
+    (page.q ? ", search filter applied" : "");
+  await safeRows(
+    client,
+    `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, 'source.read', $6, $7, $8)`,
+    [
+      id,
+      actor.operatorId,
+      actor.name.slice(0, 120),
+      reader.operatorRole,
+      id,
+      page.table,
+      `${context.resource}:${context.resourceId}`,
+      note.slice(0, 500),
+    ]
   );
 }
 
@@ -1201,6 +1238,13 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
           400,
           "moderation decision must be keep or remove"
         );
+      // Removal permanently deletes the post (and its comments/reactions), so
+      // it needs a real written reason; "keep" may stay blank as in the source.
+      if (body.value === "remove" && codePointLength(note) < 10)
+        throw new AdminServiceError(
+          400,
+          "removing content needs a written reason of at least 10 characters"
+        );
       return {
         type,
         circleId: String(positiveId(body.circleId, "circle identifier")),
@@ -1222,19 +1266,8 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
   }
 }
 
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (isRecord(value)) {
-    return `{${Object.keys(value)
-      .sort()
-      .map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
 function requestDigest(action: ParsedNativeAction): string {
-  return createHash("sha256").update(stableJson(action), "utf8").digest("hex");
+  return payloadDigest(action);
 }
 
 function targetId(action: ParsedNativeAction): string {
@@ -1267,6 +1300,79 @@ function nativeContextValues(
     digest,
     note,
   ];
+}
+
+/**
+ * Removing content through moderation permanently deletes the post and its
+ * children in the source database. Before that happens, copy the evidence into
+ * the immutable circles_admin.moderation_evidence_archive in the SAME
+ * transaction: if the archive write fails, nothing is removed. The copy holds
+ * only what the runtime role may already read (post text/type/author/dates and
+ * the case summary), never reporter identity or media URLs.
+ */
+async function archiveModerationEvidence(
+  client: AdminTransactionClient,
+  actor: AdminIdentity,
+  action: Extract<ParsedNativeAction, { type: "moderation.resolve" }>,
+  requestId: string
+): Promise<void> {
+  const caseId = positiveId(action.id, "moderation case identifier");
+  const circleId = positiveId(action.circleId, "circle identifier");
+  const found = await safeRows(
+    client,
+    `SELECT c.id, c."circleId", c."postId", c.status::text AS status,
+            c."reportCount", c.reasons,
+            p.id AS "snapshotPostId", p."authorId" AS "postAuthorId", p."circleId" AS "postCircleId",
+            p.text AS "postText", p."mediaType"::text AS "postMediaType",
+            p."createdAt" AS "postCreatedAt", p."updatedAt" AS "postUpdatedAt"
+       FROM circles_app."moderationCases" c
+       LEFT JOIN circles_app.posts p ON p.id = c."postId" AND p."circleId" = c."circleId"
+      WHERE c.id = $1::int AND c."circleId" = $2::int`,
+    [caseId, circleId]
+  );
+  const row = found[0];
+  // Missing case, already-resolved case, or no live post: nothing is about to be
+  // deleted, so there is nothing to archive (the native routine decides the rest).
+  if (!row || row.status !== "open" || row.snapshotPostId == null) return;
+  const snapshot = {
+    caseId,
+    circleId,
+    postId: Number(row.snapshotPostId),
+    postAuthorId: Number(row.postAuthorId),
+    postText: String(row.postText ?? ""),
+    postMediaType: row.postMediaType == null ? null : String(row.postMediaType),
+    postCreatedAt: row.postCreatedAt,
+    postUpdatedAt: row.postUpdatedAt,
+    caseReportCount: Number(row.reportCount),
+    caseReasons: row.reasons,
+  };
+  await safeRows(
+    client,
+    `INSERT INTO circles_admin.moderation_evidence_archive
+       (id, request_id, actor_operator_id, case_id, circle_id, post_id, post_author_id,
+        post_text, post_media_type, post_created_at, post_updated_at,
+        case_report_count, case_reasons, decision_note, snapshot_digest)
+     VALUES ($1::uuid, $2::uuid, $3::uuid, $4::int, $5::int, $6::int, $7::int,
+             $8::text, $9::text, $10::timestamptz, $11::timestamptz,
+             $12::int, $13::jsonb, $14::text, $15::text)`,
+    [
+      randomUUID(),
+      requestId,
+      actor.operatorId,
+      caseId,
+      circleId,
+      snapshot.postId,
+      snapshot.postAuthorId,
+      snapshot.postText,
+      snapshot.postMediaType,
+      snapshot.postCreatedAt,
+      snapshot.postUpdatedAt,
+      snapshot.caseReportCount,
+      JSON.stringify(snapshot.caseReasons ?? []),
+      action.note,
+      payloadDigest(snapshot),
+    ]
+  );
 }
 
 async function callNativeOperation(
@@ -1521,6 +1627,14 @@ export async function executeNativeAction(
     // Teen/Adult separation: deny before any source effect, inside the same
     // SERIALIZABLE transaction as the operation itself.
     await guardNativeActionAgeSpace(client, action);
+    if (action.type === "moderation.resolve" && action.value === "remove") {
+      await archiveModerationEvidence(
+        client,
+        actor,
+        action,
+        normalizedRequestId
+      );
+    }
     await callNativeOperation(
       client,
       actor,

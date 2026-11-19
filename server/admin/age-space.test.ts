@@ -323,7 +323,7 @@ describe("executeNativeAction age-space enforcement", () => {
         circleId: "7",
         id: "3",
         value: "remove",
-        note: "",
+        note: "Removing violating post",
       },
       "native_moderation_resolve",
       "age-space-guard:moderation",

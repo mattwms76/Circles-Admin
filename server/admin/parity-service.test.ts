@@ -418,6 +418,20 @@ describe("safe source data pages", () => {
       )
     ).toBe(true);
     expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    const readAudit = client.calls.find(call =>
+      call.sql.includes("INSERT INTO circles_admin.audit")
+    );
+    expect(readAudit).toBeDefined();
+    expect(readAudit?.sql).toContain("'source.read'");
+    expect(readAudit?.values?.[3]).toBe("moderator");
+    expect(readAudit?.values?.[5]).toBe("posts");
+    expect(readAudit?.values?.[6]).toBe("circle:44");
+    expect(String(readAudit?.values?.[7])).not.toContain("private scoped post");
+    expect(
+      client.calls.findIndex(call =>
+        call.sql.includes("INSERT INTO circles_admin.audit")
+      )
+    ).toBeLessThan(client.calls.length - 1);
     expect(client.released).toBe(true);
   });
 
@@ -851,6 +865,123 @@ describe("native actions", () => {
       ).rejects.toMatchObject({ status: 400 });
     }
     expect(rejected.client.calls).toHaveLength(0);
+  });
+});
+
+describe("moderation removal evidence", () => {
+  const requestId = "0b6f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b";
+  const removal = {
+    type: "moderation.resolve" as const,
+    circleId: "7",
+    id: "9",
+    value: "remove" as const,
+    note: "Harassment of another member",
+  };
+  const openCase = {
+    id: 9,
+    circleId: 7,
+    postId: 31,
+    status: "open",
+    reportCount: 3,
+    reasons: ["harassment"],
+    snapshotPostId: 31,
+    postAuthorId: 12,
+    postCircleId: 7,
+    postText: "offending text",
+    postMediaType: "text",
+    postCreatedAt: new Date("2026-11-01T10:00:00Z"),
+    postUpdatedAt: new Date("2026-11-01T10:00:00Z"),
+  };
+  const responder = (caseRows: Row[]) => (sql: string) => {
+    if (sql.startsWith("SELECT o.id::text")) return [{ id: actor.operatorId }];
+    if (sql.includes("FROM circles_admin.audit")) return [];
+    if (sql.includes('FROM circles_app."moderationCases" c')) return caseRows;
+    if (sql.includes("native_moderation_resolve")) return [{}];
+    return [];
+  };
+
+  it("refuses a removal without a written reason before any database work", async () => {
+    for (const note of ["", "   ", "too short"]) {
+      const { pool, client } = poolFor(() => []);
+      await expect(
+        executeNativeAction(pool, actor, { ...removal, note }, requestId)
+      ).rejects.toMatchObject({ status: 400 });
+      expect(client.calls).toHaveLength(0);
+    }
+  });
+
+  it("archives the post and case before the removal runs, in the same transaction", async () => {
+    const { pool, client } = poolFor(responder([openCase]));
+    await expect(
+      executeNativeAction(pool, actor, removal, requestId)
+    ).resolves.toMatchObject({ sourceApplied: true });
+    const sqls = client.calls.map(call => call.sql);
+    const archive = sqls.findIndex(sql =>
+      sql.includes("INSERT INTO circles_admin.moderation_evidence_archive")
+    );
+    const remove = sqls.findIndex(sql =>
+      sql.includes("native_moderation_resolve")
+    );
+    expect(archive).toBeGreaterThan(0);
+    expect(remove).toBeGreaterThan(archive);
+    expect(sqls.at(-1)).toBe("COMMIT");
+    const values = client.calls[archive]?.values ?? [];
+    expect(values).toContain("offending text");
+    expect(values).toContain("Harassment of another member");
+    expect(values.at(-1)).toMatch(/^[a-f0-9]{64}$/);
+    // Never copies reporter identity or the subject user.
+    expect(sqls[archive]).not.toContain("reporterId");
+    expect(
+      sqls.some(
+        sql => sql.includes('"subjectUserId"') && sql.includes("SELECT")
+      )
+    ).toBe(false);
+  });
+
+  it("does not remove anything when the archive write fails", async () => {
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("INSERT INTO circles_admin.moderation_evidence_archive"))
+        throw new Error("archive unavailable");
+      return responder([openCase])(sql);
+    });
+    await expect(
+      executeNativeAction(pool, actor, removal, requestId)
+    ).rejects.toBeDefined();
+    expect(
+      client.calls.some(call => call.sql.includes("native_moderation_resolve"))
+    ).toBe(false);
+    expect(client.calls.map(call => call.sql)).toContain("ROLLBACK");
+  });
+
+  it.each([
+    ["an already resolved case", { ...openCase, status: "removed" }],
+    [
+      "a case whose post is already gone",
+      { ...openCase, snapshotPostId: null },
+    ],
+  ])("archives nothing for %s", async (_label, row) => {
+    const { pool, client } = poolFor(responder([row]));
+    await executeNativeAction(pool, actor, removal, requestId);
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("moderation_evidence_archive")
+      )
+    ).toBe(false);
+  });
+
+  it("does not archive for a keep decision", async () => {
+    const { pool, client } = poolFor(responder([openCase]));
+    await executeNativeAction(
+      pool,
+      actor,
+      { ...removal, value: "keep", note: "" },
+      requestId
+    );
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("moderation_evidence_archive")
+      )
+    ).toBe(false);
   });
 });
 

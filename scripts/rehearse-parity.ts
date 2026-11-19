@@ -950,10 +950,33 @@ try {
         circleId: "10",
         id: "103",
         value: "remove",
-        note: blankNote,
+        note: "Removed for harassment",
       };
+      // Removal needs a written reason; a blank note is refused before any effect.
+      await assert.rejects(run({ ...remove, note: blankNote }, randomUUID()), {
+        status: 400,
+      });
       const removed = await run(remove, randomUUID());
       assert.equal(removed.sourceApplied, true);
+      const archived = (
+        await owner.query(
+          `SELECT post_id,post_text,decision_note,case_id FROM circles_admin.moderation_evidence_archive WHERE case_id=103`
+        )
+      ).rows;
+      assert.equal(archived.length, 1);
+      assert.equal(archived[0].post_id, 14);
+      assert.equal(archived[0].decision_note, "Removed for harassment");
+      assert.equal(archived[0].post_text.length > 0, true);
+      await assert.rejects(
+        owner.query(
+          `UPDATE circles_admin.moderation_evidence_archive SET post_text='x' WHERE case_id=103`
+        )
+      );
+      await assert.rejects(
+        owner.query(
+          `DELETE FROM circles_admin.moderation_evidence_archive WHERE case_id=103`
+        )
+      );
       const removedHistory = (
         await owner.query(
           `SELECT c.status,c."postId",a.note,(SELECT count(*)::int FROM circles_app.posts p WHERE p.id=14) AS post_count,(SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId"=14) AS comment_count FROM circles_app."moderationCases" c JOIN circles_app."moderationActions" a ON a."caseId"=c.id WHERE c.id=103 LIMIT 1`
@@ -961,7 +984,7 @@ try {
       ).rows[0];
       assert.equal(removedHistory.status, "removed");
       assert.equal(removedHistory.postId, null);
-      assert.equal(removedHistory.note, "");
+      assert.equal(removedHistory.note, "Removed for harassment");
       assert.equal(removedHistory.post_count, 0);
       assert.equal(removedHistory.comment_count, 0);
       await assert.rejects(
