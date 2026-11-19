@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import DataWorkspace, {
+import DataWorkspace from "../../client/src/pages/admin/DataWorkspace";
+import {
   isPrivateColumn,
   mediaSafeExportRows,
-} from "../../client/src/pages/admin/DataWorkspace";
+} from "../../client/src/pages/admin/data-workspace/model";
 import Operations from "../../client/src/pages/admin/Operations";
 import { createDemo } from "../../client/src/admin/demo";
 import { MOBILE_SCHEMA } from "../../shared/parity";
