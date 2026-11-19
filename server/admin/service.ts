@@ -9,6 +9,7 @@ import type {
 } from "@shared/admin";
 import { canAct } from "@shared/admin";
 import { ENV } from "../_core/env";
+import { payloadDigest } from "./request-digest";
 import {
   isRetiredLiveAdminActionType,
   retiredLiveAdminActionMessage,
@@ -372,11 +373,29 @@ export async function executeAdminAction(
       throw new AdminServiceError(403, "Your role cannot perform this action");
     const prior = await rows(
       client,
-      `SELECT action, target_id FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
+      `SELECT action, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
       [actor.operatorId, requestId]
     );
     let target = actionTarget(action);
+    const digest = payloadDigest(action);
     if (prior[0]) {
+      // A replayed request ID is only idempotent for the identical operation. A
+      // different action, target or payload under the same ID is refused, never
+      // reported as an earlier success. Rows written before the digest column
+      // existed (NULL digest) are compared by action and target only.
+      const priorDigest = prior[0].request_digest;
+      if (
+        text(prior[0].action) !== action.type ||
+        text(prior[0].target_id) !== target.id ||
+        (priorDigest !== null &&
+          priorDigest !== undefined &&
+          text(priorDigest) !== digest)
+      ) {
+        throw new AdminServiceError(
+          409,
+          "request ID was already used for a different operation or payload"
+        );
+      }
       await client.query("COMMIT");
       return {
         action: text(prior[0].action) as AdminAction["type"],
@@ -552,7 +571,7 @@ export async function executeAdminAction(
       throw new AdminServiceError(400, "Unsupported administrative action");
     }
     await client.query(
-      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)`,
+      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10)`,
       [
         randomUUID(),
         actor.operatorId,
@@ -563,6 +582,7 @@ export async function executeAdminAction(
         target.kind,
         target.id,
         action.note,
+        digest,
       ]
     );
     await client.query("COMMIT");
