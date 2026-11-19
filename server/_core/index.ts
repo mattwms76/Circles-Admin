@@ -69,9 +69,9 @@ async function startServer() {
   app.use("/api", (_req, res) =>
     res.status(404).json({ error: "API endpoint not found" })
   );
-  if (process.env.NODE_ENV === "development") await setupVite(app, server);
+  if (ENV.isDevelopment) await setupVite(app, server);
   else serveStatic(app);
-  const port = Number(process.env.PORT || "3000");
+  const port = Number(ENV.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("Invalid PORT");
   server.on("error", error => {
