@@ -1,0 +1,47 @@
+# PROPOSED CI job (not active). The token used for this branch could not push
+# changes under .github/workflows (missing `workflow` scope). To enable it, paste
+# this job under `jobs:` in .github/workflows/security.yml, ahead of `validate:`.
+# It runs scripts/rehearse-admin.sh against a throwaway local PostgreSQL 17
+# cluster (no TCP listener, no credentials). Not yet run on GitHub.
+jobs:
+  rehearse-postgres:
+    name: Rehearse database security on a disposable PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.14.0
+
+      - name: Enable the package-manager version declared by the repository
+        run: corepack enable && corepack prepare pnpm@10.34.5 --activate
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install PostgreSQL 17 server binaries (never started as a service)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-17
+          sudo systemctl stop postgresql || true
+          /usr/lib/postgresql/17/bin/postgres --version
+
+      # The script creates a throwaway cluster in /tmp with no TCP listener and
+      # refuses any real database. Credentials are not provided to this job.
+      - name: Run the disposable-database rehearsals
+        env:
+          REHEARSE_APP_BOUND_NATIVE: "1"
+          REHEARSE_PHASE01: "1"
+          REHEARSE_FEATURE_READER: "1"
+          REHEARSE_ADMIN_ENHANCEMENTS: "1"
+          POSTGRES_BIN: /usr/lib/postgresql/17/bin
+        run: bash scripts/rehearse-admin.sh
