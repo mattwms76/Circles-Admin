@@ -9,14 +9,11 @@
   ],
   "files": [
     "package.json",
-    "drizzle/schema.ts",
     "server/db.ts",
-    "server/routers.ts",
     "client/index.html",
     "client/src/App.tsx",
     "client/src/admin/useAdmin.ts",
-    "client/src/pages/admin/Dashboard.tsx",
-    "server/auth.logout.test.ts"
+    "client/src/pages/admin/Dashboard.tsx"
   ],
   "source": {
     "repository": "manus-ai/manus-sandbox",

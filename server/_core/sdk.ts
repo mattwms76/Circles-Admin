@@ -4,8 +4,6 @@ import axios, { type AxiosInstance } from "axios";
 import { parse as parseCookieHeader } from "cookie";
 import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
-import type { User } from "../../drizzle/schema";
-import { operatorToLegacyUser } from "../db";
 import { ADMIN_SESSION_TTL_MS } from "../admin/config";
 import {
   createDurableAdminSession,
@@ -509,19 +507,6 @@ class SDKServer {
       loginMethod,
     } as GetUserInfoWithJwtResponse;
   }
-
-  /** Legacy tRPC context sees only an already-authorized admin operator, never a mobile user row. */
-  async authenticateRequest(req: Request): Promise<AuthenticatedUser> {
-    const actor = await this.authenticateAdminRequest(req);
-    return operatorToLegacyUser({
-      openId: actor.openId ?? "",
-      name: actor.name,
-      email: actor.email,
-      role: actor.role,
-    }) as AuthenticatedUser;
-  }
 }
 
-/** Retained so scheduled task callers continue to compile; admin auth never synthesizes a cron user. */
-export type AuthenticatedUser = User & { taskUid?: string; isCron?: boolean };
 export const sdk = new SDKServer();

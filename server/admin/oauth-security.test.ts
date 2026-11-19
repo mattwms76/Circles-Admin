@@ -3,7 +3,6 @@ import express from "express";
 import { registerOAuthRoutes } from "../_core/oauth";
 import { registerAdminRoutes } from "./routes";
 import { sdk } from "../_core/sdk";
-import { operatorToLegacyUser } from "../db";
 import {
   encodeOAuthState,
   OAUTH_STATE_COOKIE,
@@ -140,19 +139,6 @@ describe("OAuth and legacy boundary security", () => {
         expect(response.headers.get("set-cookie")).toBeNull();
         expect(revoke).not.toHaveBeenCalled();
       });
-    }
-  );
-  it.each(["moderator", "analyst"] as const)(
-    "does not flatten %s into a privileged legacy role",
-    role => {
-      expect(
-        operatorToLegacyUser({
-          openId: "fixture",
-          name: "Fixture",
-          email: "fixture@example.com",
-          role,
-        }).role
-      ).toBe("user");
     }
   );
 });

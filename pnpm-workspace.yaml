@@ -16,7 +16,6 @@ overrides:
   vite>picomatch: 4.0.4
   vite>postcss: 8.5.23
   vite>rollup: 4.59.0
-  "@esbuild-kit/core-utils>esbuild": 0.25.10
   "@vitejs/plugin-react>@babel/core": 7.29.6
   "@tailwindcss/node>source-map-js": 1.2.2
   "@tailwindcss/oxide>tar": 7.5.21
