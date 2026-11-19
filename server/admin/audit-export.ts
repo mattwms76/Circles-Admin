@@ -1,3 +1,4 @@
+import { text } from "./row-values";
 import { appendAudit } from "./audit-write";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { AuditEntry, AdminRole } from "@shared/admin";
@@ -44,10 +45,6 @@ type ParsedAuditExportInput = Omit<AuditExportRequest, "cursor"> & {
 };
 
 type AuditRow = Record<string, unknown>;
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function isCanonicalUtc(value: string, pattern: RegExp): boolean {
   if (!pattern.test(value)) return false;

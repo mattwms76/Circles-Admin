@@ -1,6 +1,7 @@
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import type { MobileTable, NativeAction } from "@shared/parity";
 import { payloadDigest } from "./request-digest";
+import { isRecord } from "./row-values";
 import { AdminServiceError } from "./service";
 
 /**
@@ -27,10 +28,6 @@ export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export const POSITIVE_ID = /^[1-9][0-9]{0,9}$/;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function asString(value: unknown, field: string): string {
   if (typeof value !== "string")
@@ -97,10 +94,6 @@ export function assertUuid(value: string | undefined): string {
   if (!value || !UUID.test(value))
     throw new AdminServiceError(400, "A UUID request ID is required");
   return value.toLowerCase();
-}
-
-export function escapeLike(value: string): string {
-  return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
 export function numeric(value: unknown): number {

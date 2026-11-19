@@ -1,3 +1,4 @@
+import { isRecord } from "./row-values";
 import {
   REVIEW_HANDOFFS_MAX_LIMIT,
   type ReviewHandoffAction,
@@ -39,10 +40,6 @@ type CircleAuthority = {
 type PgConcurrencyError = {
   code?: unknown;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function sourceId(value: unknown, field: string): number {
   if (typeof value !== "string" || !/^[1-9][0-9]{0,9}$/.test(value)) {

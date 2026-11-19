@@ -1,3 +1,4 @@
+import { text } from "./row-values";
 import { appendAudit } from "./audit-write";
 import {
   createCipheriv,
@@ -42,10 +43,6 @@ const CURSOR_KEY_INFO = Buffer.from(
   "circladmin/session-posture/team-cursor/aes-256-gcm",
   "utf8"
 );
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function nonNegativeCount(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);

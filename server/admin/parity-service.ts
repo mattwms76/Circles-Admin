@@ -10,8 +10,6 @@ import { TABLE_POLICIES } from "@shared/parity-policy";
 import { assertReadScopeAgeSpace } from "./age-space";
 import {
   assertUuid,
-  escapeLike,
-  isRecord,
   numeric,
   parseNativeAction,
   parsePageQuery,
@@ -35,7 +33,6 @@ import {
   nativeError,
   readerError,
   type LiveReader,
-  type Row,
 } from "./parity-guards";
 import {
   AGGREGATE_SQL,
@@ -52,6 +49,7 @@ import {
   type ListSpec,
 } from "./parity-sql";
 import { sourceParityStatus } from "./parity-source-status";
+import { escapeLike, isRecord, type Row } from "./row-values";
 import { payloadDigest } from "./request-digest";
 import {
   type ScopedReadContext,

@@ -1,3 +1,4 @@
+import { normalizedBoolean, normalizedWhitespace } from "./row-values";
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import type { AdminQueryClient } from "./types";
 import { runtimeBoundaryIssues } from "./runtime-boundary";
@@ -199,16 +200,6 @@ export function isReadBoundaryCapabilityIssue(issue: string): boolean {
 
 function relationKey(schema: unknown, table: unknown): string {
   return `${String(schema)}.${String(table)}`;
-}
-
-function normalizedWhitespace(value: unknown): string {
-  return String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function normalizedBoolean(value: unknown): boolean {
-  return value === true || value === "t" || value === "true" || value === 1;
 }
 
 function settings(value: unknown): string[] {

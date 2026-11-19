@@ -9,6 +9,7 @@ import {
 import { CIRCLE_MEMBERSHIP_ROLE_SQL, LIVE_READER_SQL } from "./parity-sql";
 import type { ScopedReadContext } from "./scoped-read-authority";
 import { AdminServiceError } from "./service";
+import type { Row } from "./row-values";
 import type { AdminIdentity, AdminQueryClient } from "./types";
 
 /**
@@ -17,7 +18,6 @@ import type { AdminIdentity, AdminQueryClient } from "./types";
  * Teen/Adult guard dispatch. Authority is never cached here.
  */
 
-export type Row = Record<string, unknown>;
 export type SourceRole = "user" | "admin" | null;
 export type LiveReader = {
   operatorRole: AdminIdentity["role"];
