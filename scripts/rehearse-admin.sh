@@ -85,6 +85,10 @@ if [[ "$APP_BOUND_NATIVE" == "1" ]]; then
   run_psql -q -f "$ROOT/integration/proposed-mobile-age-space.sql" >/dev/null
   run_psql -q -c 'ALTER TABLE circles_app.profiles ALTER COLUMN "ageSpace" SET DEFAULT '"'"'adult'"'"'; ALTER TABLE circles_app.circles ALTER COLUMN "ageSpace" SET DEFAULT '"'"'adult'"'"';'
   run_psql -q -f "$ROOT/drizzle/migrations/0007_age_space_read_grants.sql" >/dev/null
+  # Phase 3 successor migrations (fixture only): digest column is idempotent
+  # after the approved installer; archive table backs moderation removals.
+  run_psql -q -f "$ROOT/drizzle/migrations/0008_audit_request_digest.sql" >/dev/null
+  run_psql -q -f "$ROOT/drizzle/migrations/0010_moderation_evidence_archive.sql" >/dev/null
   echo "App-bound fixture catalog prepared with PostgreSQL 17: $PG_VERSION"
 else
   if [[ "${REHEARSE_SECURITY_BUNDLE:-0}" == "1" ]]; then
@@ -125,6 +129,7 @@ if [[ "${REHEARSE_FEATURE_READER:-0}" == "1" ]]; then
 fi
 if [[ "${REHEARSE_ADMIN_ENHANCEMENTS:-0}" == "1" ]]; then
   run_psql -q -f "$ROOT/drizzle/migrations/0004_admin_review_handoffs.sql" >/dev/null
+  run_psql -q -f "$ROOT/drizzle/migrations/0009_review_handoff_restrict.sql" >/dev/null
   run_rehearsal scripts/rehearse-review-handoffs.ts
   run_rehearsal scripts/rehearse-admin-enhancements.ts
 fi

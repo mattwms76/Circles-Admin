@@ -835,6 +835,13 @@ function NativeActionEditor({
     ) {
       return "Resolution note must contain at most 500 code points.";
     }
+    if (
+      action === "moderation.resolve" &&
+      resolution === "remove" &&
+      codePointLength(moderationNote.trim()) < 10
+    ) {
+      return "Removing content permanently deletes it; enter a written reason of at least 10 characters.";
+    }
     if (action === "stream.forceEnd" && sourceStatus !== "live")
       return "Only a source stream with status live can be force-ended.";
     return "";
@@ -1074,7 +1081,10 @@ function NativeActionEditor({
                 </label>
                 <label className="field">
                   <span className="field-label">
-                    Resolution note (optional)
+                    Resolution note{" "}
+                    {resolution === "remove"
+                      ? "(required to remove)"
+                      : "(optional)"}
                   </span>
                   <textarea
                     className="input"
@@ -1084,8 +1094,9 @@ function NativeActionEditor({
                     aria-describedby="moderation-note-help"
                   />
                   <span id="moderation-note-help" className="field-help">
-                    Optional source decision note. Whitespace becomes blank; use
-                    at most 500 Unicode code points.
+                    Optional when keeping. Removing a post needs a written
+                    reason of at least 10 characters; the post is archived
+                    before it is deleted. Use at most 500 Unicode code points.
                   </span>
                 </label>
               </>

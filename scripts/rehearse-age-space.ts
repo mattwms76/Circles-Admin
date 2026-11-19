@@ -226,6 +226,54 @@ try {
   );
 
   await check(
+    "a scoped (private-content) read writes an immutable source.read audit row without row content",
+    async () => {
+      const before = (
+        await owner.query(
+          `SELECT count(*)::int AS n FROM circles_admin.audit WHERE action='source.read'`
+        )
+      ).rows[0].n;
+      await loadDataPage(runtime, actor, {
+        table: "posts",
+        scope: String(TEEN_CIRCLE),
+        q: "AGESPACE",
+        limit: "50",
+      });
+      const rows = (
+        await owner.query(
+          `SELECT target_kind,target_id,note,actor_role FROM circles_admin.audit WHERE action='source.read' ORDER BY created_at DESC LIMIT 1`
+        )
+      ).rows;
+      const after = (
+        await owner.query(
+          `SELECT count(*)::int AS n FROM circles_admin.audit WHERE action='source.read'`
+        )
+      ).rows[0].n;
+      assert.equal(after, before + 1);
+      assert.equal(rows[0].target_kind, "posts");
+      assert.equal(rows[0].target_id, `circle:${TEEN_CIRCLE}`);
+      assert(!String(rows[0].note).includes("AGESPACE teen circle"));
+      // A denied scoped read leaves no audit row.
+      await assert.rejects(
+        loadDataPage(runtime, actor, {
+          table: "posts",
+          scope: String(UNKNOWN_CIRCLE),
+          limit: "10",
+        }),
+        { status: 403 }
+      );
+      assert.equal(
+        (
+          await owner.query(
+            `SELECT count(*)::int AS n FROM circles_admin.audit WHERE action='source.read'`
+          )
+        ).rows[0].n,
+        after
+      );
+    }
+  );
+
+  await check(
     "circle membership lists contain only members who share the circle's space",
     async () => {
       const members = await loadDataPage(runtime, actor, {
