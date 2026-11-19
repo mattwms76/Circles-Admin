@@ -337,6 +337,23 @@ describe("safe source data pages", () => {
     expect(readerQuery?.values?.at(-1)).toBe("current-admin-app");
   });
 
+  it("tells the operator that global aggregates cover both age spaces", async () => {
+    const { pool } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("FROM circles_app.follows"))
+          return [{ total: 3, createdToday: 1 }];
+        return [];
+      })
+    );
+    const page = await loadDataPage(pool, actor, {
+      table: "follows",
+      offset: "0",
+      limit: "20",
+    });
+    expect(page.notice).toContain("Teen and Adult spaces combined");
+  });
+
   it("denies a scoped source page through the helper before any projection", async () => {
     const { pool, client } = poolFor(
       sourceThen(sql =>
