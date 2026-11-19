@@ -231,6 +231,8 @@ async function requireCircleAuthority(
       WHERE membership."circleId" = $1::int
         AND source_user."openId" = $2::text
         AND membership.role::text IN ('owner', 'moderator')
+        -- Teen/Adult separation: a circle with no established space is closed.
+        AND circle."ageSpace" IN ('teen', 'adult')
       LIMIT 1`,
     [circleId, openId]
   );
