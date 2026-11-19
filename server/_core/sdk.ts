@@ -18,6 +18,7 @@ import {
 } from "../admin/store";
 import type { AdminIdentity, AdminOperatorRecord } from "../admin/types";
 import { ENV } from "./env";
+import { isSessionSecretStrong } from "./runtime-mode";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -194,7 +195,9 @@ class SDKServer {
   }
 
   private getSessionSecret(): Uint8Array {
-    if (!ENV.cookieSecret || !ENV.appId) throw new AdminAuthenticationError();
+    // Refuse to sign or verify with a missing or weak secret (< 32 bytes).
+    if (!isSessionSecretStrong(ENV.cookieSecret) || !ENV.appId)
+      throw new AdminAuthenticationError();
     return new TextEncoder().encode(ENV.cookieSecret);
   }
 

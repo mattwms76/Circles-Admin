@@ -102,7 +102,7 @@ describe("admin action transactions", () => {
     async action => {
       const { pool, client, connectCalls } = poolFor(() => []);
       await expect(
-        executeAdminAction(pool, actor, action, requestId(), true)
+        executeAdminAction(pool, actor, action, requestId())
       ).rejects.toMatchObject({ status: 410 });
       expect(connectCalls()).toBe(0);
       expect(client.calls).toHaveLength(0);
@@ -137,8 +137,7 @@ describe("admin action transactions", () => {
         value: { ...settings, appName: "Rebranded Circles" },
         note: "Update branding",
       },
-      requestId(),
-      false
+      requestId()
     );
     expect(result).toMatchObject({ enforcement: "not-applicable" });
     expect(
@@ -177,8 +176,7 @@ describe("admin action transactions", () => {
             value,
             note: "Attempt unsupported toggle",
           },
-          requestId(),
-          true
+          requestId()
         )
       ).rejects.toMatchObject({ status: 409 });
       expect(
@@ -216,8 +214,7 @@ describe("admin action transactions", () => {
           },
           note: "Check source link",
         },
-        requestId(),
-        false
+        requestId()
       )
     ).rejects.toMatchObject({ status: 409 });
     expect(
@@ -251,8 +248,7 @@ describe("admin action transactions", () => {
         },
         note: "Provision reviewed source operator",
       },
-      requestId(),
-      false
+      requestId()
     );
     expect(result).toMatchObject({
       action: "operator.save",
@@ -297,8 +293,7 @@ describe("admin action transactions", () => {
           },
           note: "Attempt self change",
         },
-        requestId(),
-        false
+        requestId()
       )
     ).rejects.toMatchObject({ status: 403 });
     expect(
@@ -339,8 +334,7 @@ describe("admin action transactions", () => {
           },
           note: "Attempt identity switch",
         },
-        requestId(),
-        false
+        requestId()
       )
     ).rejects.toMatchObject({ status: 409 });
     expect(

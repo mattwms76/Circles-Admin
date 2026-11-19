@@ -156,3 +156,43 @@ describe("OAuth and legacy boundary security", () => {
     }
   );
 });
+
+describe("legacy Manus OAuth is disabled in production-like processes", () => {
+  const state = () =>
+    encodeOAuthState({ redirectUri: `${origin}/api/oauth/callback`, nonce });
+  const call = (base: string) =>
+    fetch(
+      `${base}/api/oauth/callback?code=fixture&state=${encodeURIComponent(state())}`,
+      {
+        headers: { Cookie: `${OAUTH_STATE_COOKIE}=${nonce}` },
+        redirect: "manual",
+      }
+    );
+
+  it.each(["production", "", "prod"])(
+    "refuses the callback before token exchange when NODE_ENV is %j",
+    async NODE_ENV => {
+      vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
+      vi.stubEnv("NODE_ENV", NODE_ENV);
+      const exchange = vi.spyOn(sdk, "exchangeCodeForToken");
+      await withServer(async base => {
+        const response = await call(base);
+        expect(response.status).toBe(403);
+        expect(exchange).not.toHaveBeenCalled();
+      });
+    }
+  );
+
+  it("allows the callback in production only with the explicit break-glass flag", async () => {
+    vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("CIRCLES_ADMIN_ALLOW_MANUS_OAUTH", "true");
+    const exchange = vi
+      .spyOn(sdk, "exchangeCodeForToken")
+      .mockRejectedValue(new Error("stop after gate"));
+    await withServer(async base => {
+      await call(base);
+      expect(exchange).toHaveBeenCalledTimes(1);
+    });
+  });
+});

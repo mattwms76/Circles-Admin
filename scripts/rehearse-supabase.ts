@@ -363,8 +363,7 @@ try {
           value: settings,
           note: "Supabase bound-session control-plane rehearsal",
         },
-        randomUUID(),
-        false
+        randomUUID()
       );
       assert.equal(result.action, "settings.update");
     }
@@ -457,8 +456,7 @@ try {
             value: settings,
             note: "Revoked mapping must fail",
           },
-          randomUUID(),
-          false
+          randomUUID()
         ),
         /Administrative session is no longer authorized/
       );
@@ -513,8 +511,7 @@ try {
             value: settings,
             note: "Provider logout must fail",
           },
-          randomUUID(),
-          false
+          randomUUID()
         ),
         /Administrative session is no longer authorized/
       );

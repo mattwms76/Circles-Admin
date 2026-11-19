@@ -24,6 +24,42 @@ describe("sign-in admission", () => {
     ).toBe("198.51.100.4");
   });
 
+  it("uses the rightmost trusted hop so a client cannot forge the keyed address", () => {
+    // The client sent "1.1.1.1"; our single trusted proxy appended the address it saw.
+    const spoofed = request("1.1.1.1, 198.51.100.4");
+    expect(
+      clientAddress(spoofed, { CIRCLES_ADMIN_TRUSTED_PROXY: "true" })
+    ).toBe("198.51.100.4");
+    // Two trusted hops (CDN + load balancer): the second entry from the right.
+    expect(
+      clientAddress(request("1.1.1.1, 198.51.100.4, 10.0.0.9"), {
+        CIRCLES_ADMIN_TRUSTED_PROXY: "2",
+      })
+    ).toBe("198.51.100.4");
+    // Fewer entries than trusted hops, junk, or a missing header fall back to the socket.
+    expect(
+      clientAddress(request("198.51.100.4"), {
+        CIRCLES_ADMIN_TRUSTED_PROXY: "2",
+      })
+    ).toBe("203.0.113.8");
+    expect(
+      clientAddress(request("not-an-ip"), {
+        CIRCLES_ADMIN_TRUSTED_PROXY: "true",
+      })
+    ).toBe("203.0.113.8");
+    expect(
+      clientAddress(request(undefined), { CIRCLES_ADMIN_TRUSTED_PROXY: "true" })
+    ).toBe("203.0.113.8");
+    // Unsupported values trust nothing.
+    for (const value of ["false", "0", "yes", "6", "-1"]) {
+      expect(
+        clientAddress(request("198.51.100.4"), {
+          CIRCLES_ADMIN_TRUSTED_PROXY: value,
+        })
+      ).toBe("203.0.113.8");
+    }
+  });
+
   it("returns 429 capacity before a provider call and releases it afterwards", () => {
     let clock = 1_000;
     const admit = createSignInAdmission({

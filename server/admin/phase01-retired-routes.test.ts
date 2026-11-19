@@ -22,7 +22,6 @@ beforeEach(() => {
     "CIRCLES_ADMIN_FRONTEND_ORIGIN",
     "https://phase01.example.invalid"
   );
-  vi.stubEnv("CIRCLES_ADMIN_ENFORCEMENT_READY", "true");
 });
 
 afterEach(() => vi.unstubAllEnvs());

@@ -1,5 +1,3 @@
-import type { Request } from "express";
-
 const DEFAULT_WINDOW_MS = 60_000;
 const DEFAULT_MAX_PER_WINDOW = 30;
 const DEFAULT_MAX_IN_FLIGHT = 8;
@@ -18,20 +16,11 @@ export type SignInAdmission =
   | { ok: false; retryAfterSeconds: number };
 
 /**
- * Bounds provider-token exchange before any outbound Auth request.
- * X-Forwarded-For is ignored unless the deployment explicitly trusts a proxy.
- * The outer admission middleware always retains its independent socket budget.
+ * Bounds provider-token exchange before any outbound Auth request. The client
+ * address comes from the shared helper: socket address by default, or the
+ * rightmost trusted hop of X-Forwarded-For when CIRCLES_ADMIN_TRUSTED_PROXY is set.
  */
-export function clientAddress(
-  req: Pick<Request, "socket" | "get">,
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  const remote = req.socket?.remoteAddress || "unknown";
-  if (env.CIRCLES_ADMIN_TRUSTED_PROXY !== "true") return remote;
-  const first = req.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-  if (!/^[0-9a-fA-F:.]+$/.test(first) || first.length > 64) return remote;
-  return first;
-}
+export { clientAddress } from "../_core/client-address";
 
 function positiveInteger(value: number, name: string): number {
   if (!Number.isSafeInteger(value) || value < 1)

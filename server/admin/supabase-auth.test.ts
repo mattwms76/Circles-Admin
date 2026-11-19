@@ -271,7 +271,7 @@ describe("Supabase admin provider validation", () => {
   it("re-looks up and binds a mapped provider session in one mocked transaction", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.stubEnv("MANUS_PROJECT_ID", "unit-admin-project");
-    vi.stubEnv("MANUS_JWT_SECRET", "unit-only-session-secret");
+    vi.stubEnv("MANUS_JWT_SECRET", "unit-only-session-secret-0123456789abcdef");
     const providerExpiry = new Date(Date.now() + 2 * 60 * 60_000);
     const query = vi.fn(async (sql: string, _values?: readonly unknown[]) => {
       if (sql.includes("lookup_supabase_operator")) {
@@ -419,7 +419,7 @@ describe("Supabase admin exchange HTTP surface", () => {
       );
       expect(response.headers.get("set-cookie")).toContain("HttpOnly");
       expect(response.headers.get("set-cookie")).toContain("Secure");
-      expect(response.headers.get("set-cookie")).toContain("SameSite=None");
+      expect(response.headers.get("set-cookie")).toContain("SameSite=Lax");
       const body = await response.json();
       expect(body).toEqual({
         actor: {

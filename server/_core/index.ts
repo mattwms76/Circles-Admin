@@ -16,8 +16,18 @@ import { getAdminConfigurationStatus } from "../admin/config";
 import { createAuthAdmissionGate } from "./rate-limit";
 import { createHttpSecurityHeaders } from "./http-security";
 import { attachShutdown } from "./lifecycle";
+import { ENV } from "./env";
+import { isSessionSecretStrong } from "./runtime-mode";
+
+/** Refuse to start with a configured but weak session-signing secret. */
+function assertSessionSecretStrength(): void {
+  if (ENV.cookieSecret && !isSessionSecretStrong(ENV.cookieSecret)) {
+    throw new Error("Session signing secret is shorter than 32 bytes");
+  }
+}
 
 async function startServer() {
+  assertSessionSecretStrength();
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");

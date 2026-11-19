@@ -2,6 +2,7 @@ import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { PoolConfig } from "pg";
+import { looksLikeProduction } from "../_core/runtime-mode";
 
 export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1_000;
 export const ADMIN_POOL_MAX = 5;
@@ -189,12 +190,14 @@ function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
-function exactOrigin(value: string): string | null {
+function exactOrigin(value: string, allowLoopback = true): string | null {
   try {
     const url = new URL(value);
     const allowedProtocol =
       url.protocol === "https:" ||
-      (url.protocol === "http:" && isLoopbackHostname(url.hostname));
+      (allowLoopback &&
+        url.protocol === "http:" &&
+        isLoopbackHostname(url.hostname));
     if (
       !allowedProtocol ||
       url.username ||
@@ -211,7 +214,12 @@ function exactOrigin(value: string): string | null {
   }
 }
 
-/** The browser origin is explicit deployment configuration, never a reflected Host header. */
+/**
+ * The browser origin is explicit deployment configuration, never a reflected
+ * Host header. Plain-HTTP loopback origins are local-development only: a
+ * production-like process (see looksLikeProduction) refuses them even when
+ * they appear in configuration.
+ */
 export function configuredAdminOrigins(
   env: Environment = process.env
 ): Set<string> {
@@ -220,9 +228,10 @@ export function configuredAdminOrigins(
     ...(env.CIRCLES_ADMIN_FRONTEND_ORIGINS?.split(",") ?? []),
   ];
   const origins = new Set<string>();
+  const allowLoopback = !looksLikeProduction(env);
   for (const raw of configured) {
     if (!raw) continue;
-    const origin = exactOrigin(raw.trim());
+    const origin = exactOrigin(raw.trim(), allowLoopback);
     if (origin) origins.add(origin);
   }
   return origins;
@@ -245,16 +254,9 @@ export function trustedAdminPublicHttpsOrigin(
   env: Environment = process.env
 ): string | null {
   const configured = env.CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN;
-  const origin = configured ? exactOrigin(configured.trim()) : null;
+  const origin = configured ? exactOrigin(configured.trim(), false) : null;
   return origin?.startsWith("https://") &&
     configuredAdminOrigins(env).has(origin)
     ? origin
     : null;
-}
-
-/** This flag records an operator’s explicit rollout intent; it does not install a mobile adapter. */
-export function isAdminEnforcementReady(
-  env: Environment = process.env
-): boolean {
-  return env.CIRCLES_ADMIN_ENFORCEMENT_READY === "true";
 }

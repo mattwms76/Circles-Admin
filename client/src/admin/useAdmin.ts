@@ -105,7 +105,6 @@ export function useAdmin() {
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
-    enforcementReady?: boolean;
   }>({ configured: false, message: "Checking live connection…" });
 
   const beginRequest = useCallback(() => {

@@ -35,7 +35,6 @@ describe("admin REST route contract", () => {
       await expect(response.json()).resolves.toEqual({
         configured: false,
         message: "Admin database credentials are not configured",
-        enforcementReady: false,
       });
     });
   });

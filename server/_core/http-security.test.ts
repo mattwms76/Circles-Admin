@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createHttpSecurityHeaders,
+  frameAncestorSources,
   HTTP_SECURITY_POLICY_VERSION,
 } from "./http-security";
 import { createAuthAdmissionGate, withAuthAdmissionWork } from "./rate-limit";
@@ -74,7 +75,7 @@ class SyntheticResponse extends EventEmitter {
 afterEach(() => vi.restoreAllMocks());
 
 describe("production HTTP response-security contract", () => {
-  it("returns a versioned CSP and browser headers without blocking cross-site Preview", async () => {
+  it("returns a versioned CSP and browser headers that block framing by default", async () => {
     const env = {
       NODE_ENV: "production",
       CIRCLES_ADMIN_FRONTEND_ORIGIN: "https://admin.example.test",
@@ -120,8 +121,9 @@ describe("production HTTP response-security contract", () => {
       expect(csp).toContain(
         "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co"
       );
-      expect(csp).toContain("frame-ancestors *");
-      expect(response.headers.get("x-frame-options")).toBeNull();
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).not.toContain("frame-ancestors *");
+      expect(response.headers.get("x-frame-options")).toBe("DENY");
       expect(await response.text()).toContain(
         'style="background-color:#123456"'
       );
@@ -140,7 +142,7 @@ describe("production HTTP response-security contract", () => {
       });
       expect(response.headers.get("strict-transport-security")).toBeNull();
       expect(response.headers.get("content-security-policy")).toContain(
-        "frame-ancestors *"
+        "frame-ancestors 'none'"
       );
     });
   });
@@ -164,6 +166,36 @@ describe("production HTTP response-security contract", () => {
 });
 
 describe("authentication admission controls", () => {
+  it("gives each real client its own budget behind a trusted proxy", async () => {
+    const gate = createAuthAdmissionGate({
+      maxConcurrent: 8,
+      maxRequestsPerPeer: 1,
+      peerWindowMs: 60_000,
+      maxTrackedPeers: 8,
+      now: () => 1_000,
+    });
+    vi.stubEnv("CIRCLES_ADMIN_TRUSTED_PROXY", "true");
+    try {
+      const app = express();
+      app.use("/auth", gate.middleware);
+      app.post("/auth", (_req, res) => res.status(204).end());
+      await withServer(app, async base => {
+        const post = (forwarded: string) =>
+          fetch(`${base}/auth`, {
+            method: "POST",
+            headers: { "x-forwarded-for": `spoofed, ${forwarded}` },
+          });
+        expect((await post("198.51.100.1")).status).toBe(204);
+        // A different real client behind the same proxy is not locked out...
+        expect((await post("198.51.100.2")).status).toBe(204);
+        // ...and a repeat from the first one is limited despite a changed spoofed prefix.
+        expect((await post("198.51.100.1")).status).toBe(429);
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("uses the accepted socket peer rather than spoofable forwarded headers before the exchange handler", async () => {
     const gate = createAuthAdmissionGate({
       maxConcurrent: 2,
@@ -350,5 +382,65 @@ describe("authentication admission controls", () => {
       error: "Authentication request is temporarily unavailable",
     });
     expect(gate.snapshot()).toEqual({ active: 0, trackedPeers: 1 });
+  });
+});
+
+describe("fail-closed CSP and framing configuration", () => {
+  it.each([undefined, "", "prod", "Production", "staging"])(
+    "enables the CSP when NODE_ENV is %j",
+    async NODE_ENV => {
+      const env = { NODE_ENV } as NodeJS.ProcessEnv;
+      await withServer(testSecurityApp(env), async base => {
+        const response = await fetch(`${base}/`);
+        expect(response.headers.get("content-security-policy")).toContain(
+          "frame-ancestors 'none'"
+        );
+      });
+    }
+  );
+
+  it.each(["development", "test"])(
+    "leaves the CSP off only for an explicit NODE_ENV of %s",
+    async NODE_ENV => {
+      await withServer(testSecurityApp({ NODE_ENV }), async base => {
+        const response = await fetch(`${base}/`);
+        expect(response.headers.get("content-security-policy")).toBeNull();
+      });
+    }
+  );
+
+  it("allows cross-site framing only through the explicit Preview flag", async () => {
+    const env = { NODE_ENV: "production", CIRCLES_ADMIN_PREVIEW_EMBED: "true" };
+    await withServer(testSecurityApp(env), async base => {
+      const response = await fetch(`${base}/`);
+      expect(response.headers.get("content-security-policy")).toContain(
+        "frame-ancestors *"
+      );
+      expect(response.headers.get("x-frame-options")).toBeNull();
+    });
+  });
+
+  it("honours an explicit frame-ancestors allowlist and collapses invalid values to none", () => {
+    expect(
+      frameAncestorSources({
+        CIRCLES_ADMIN_FRAME_ANCESTORS:
+          "'self' https://portal.example.test, https://other.example.test",
+      })
+    ).toBe("'self' https://portal.example.test https://other.example.test");
+    expect(frameAncestorSources({ CIRCLES_ADMIN_FRAME_ANCESTORS: "*" })).toBe(
+      "'none'"
+    );
+    expect(
+      frameAncestorSources({
+        CIRCLES_ADMIN_FRAME_ANCESTORS: "*",
+        CIRCLES_ADMIN_PREVIEW_EMBED: "true",
+      })
+    ).toBe("*");
+    expect(
+      frameAncestorSources({
+        CIRCLES_ADMIN_FRAME_ANCESTORS: "http://insecure.example.test",
+      })
+    ).toBe("'none'");
+    expect(frameAncestorSources({})).toBe("'none'");
   });
 });
