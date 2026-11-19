@@ -1,4 +1,4 @@
-import { Pool, type PoolClient } from "pg";
+import { Pool } from "pg";
 import {
   getAdminConfigurationStatus,
   getAdminPoolConfig,
@@ -41,14 +41,4 @@ export async function closeAdminPool(): Promise<void> {
   const active = pool;
   pool = null;
   if (active) await active.end();
-}
-
-export async function getAdminClient(): Promise<PoolClient> {
-  const active = getAdminPool();
-  if (!active) throw new AdminDatabaseUnavailableError();
-  try {
-    return await active.connect();
-  } catch {
-    throw new AdminDatabaseUnavailableError();
-  }
 }

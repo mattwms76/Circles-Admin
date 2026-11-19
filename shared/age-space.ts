@@ -18,9 +18,8 @@
  * docs/age-space-separation.md and integration/proposed-mobile-age-space.sql.
  */
 export const AGE_SPACES = ["teen", "adult"] as const;
-export type AgeSpace = (typeof AGE_SPACES)[number];
 
-export const AGE_SPACE_COLUMN = "ageSpace";
+const AGE_SPACE_COLUMN = "ageSpace";
 
 export const AGE_SPACE_CONTRACT = {
   column: AGE_SPACE_COLUMN,
@@ -34,7 +33,3 @@ export const AGE_SPACE_CONTRACT = {
     circles: ["circles_age_space_check"],
   } as Record<string, string[]>,
 } as const;
-
-export function isKnownAgeSpace(value: unknown): value is AgeSpace {
-  return value === "teen" || value === "adult";
-}

@@ -20,26 +20,26 @@ export type ParsedPageQuery = {
 
 export type ParsedNativeAction = NativeAction & { note: string };
 
-export const MAX_OFFSET = 10_000;
+const MAX_OFFSET = 10_000;
 
-export const MAX_INT_ID = 2_147_483_647;
+const MAX_INT_ID = 2_147_483_647;
 
-export const UUID =
+const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export const POSITIVE_ID = /^[1-9][0-9]{0,9}$/;
+const POSITIVE_ID = /^[1-9][0-9]{0,9}$/;
 
-export function asString(value: unknown, field: string): string {
+function asString(value: unknown, field: string): string {
   if (typeof value !== "string")
     throw new AdminServiceError(400, `${field} must be plain text`);
   return value;
 }
 
-export function codePointLength(value: string): number {
+function codePointLength(value: string): number {
   return Array.from(value).length;
 }
 
-export function requireExactKeys(
+function requireExactKeys(
   value: Record<string, unknown>,
   keys: readonly string[]
 ) {
@@ -61,7 +61,7 @@ export function positiveId(value: unknown, field: string): number {
   return Number(stringValue);
 }
 
-export function decimalQueryInteger(
+function decimalQueryInteger(
   value: unknown,
   field: string,
   minimum: number,
@@ -80,7 +80,7 @@ export function decimalQueryInteger(
   return Number(stringValue);
 }
 
-export function optionalScope(value: unknown): number | null {
+function optionalScope(value: unknown): number | null {
   if (
     value === undefined ||
     value === null ||
@@ -131,7 +131,7 @@ export function parsePageQuery(
   };
 }
 
-export function normalizedNote(value: unknown): string {
+function normalizedNote(value: unknown): string {
   const note = asString(value, "note").trim();
   const length = codePointLength(note);
   if (length < 5 || length > 500) {
@@ -141,7 +141,7 @@ export function normalizedNote(value: unknown): string {
 }
 
 /** Source moderation permits a deliberately blank, trimmed decision note. */
-export function normalizedModerationNote(value: unknown): string {
+function normalizedModerationNote(value: unknown): string {
   const note = asString(value, "note").trim();
   if (codePointLength(note) > 500) {
     throw new AdminServiceError(
@@ -152,7 +152,7 @@ export function normalizedModerationNote(value: unknown): string {
   return note;
 }
 
-export function normalizedProfileValue(value: unknown): {
+function normalizedProfileValue(value: unknown): {
   name: string;
   handle: string;
   bio: string;
@@ -182,7 +182,7 @@ export function normalizedProfileValue(value: unknown): {
   return { name, handle, bio };
 }
 
-export function normalizedCircleHomeValue(value: unknown): {
+function normalizedCircleHomeValue(value: unknown): {
   welcomeMessage: string;
   rules: string[];
 } {

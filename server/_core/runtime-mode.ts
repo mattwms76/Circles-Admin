@@ -35,7 +35,7 @@ export function isManusOAuthAllowed(env: Environment = process.env): boolean {
 }
 
 /** Minimum UTF-8 byte length of the session-signing secret. */
-export const MIN_SESSION_SECRET_BYTES = 32;
+const MIN_SESSION_SECRET_BYTES = 32;
 
 export function isSessionSecretStrong(secret: string | undefined): boolean {
   return (

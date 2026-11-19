@@ -66,14 +66,14 @@ import { SchemaTableSummary } from "./data-workspace/SchemaPanels";
 import { RowDetailDialog } from "./data-workspace/RowDialogs";
 import { NativeActionEditor } from "./data-workspace/NativeActionEditor";
 
-export interface DataWorkspaceProps {
+interface DataWorkspaceProps {
   data: AdminSnapshot;
   search: string;
   initialTable?: MobileTable;
   title?: string;
 }
 
-export function DataWorkspace({
+function DataWorkspace({
   data,
   search,
   initialTable = "circles",

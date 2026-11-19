@@ -15,7 +15,7 @@ import {
  */
 
 export const VIEWER_LEASE_SECONDS = 30;
-export const HOST_LEASE_SECONDS = 45;
+const HOST_LEASE_SECONDS = 45;
 
 /** The sealed named operations the admin runtime may execute. */
 export const NATIVE_FUNCTIONS = [

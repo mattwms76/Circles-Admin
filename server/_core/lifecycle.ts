@@ -1,4 +1,4 @@
-export interface ShutdownServer {
+interface ShutdownServer {
   close(callback: (error?: Error) => void): void;
 }
 

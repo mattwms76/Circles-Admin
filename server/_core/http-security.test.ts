@@ -1,6 +1,6 @@
 import { serveApp as withServer } from "../test-support/serve-app";
 import { EventEmitter } from "node:events";
-import { createServer, request } from "node:http";
+import { request } from "node:http";
 import express from "express";
 import type { Request, Response } from "express";
 import { createElement } from "react";

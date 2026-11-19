@@ -7,7 +7,7 @@ import type {
 import type { SourceParityStatus } from "@shared/parity";
 import { Badge, type BadgeTone } from "./ui";
 
-export interface SchemaDriftPanelProps {
+interface SchemaDriftPanelProps {
   /** Original source flags from the schema/readiness response. */
   status: SourceParityStatus;
   /** Sanitized server diagnostics. Omit only for legacy/captured compatibility. */
@@ -176,7 +176,7 @@ function sourceLine(
  * parses SourceParityStatus.issues in the browser; detailed results must arrive
  * as the server-sanitized diagnostics DTO.
  */
-export function SchemaDriftPanel({
+function SchemaDriftPanel({
   status,
   diagnostics: suppliedDiagnostics,
 }: SchemaDriftPanelProps) {

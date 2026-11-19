@@ -163,7 +163,7 @@ function operatorValue(value: unknown): {
   };
 }
 
-export function parseAdminAction(value: unknown): AdminAction {
+function parseAdminAction(value: unknown): AdminAction {
   const input = record(value, "Invalid administrative action");
   const type = enumValue(input.type, "action type", [
     "user.status",

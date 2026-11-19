@@ -21,7 +21,7 @@ type Row = Record<string, unknown>;
 
 const OUTSIDE_SPACE = "This record is outside an established age space";
 
-export function ageSpaceDenied(): AdminServiceError {
+function ageSpaceDenied(): AdminServiceError {
   // Deliberately generic: it must not reveal a person's age or which space.
   return new AdminServiceError(403, OUTSIDE_SPACE);
 }

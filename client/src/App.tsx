@@ -206,7 +206,7 @@ export function GlobalSearch({
   );
 }
 
-export function Console() {
+function Console() {
   const admin = useAdmin();
   const { data } = admin;
   const [location, navigate] = useLocation();

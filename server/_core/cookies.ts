@@ -1,7 +1,7 @@
 import type { CookieOptions, Request } from "express";
 import { isPreviewEmbedEnabled } from "./runtime-mode";
 
-export type SessionSameSite = "lax" | "strict" | "none";
+type SessionSameSite = "lax" | "strict" | "none";
 
 /**
  * SameSite policy for the admin session cookie. Default: Lax. "none" is needed
@@ -9,7 +9,7 @@ export type SessionSameSite = "lax" | "strict" | "none";
  * CIRCLES_ADMIN_PREVIEW_EMBED=true (which also makes it the default).
  * CIRCLES_ADMIN_COOKIE_SAMESITE may select lax or strict explicitly.
  */
-export function sessionSameSite(
+function sessionSameSite(
   env: NodeJS.ProcessEnv = process.env
 ): SessionSameSite {
   const preview = isPreviewEmbedEnabled(env);

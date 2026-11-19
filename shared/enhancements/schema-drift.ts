@@ -4,7 +4,7 @@ import type { AppParitySummary } from "../app-parity";
 /** A fixed upper bound for sanitized findings returned to the operator UI. */
 export const MAX_SCHEMA_DRIFT_DIAGNOSTICS = 100;
 
-export type SchemaDriftBlock = "read" | "write" | "none";
+type SchemaDriftBlock = "read" | "write" | "none";
 
 export type SchemaDriftCapability =
   | "source-availability"

@@ -17,13 +17,6 @@ export type PageKey =
   | "audit"
   | "settings"
   | "data";
-export type EntityKind =
-  | "user"
-  | "circle"
-  | "post"
-  | "report"
-  | "stream"
-  | "operator";
 export interface AdminActor {
   id: string;
   name: string;
@@ -47,7 +40,7 @@ export interface AdminUser {
   role: "user" | "admin";
   bio: string;
 }
-export interface AdminMember {
+interface AdminMember {
   id: string;
   name: string;
   avatar: string;
@@ -97,7 +90,7 @@ export interface AdminReport {
   reviewer: string;
   note: string;
 }
-export interface AdminStream {
+interface AdminStream {
   id: string;
   title: string;
   host: string;
@@ -141,7 +134,7 @@ export interface AnalyticsPoint {
  * source-readiness result. Live responses use this marker instead of treating
  * absent source rows or aggregates as zero-valued observations.
  */
-export interface AdminSourceSnapshotStatus {
+interface AdminSourceSnapshotStatus {
   status: "unavailable";
   projection: "private-projection";
   readReady: false;

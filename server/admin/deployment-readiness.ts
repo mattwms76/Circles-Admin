@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { getAdminPool } from "../db";
 import { getAdminConfigurationStatus } from "./config";
 
-export interface ReadinessPool {
+interface ReadinessPool {
   query(input: { text: string; query_timeout: number }): Promise<{
     rows: Array<{ ready?: unknown }>;
   }>;
