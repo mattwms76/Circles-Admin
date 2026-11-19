@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/admin/ui";
-import { adminDataFetch } from "@/admin/useData";
+import { adminFetch } from "@/admin/http";
 
 type SessionControlsData = Pick<AdminSnapshot, "actor" | "connection">;
 
@@ -108,7 +108,7 @@ export function SessionControls({ data, team = false }: SessionControlsProps) {
         const query = teamPermitted
           ? `?team=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`
           : "";
-        const next = await adminDataFetch<SessionPosture>(
+        const next = await adminFetch<SessionPosture>(
           `/api/admin/sessions${query}`,
           { signal: controller.signal }
         );
@@ -137,7 +137,7 @@ export function SessionControls({ data, team = false }: SessionControlsProps) {
     setRevoking(true);
     setError("");
     try {
-      const result = await adminDataFetch<RevokeOtherSessionsResult>(
+      const result = await adminFetch<RevokeOtherSessionsResult>(
         "/api/admin/sessions/revoke-others",
         {
           method: "POST",

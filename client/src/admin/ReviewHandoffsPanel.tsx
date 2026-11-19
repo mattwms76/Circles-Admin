@@ -9,7 +9,7 @@ import type {
 } from "@shared/enhancements/review-handoffs";
 import { errorMessage } from "./request-errors";
 import { Badge, EmptyState } from "./ui";
-import { adminDataFetch } from "./useData";
+import { adminFetch } from "./http";
 
 export interface ReviewHandoffsPanelProps {
   data: AdminSnapshot;
@@ -62,7 +62,7 @@ export function ReviewHandoffsPanel({
       setState("loading");
       setError("");
       try {
-        const response = await adminDataFetch<ReviewHandoffListResponse>(
+        const response = await adminFetch<ReviewHandoffListResponse>(
           listPath(circleId)
         );
         if (identityRef.current !== requestIdentity) return;
@@ -102,7 +102,7 @@ export function ReviewHandoffsPanel({
       setBusyCaseId(caseId);
       setError("");
       try {
-        await adminDataFetch<ReviewHandoffUpdateResponse>(
+        await adminFetch<ReviewHandoffUpdateResponse>(
           "/api/admin/review-handoffs",
           {
             method: "POST",

@@ -8,7 +8,7 @@ import {
   type AuditExportResponse,
 } from "@shared/enhancements/audit-export";
 import { exportCsv } from "./csv";
-import { adminDataFetch } from "./useData";
+import { adminFetch } from "./http";
 
 export interface AuditExportPanelProps {
   data: AdminSnapshot;
@@ -202,24 +202,21 @@ export function AuditExportPanel({ data }: AuditExportPanelProps) {
       let truncated = false;
       let asOf = "";
       for (let page = 0; page < maxChunks; page += 1) {
-        const response = await adminDataFetch<unknown>(
-          "/api/admin/audit/export",
-          {
-            method: "POST",
-            signal: controller.signal,
-            headers: {
-              "Content-Type": "application/json",
-              "x-circles-admin": "1",
-            },
-            body: JSON.stringify({
-              start: interval.start,
-              end: interval.end,
-              action: trimmedAction || undefined,
-              cap,
-              cursor,
-            }),
-          }
-        );
+        const response = await adminFetch<unknown>("/api/admin/audit/export", {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "x-circles-admin": "1",
+          },
+          body: JSON.stringify({
+            start: interval.start,
+            end: interval.end,
+            action: trimmedAction || undefined,
+            cap,
+            cursor,
+          }),
+        });
         if (!isCurrent()) return;
         if (!responseIsValid(response) || response.cap !== cap)
           throw new Error("The audit export response was invalid.");

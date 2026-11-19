@@ -11,9 +11,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDemo } from "../../client/src/admin/demo";
 import SupabaseLogin from "../../client/src/admin/SupabaseLogin";
+import { adminFetch } from "../../client/src/admin/http";
 import {
-  api,
-  authHeaders,
   LOGOUT_REVOCATION_TIMEOUT_MS,
   useAdmin,
 } from "../../client/src/admin/useAdmin";
@@ -113,8 +112,7 @@ describe("client auth security regressions", () => {
     const fetchMock = vi.fn().mockResolvedValue(response(configuredStatus()));
     vi.stubGlobal("fetch", fetchMock);
 
-    expect(authHeaders()).toEqual({});
-    await api("/api/admin/snapshot", { headers: { "x-test": "1" } });
+    await adminFetch("/api/admin/snapshot", { headers: { "x-test": "1" } });
     const [, directInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(directInit.credentials).toBe("include");
     expect(new Headers(directInit.headers).get("authorization")).toBeNull();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAdminRole, type AdminActor, type AdminRole } from "@shared/admin";
 import { errorMessage, isAbortError } from "./request-errors";
-import { api } from "./useAdmin";
+import { adminFetch } from "./http";
 
 export type ControlLoadState = "idle" | "loading" | "ready" | "error";
 
@@ -117,7 +117,7 @@ export function useControlPage<T>({
     });
     if (normalizedRole !== "all") params.set("role", normalizedRole);
 
-    void api<unknown>(`${endpoint}?${params.toString()}`, {
+    void adminFetch<unknown>(`${endpoint}?${params.toString()}`, {
       signal: controller.signal,
       headers: { "x-circles-admin": "1" },
     })

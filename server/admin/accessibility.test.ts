@@ -15,10 +15,20 @@ const adminState = vi.hoisted(() => ({ current: null as any }));
 const apiMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/admin/useAdmin", () => ({
-  api: apiMock,
-  authHeaders: () => ({}),
   useAdmin: () => adminState.current,
 }));
+vi.mock("@/admin/http", async importOriginal => {
+  const original = await importOriginal<typeof import("@/admin/http")>();
+  return {
+    ...original,
+    // Only the Supabase sign-in config and control-page loads are stubbed here.
+    adminFetch: (path: string, options?: RequestInit) =>
+      path.startsWith("/api/admin/session") ||
+      path.startsWith("/api/admin/sessions")
+        ? original.adminFetch(path, options)
+        : apiMock(path, options),
+  };
+});
 
 vi.mock("recharts", async () => {
   const react = await import("react");

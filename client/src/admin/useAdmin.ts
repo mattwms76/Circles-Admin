@@ -1,3 +1,4 @@
+import { adminFetch } from "./http";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
@@ -70,33 +71,6 @@ function clearLocalAdminWorkspace() {
   }
 }
 
-/**
- * Retained for compatibility with data-workspace callers. Privileged requests
- * are authorized by the HttpOnly application cookie, never browser storage.
- */
-export function authHeaders(): Record<string, string> {
-  return {};
-}
-
-export async function api<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const res = await fetch(path, {
-    ...options,
-    credentials: "include",
-    headers: options.headers,
-  });
-  const result = await res
-    .json()
-    .catch(() => ({ error: "The server returned an unreadable response." }));
-  if (!res.ok)
-    throw new Error(
-      result.error || result.message || `Request failed (${res.status}).`
-    );
-  return result;
-}
-
 export function useAdmin() {
   const [data, setData] = useState<AdminSnapshot>(loadDemo);
   const current = useRef(data);
@@ -128,7 +102,9 @@ export function useAdmin() {
     // Remove the retired Preview compatibility marker before any admin traffic.
     removeLegacyAuthStorage();
     const controller = beginRequest();
-    void api<typeof status>("/api/admin/status", { signal: controller.signal })
+    void adminFetch<typeof status>("/api/admin/status", {
+      signal: controller.signal,
+    })
       .then(next => {
         if (!controller.signal.aborted) setStatus(next);
       })
@@ -184,7 +160,7 @@ export function useAdmin() {
       const activeEpoch = epoch.current;
       const controller = beginRequest();
       try {
-        await api("/api/admin/action", {
+        await adminFetch("/api/admin/action", {
           method: "POST",
           signal: controller.signal,
           headers: {
@@ -194,7 +170,7 @@ export function useAdmin() {
           },
           body: JSON.stringify(action),
         });
-        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+        const next = await adminFetch<AdminSnapshot>("/api/admin/snapshot", {
           signal: controller.signal,
         });
         if (activeEpoch === epoch.current) {
@@ -219,8 +195,8 @@ export function useAdmin() {
     const controller = beginRequest();
     setBusy(true);
     try {
-      await api("/api/admin/session", { signal: controller.signal });
-      const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+      await adminFetch("/api/admin/session", { signal: controller.signal });
+      const next = await adminFetch<AdminSnapshot>("/api/admin/snapshot", {
         signal: controller.signal,
       });
       if (activeEpoch === epoch.current) {
@@ -289,7 +265,7 @@ export function useAdmin() {
     );
     let revocationConfirmed = true;
     try {
-      await api("/api/admin/logout", {
+      await adminFetch("/api/admin/logout", {
         method: "POST",
         signal: controller.signal,
         headers: { "Content-Type": "application/json", "x-circles-admin": "1" },

@@ -15,7 +15,7 @@ import {
 } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import { errorMessage, isAbortError } from "./request-errors";
-import { authHeaders } from "./useAdmin";
+import { AdminDataError, adminFetch } from "./http";
 
 export type DataLoadState = "idle" | "loading" | "ready" | "error";
 
@@ -33,46 +33,6 @@ export interface DataRequestOptions {
    * caller coordinating another UI action can opt in to the same failure.
    */
   throwOnError?: boolean;
-}
-
-export class AdminDataError extends Error {
-  readonly status?: number;
-
-  constructor(message: string, status?: number) {
-    super(message);
-    this.name = "AdminDataError";
-    this.status = status;
-  }
-}
-
-/**
- * The parity routes use the same cookie/OAuth session as the rest of the admin
- * console. It is exported separately so this workspace does not depend on the
- * legacy prototype action API.
- */
-export async function adminDataFetch<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const response = await fetch(path, {
-    ...options,
-    credentials: "include",
-    headers: { ...authHeaders(), ...options.headers },
-  });
-  const payload: unknown = await response
-    .json()
-    .catch(() => ({ error: "The server returned an unreadable response." }));
-
-  if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "error" in payload
-        ? String(payload.error)
-        : payload && typeof payload === "object" && "message" in payload
-          ? String(payload.message)
-          : `Request failed (${response.status}).`;
-    throw new AdminDataError(message, response.status);
-  }
-  return payload as T;
 }
 
 function capturedStatus(): SourceParityStatus {
@@ -163,7 +123,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
     setSchemaState("loading");
     setSchemaError("");
     try {
-      const next = await adminDataFetch<DecoratedSourceParityStatus>(
+      const next = await adminFetch<DecoratedSourceParityStatus>(
         "/api/admin/schema",
         {
           signal: controller.signal,
@@ -233,7 +193,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       setPageState("loading");
       setPageError("");
       try {
-        const next = await adminDataFetch<DataPage>(dataPath(request), {
+        const next = await adminFetch<DataPage>(dataPath(request), {
           signal: controller.signal,
         });
         if (
@@ -286,7 +246,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           "Native source actions are unavailable in the metadata-only demo."
         );
       }
-      return adminDataFetch<NativeResult>("/api/admin/native-action", {
+      return adminFetch<NativeResult>("/api/admin/native-action", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

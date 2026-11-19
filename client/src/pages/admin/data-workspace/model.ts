@@ -9,7 +9,7 @@ import {
   type TablePolicy,
 } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
-import { AdminDataError } from "@/admin/useData";
+import { AdminDataError } from "@/admin/http";
 
 export type CapturedTable = (typeof MOBILE_SCHEMA.tables)[number];
 

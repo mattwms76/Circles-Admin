@@ -29,7 +29,8 @@ import {
   type NativeAction,
 } from "@shared/parity";
 import { Badge, EmptyState, ExportCsvButton } from "@/admin/ui";
-import { AdminDataError, useDataWorkspace } from "@/admin/useData";
+import { AdminDataError } from "@/admin/http";
+import { useDataWorkspace } from "@/admin/useData";
 import {
   SourceRowsTable,
   SourceStatus,
