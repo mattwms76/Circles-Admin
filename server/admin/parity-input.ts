@@ -1,3 +1,9 @@
+import {
+  DISPLAY_NAME_MAX_LENGTH,
+  NOTE_MAX_LENGTH,
+  NOTE_MIN_LENGTH,
+  SEARCH_MAX_LENGTH,
+} from "@shared/limits";
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import type { MobileTable, NativeAction } from "@shared/parity";
 import { payloadDigest } from "./request-digest";
@@ -112,8 +118,11 @@ export function parsePageQuery(
     throw new AdminServiceError(400, "Unknown mobile source table");
   }
   const q = query.q === undefined ? "" : asString(query.q, "q");
-  if (codePointLength(q) > 128)
-    throw new AdminServiceError(400, "q must contain at most 128 code points");
+  if (codePointLength(q) > SEARCH_MAX_LENGTH)
+    throw new AdminServiceError(
+      400,
+      `q must contain at most ${SEARCH_MAX_LENGTH} code points`
+    );
   const offset =
     query.offset === undefined
       ? 0
@@ -134,8 +143,11 @@ export function parsePageQuery(
 function normalizedNote(value: unknown): string {
   const note = asString(value, "note").trim();
   const length = codePointLength(note);
-  if (length < 5 || length > 500) {
-    throw new AdminServiceError(400, "note must contain 5 to 500 code points");
+  if (length < NOTE_MIN_LENGTH || length > NOTE_MAX_LENGTH) {
+    throw new AdminServiceError(
+      400,
+      `note must contain ${NOTE_MIN_LENGTH} to ${NOTE_MAX_LENGTH} code points`
+    );
   }
   return note;
 }
@@ -143,10 +155,10 @@ function normalizedNote(value: unknown): string {
 /** Source moderation permits a deliberately blank, trimmed decision note. */
 function normalizedModerationNote(value: unknown): string {
   const note = asString(value, "note").trim();
-  if (codePointLength(note) > 500) {
+  if (codePointLength(note) > NOTE_MAX_LENGTH) {
     throw new AdminServiceError(
       400,
-      "moderation note must contain at most 500 code points"
+      `moderation note must contain at most ${NOTE_MAX_LENGTH} code points`
     );
   }
   return note;
@@ -165,8 +177,11 @@ function normalizedProfileValue(value: unknown): {
   const handle = rawHandle.replace(/^@+/, "").toLowerCase();
   const bio = asString(value.bio, "bio").trim();
   // Match the app router: JavaScript String#trim and UTF-16 String#length.
-  if (!name || name.length > 120)
-    throw new AdminServiceError(400, "name must contain 1 to 120 characters");
+  if (!name || name.length > DISPLAY_NAME_MAX_LENGTH)
+    throw new AdminServiceError(
+      400,
+      `name must contain 1 to ${DISPLAY_NAME_MAX_LENGTH} characters`
+    );
   if (
     rawHandle.length < 2 ||
     rawHandle.length > 48 ||

@@ -1,3 +1,4 @@
+import { isAdminRole, type AdminRole } from "@shared/admin";
 import type { AdminQueryClient } from "./types";
 
 /** Small pure helpers for reading database rows and normalising catalog text. */
@@ -45,4 +46,14 @@ export async function rows(
   values: readonly unknown[] = []
 ): Promise<Row[]> {
   return (await client.query(sql, values)).rows;
+}
+
+/**
+ * A role read back from the admin schema. The tables carry a CHECK constraint,
+ * so anything else means the database and this code have drifted: fail
+ * instead of passing an unknown role onward.
+ */
+export function adminRole(value: unknown): AdminRole {
+  if (!isAdminRole(value)) throw new Error("Unexpected administrative role");
+  return value;
 }

@@ -1,4 +1,9 @@
 import {
+  DISPLAY_NAME_MAX_LENGTH,
+  NOTE_MAX_LENGTH,
+  OPERATOR_OPEN_ID_MAX_LENGTH,
+} from "@shared/limits";
+import {
   ADMIN_ROLES,
   type AdminAction,
   type AdminRole,
@@ -51,7 +56,7 @@ function uuid(value: unknown, field: string): string {
 function note(value: unknown): string {
   // Every state-changing request has a bounded reason. This is stricter than the
   // UI and prevents an untraceable privileged mutation if another caller is added.
-  return string(value, "administrative reason", 500, 1);
+  return string(value, "administrative reason", NOTE_MAX_LENGTH, 1);
 }
 
 function boolean(value: unknown, field: string): boolean {
@@ -152,11 +157,16 @@ function operatorValue(value: unknown): {
   const email = string(input.email, "operator email", 320, 3).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new AdminValidationError("Invalid operator email");
-  const openId = string(input.openId, "operator identity", 64, 1);
+  const openId = string(
+    input.openId,
+    "operator identity",
+    OPERATOR_OPEN_ID_MAX_LENGTH,
+    1
+  );
   if (!/^[A-Za-z0-9._:@/-]+$/.test(openId))
     throw new AdminValidationError("Invalid operator identity");
   return {
-    name: string(input.name, "operator name", 120, 1),
+    name: string(input.name, "operator name", DISPLAY_NAME_MAX_LENGTH, 1),
     email,
     openId,
     role: enumValue(input.role, "operator role", ADMIN_ROLES),

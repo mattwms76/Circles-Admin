@@ -46,7 +46,7 @@ import { useAdmin } from "@/admin/useAdmin";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
-import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
+import { PAGE_TITLES, isAdminRole, type PageKey } from "@shared/admin";
 const navigation: [PageKey, typeof Users][] = [
   ["overview", LayoutDashboard],
   ["users", Users],
@@ -639,7 +639,10 @@ function Console() {
                 <select
                   className="input"
                   value={data.actor.role}
-                  onChange={e => admin.setDemoRole(e.target.value as AdminRole)}
+                  onChange={e => {
+                    if (isAdminRole(e.target.value))
+                      admin.setDemoRole(e.target.value);
+                  }}
                 >
                   <option value="owner">Owner — full administration</option>
                   <option value="admin">Admin — community & settings</option>

@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import type { Request } from "express";
+import { StartupConfigurationError } from "./startup-error";
 
 const MAX_TRUSTED_HOPS = 5;
 
@@ -18,7 +19,7 @@ export function parseTrustedProxyHops(env: Environment = process.env): number {
   if (raw === "true") return 1;
   const hops = /^[1-9]$/.test(raw) ? Number(raw) : Number.NaN;
   if (!Number.isInteger(hops) || hops > MAX_TRUSTED_HOPS) {
-    throw new Error(
+    throw new StartupConfigurationError(
       `CIRCLES_ADMIN_TRUSTED_PROXY must be unset, "false", "true", or an integer from 1 to ${MAX_TRUSTED_HOPS}`
     );
   }

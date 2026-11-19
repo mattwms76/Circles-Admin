@@ -1,3 +1,4 @@
+import { DISPLAY_NAME_MAX_LENGTH, NOTE_MAX_LENGTH } from "@shared/limits";
 import {
   REQUEST_ID_REUSED_MESSAGE,
   appendAudit,
@@ -197,12 +198,12 @@ async function recordSensitiveRead(
     (page.q ? ", search filter applied" : "");
   await appendAudit(client, {
     operatorId: actor.operatorId,
-    actorName: actor.name.slice(0, 120),
+    actorName: actor.name.slice(0, DISPLAY_NAME_MAX_LENGTH),
     actorRole: reader.operatorRole,
     action: "source.read",
     targetKind: page.table,
     targetId: `${context.resource}:${context.resourceId}`,
-    note: note.slice(0, 500),
+    note: note.slice(0, NOTE_MAX_LENGTH),
   }).catch(error => {
     throw readerError(error);
   });

@@ -16,6 +16,10 @@ import { getAdminConfigurationStatus } from "../admin/config";
 import { createAuthAdmissionGate } from "./rate-limit";
 import { createHttpSecurityHeaders } from "./http-security";
 import { attachShutdown } from "./lifecycle";
+import {
+  StartupConfigurationError,
+  startupFailureMessage,
+} from "./startup-error";
 import { ENV } from "./env";
 import { isSessionSecretStrong } from "./runtime-mode";
 import { assertTrustedProxyConfiguration } from "./client-address";
@@ -23,7 +27,9 @@ import { assertTrustedProxyConfiguration } from "./client-address";
 /** Refuse to start with a configured but weak session-signing secret. */
 function assertSessionSecretStrength(): void {
   if (ENV.cookieSecret && !isSessionSecretStrong(ENV.cookieSecret)) {
-    throw new Error("Session signing secret is shorter than 32 bytes");
+    throw new StartupConfigurationError(
+      "Session signing secret is shorter than 32 bytes"
+    );
   }
 }
 
@@ -88,7 +94,7 @@ async function startServer() {
   });
 }
 
-startServer().catch(() => {
-  console.error("Circles admin startup failed");
+startServer().catch(error => {
+  console.error(startupFailureMessage(error));
   process.exit(1);
 });

@@ -1,4 +1,4 @@
-import { inTransaction } from "./transaction";
+import { CONTROL_TRANSACTION_TIMEOUT, inTransaction } from "./transaction";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -67,8 +67,8 @@ export async function withScopedReadAuthority<T>(
     pool,
     {
       isolation: "READ COMMITTED",
-      statementTimeout: "8s",
-      lockTimeout: "8s",
+      statementTimeout: CONTROL_TRANSACTION_TIMEOUT,
+      lockTimeout: CONTROL_TRANSACTION_TIMEOUT,
       mapError: scopedReadFailure,
     },
     async client => {

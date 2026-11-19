@@ -1,10 +1,10 @@
-import { date, rows, text } from "./row-values";
+import { adminRole, date, rows, text } from "./row-values";
 import {
   REQUEST_ID_REUSED_MESSAGE,
   appendAudit,
   findPriorRequest,
 } from "./audit-write";
-import { inTransaction } from "./transaction";
+import { CONTROL_TRANSACTION_TIMEOUT, inTransaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type {
   AdminAction,
@@ -191,7 +191,11 @@ export async function loadAdminSnapshot(
   const appId = snapshotApplicationId();
   return inTransaction(
     pool,
-    { isolation: "READ COMMITTED", statementTimeout: "8s", lockTimeout: "8s" },
+    {
+      isolation: "READ COMMITTED",
+      statementTimeout: CONTROL_TRANSACTION_TIMEOUT,
+      lockTimeout: CONTROL_TRANSACTION_TIMEOUT,
+    },
     async client => {
       const current = await requireCurrentSnapshotOperator(
         client,
@@ -343,7 +347,7 @@ export async function executeAdminAction(
         401,
         "Administrative session is no longer authorized"
       );
-    const liveRole = text(row.role) as AdminActor["role"];
+    const liveRole = adminRole(row.role);
     // A live admin may provision only an unbound lower-ranked operator after
     // source identity verification. Existing operator edits stay owner-only;
     // neither path can attach a Supabase subject (that is activation SQL).
@@ -490,7 +494,7 @@ export async function executeAdminAction(
         }
         if (
           operatorRoleRank(action.value.role) >
-          operatorRoleRank(text(targetOperator[0].role) as AdminActor["role"])
+          operatorRoleRank(adminRole(targetOperator[0].role))
         ) {
           throw new AdminServiceError(
             403,

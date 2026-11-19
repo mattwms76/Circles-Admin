@@ -253,7 +253,8 @@ async function requireSessionControlActor(
     [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const row = result.rows[0];
-  if (!row || !isAdminRole(row.role)) {
+  const role = row?.role;
+  if (!row || !isAdminRole(role)) {
     throw new AdminServiceError(
       403,
       "Administrative session is no longer authorized"
@@ -263,7 +264,7 @@ async function requireSessionControlActor(
     operatorId: String(row.operator_id),
     name: String(row.name),
     openId: String(row.open_id),
-    role: row.role as AdminRole,
+    role,
   };
 }
 

@@ -1,3 +1,4 @@
+import { SEARCH_MAX_LENGTH } from "../limits";
 import type { AdminRole } from "../admin";
 import { MOBILE_SCHEMA, type MobileTable, type TablePolicy } from "../parity";
 import { TABLE_POLICIES } from "../parity-policy";
@@ -6,7 +7,7 @@ import { TABLE_POLICIES } from "../parity-policy";
 export const SAVED_VIEW_LIMITS = {
   maxViews: 10,
   maxNameCodePoints: 60,
-  maxQueryCodePoints: 128,
+  maxQueryCodePoints: SEARCH_MAX_LENGTH,
   maxScopeDigits: 10,
   minLimit: 1,
   maxLimit: 50,
