@@ -1,4 +1,5 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { appendAudit } from "./audit-write";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { AuditEntry, AdminRole } from "@shared/admin";
 import {
   AUDIT_EXPORT_CHUNK_SIZE,
@@ -356,24 +357,15 @@ export async function loadAuditExport(
           )
         : null;
 
-    const outcomeId = randomUUID();
-    await client.query(
-      `INSERT INTO circles_admin.audit (
-          id, actor_operator_id, actor_name, actor_role, request_id,
-          action, target_kind, target_id, note
-        ) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)`,
-      [
-        outcomeId,
-        current.operatorId,
-        current.name,
-        current.role,
-        outcomeId,
-        "audit.export",
-        "audit",
-        "review-period",
-        outcomeNote(entries.length, input.cap, truncated),
-      ]
-    );
+    await appendAudit(client, {
+      operatorId: current.operatorId,
+      actorName: current.name,
+      actorRole: current.role,
+      action: "audit.export",
+      targetKind: "audit",
+      targetId: "review-period",
+      note: outcomeNote(entries.length, input.cap, truncated),
+    });
 
     return { entries, nextCursor, cap: input.cap, truncated, asOf };
   });

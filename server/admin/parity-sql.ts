@@ -262,9 +262,6 @@ export const CIRCLE_MEMBERSHIP_ROLE_SQL = `SELECT role::text AS role
 
 export const CIRCLE_HOME_READ_SQL = `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int) AS home`;
 
-export const SENSITIVE_READ_AUDIT_SQL = `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note)
-     VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, 'source.read', $6, $7, $8)`;
-
 // --- native actions --------------------------------------------------------------------
 
 /** Locks the durable session and active operator before replay lookup and effect. */

@@ -1,3 +1,4 @@
+import { appendAudit } from "./audit-write";
 import { inTransaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type { DataPage, NativeResult } from "@shared/parity";
@@ -28,6 +29,7 @@ import {
   circleMembershipRole,
   canReadPrivateBroadly,
   nativeError,
+  readerError,
   type LiveReader,
   type Row,
 } from "./parity-guards";
@@ -41,7 +43,6 @@ import {
   NATIVE_CALL_SQL,
   NATIVE_PRIOR_REQUEST_SQL,
   NATIVE_REPLAY_SQL,
-  SENSITIVE_READ_AUDIT_SQL,
   VIEWER_LEASE_SECONDS,
   pageRowsSql,
   pageTotalSql,
@@ -189,21 +190,21 @@ async function recordSensitiveRead(
   context: ScopedReadContext,
   result: DataPage
 ): Promise<void> {
-  const id = randomUUID();
   const note =
     `Scoped source read: ${page.table} for ${context.resource} ${context.resourceId}; ` +
     `offset ${page.offset}, limit ${page.limit}, ${result.rows.length} rows` +
     (page.q ? ", search filter applied" : "");
-  await safeRows(client, SENSITIVE_READ_AUDIT_SQL, [
-    id,
-    actor.operatorId,
-    actor.name.slice(0, 120),
-    reader.operatorRole,
-    id,
-    page.table,
-    `${context.resource}:${context.resourceId}`,
-    note.slice(0, 500),
-  ]);
+  await appendAudit(client, {
+    operatorId: actor.operatorId,
+    actorName: actor.name.slice(0, 120),
+    actorRole: reader.operatorRole,
+    action: "source.read",
+    targetKind: page.table,
+    targetId: `${context.resource}:${context.resourceId}`,
+    note: note.slice(0, 500),
+  }).catch(error => {
+    throw readerError(error);
+  });
 }
 
 async function loadDataPageForReader(
