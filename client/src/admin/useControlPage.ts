@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AdminActor, AdminRole } from "@shared/admin";
+import { isAdminRole, type AdminActor, type AdminRole } from "@shared/admin";
 import { errorMessage, isAbortError } from "./request-errors";
 import { api } from "./useAdmin";
 
@@ -24,7 +24,6 @@ export interface UseControlPageOptions {
 const MAX_QUERY_LENGTH = 128;
 const MAX_PAGE = 100000;
 const MAX_PAGE_SIZE = 100;
-const ROLES: readonly AdminRole[] = ["owner", "admin", "moderator", "analyst"];
 
 function clampPage(value: number) {
   if (!Number.isFinite(value)) return 1;
@@ -66,7 +65,7 @@ export function useControlPage<T>({
     () => q.trim().slice(0, MAX_QUERY_LENGTH),
     [q]
   );
-  const normalizedRole = ROLES.includes(role as AdminRole) ? role : "all";
+  const normalizedRole = isAdminRole(role) ? role : "all";
   const accountKey = `${actor.id}:${actor.openId ?? ""}:${actor.role}`;
   const contextKey = `${active ? "live" : "local"}:${endpoint}:${accountKey}`;
   const filterKey = `${contextKey}:${normalizedQuery}:${normalizedRole}:${pageSize}`;

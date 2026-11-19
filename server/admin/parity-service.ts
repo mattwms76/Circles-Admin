@@ -1,3 +1,4 @@
+import { inTransaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type { DataPage, NativeResult } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
@@ -669,91 +670,82 @@ export async function executeNativeAction(
   const normalizedRequestId = assertUuid(requestId);
   const digest = requestDigest(action);
   const appId = currentAppId();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
-    // Durable session and active operator are locked before replay lookup and
-    // source mutation. The SECURITY DEFINER operation independently rechecks
-    // the same facts and derives its source actor from this openId.
-    const active = await safeRows(client, NATIVE_ACTIVE_SESSION_SQL, [
-      actor.operatorId,
-      actor.openId,
-      actor.sessionFingerprint,
-      appId,
-    ]);
-    if (!active[0]) {
-      throw new AdminServiceError(
-        403,
-        "Administrative session is no longer authorized"
-      );
-    }
-    const prior = await safeRows(client, NATIVE_PRIOR_REQUEST_SQL, [
-      actor.operatorId,
-      normalizedRequestId,
-    ]);
-    if (prior[0]) {
-      if (
-        prior[0].action !== action.type ||
-        prior[0].request_digest !== digest
-      ) {
-        throw new AdminServiceError(
-          409,
-          "request ID was already used for a different operation or payload"
-        );
-      }
-      await nativeRows(client, NATIVE_REPLAY_SQL, [
+  return inTransaction(
+    pool,
+    { isolation: "SERIALIZABLE", mapError: nativeError },
+    async client => {
+      // Durable session and active operator are locked before replay lookup and
+      // source mutation. The SECURITY DEFINER operation independently rechecks
+      // the same facts and derives its source actor from this openId.
+      const active = await safeRows(client, NATIVE_ACTIVE_SESSION_SQL, [
         actor.operatorId,
         actor.openId,
         actor.sessionFingerprint,
         appId,
-        action.type,
-        Number(targetId(action)),
-        "circleId" in action ? Number(action.circleId) : null,
       ]);
-      await client.query("COMMIT");
+      if (!active[0]) {
+        throw new AdminServiceError(
+          403,
+          "Administrative session is no longer authorized"
+        );
+      }
+      const prior = await safeRows(client, NATIVE_PRIOR_REQUEST_SQL, [
+        actor.operatorId,
+        normalizedRequestId,
+      ]);
+      if (prior[0]) {
+        if (
+          prior[0].action !== action.type ||
+          prior[0].request_digest !== digest
+        ) {
+          throw new AdminServiceError(
+            409,
+            "request ID was already used for a different operation or payload"
+          );
+        }
+        await nativeRows(client, NATIVE_REPLAY_SQL, [
+          actor.operatorId,
+          actor.openId,
+          actor.sessionFingerprint,
+          appId,
+          action.type,
+          Number(targetId(action)),
+          "circleId" in action ? Number(action.circleId) : null,
+        ]);
+        return {
+          action: action.type,
+          targetId: String(prior[0].target_id),
+          requestId: normalizedRequestId,
+          idempotent: true,
+          sourceApplied: true,
+        };
+      }
+      // Teen/Adult separation: deny before any source effect, inside the same
+      // SERIALIZABLE transaction as the operation itself.
+      await guardNativeActionAgeSpace(client, action);
+      if (action.type === "moderation.resolve" && action.value === "remove") {
+        await archiveModerationEvidence(
+          client,
+          actor,
+          action,
+          normalizedRequestId
+        );
+      }
+      await callNativeOperation(
+        client,
+        actor,
+        appId,
+        action,
+        normalizedRequestId,
+        digest
+      );
       return {
         action: action.type,
-        targetId: String(prior[0].target_id),
+        targetId: targetId(action),
         requestId: normalizedRequestId,
-        idempotent: true,
+        idempotent: false,
         sourceApplied: true,
       };
     }
-    // Teen/Adult separation: deny before any source effect, inside the same
-    // SERIALIZABLE transaction as the operation itself.
-    await guardNativeActionAgeSpace(client, action);
-    if (action.type === "moderation.resolve" && action.value === "remove") {
-      await archiveModerationEvidence(
-        client,
-        actor,
-        action,
-        normalizedRequestId
-      );
-    }
-    await callNativeOperation(
-      client,
-      actor,
-      appId,
-      action,
-      normalizedRequestId,
-      digest
-    );
-    await client.query("COMMIT");
-    return {
-      action: action.type,
-      targetId: targetId(action),
-      requestId: normalizedRequestId,
-      idempotent: false,
-      sourceApplied: true,
-    };
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // The transaction may already be closed by a serialization failure.
-    }
-    throw nativeError(error);
-  } finally {
-    client.release();
-  }
+  );
 }

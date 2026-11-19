@@ -1,3 +1,4 @@
+import { inTransaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type {
   AdminAction,
@@ -7,7 +8,7 @@ import type {
   AuditEntry,
   PlatformSettings,
 } from "@shared/admin";
-import { canAct } from "@shared/admin";
+import { canAct, isAdminRole } from "@shared/admin";
 import { ENV } from "../_core/env";
 import { payloadDigest } from "./request-digest";
 import {
@@ -142,9 +143,7 @@ function snapshotApplicationId(): string {
 }
 
 function currentSnapshotRole(value: unknown): AdminActor["role"] | null {
-  return ["owner", "admin", "moderator", "analyst"].includes(String(value))
-    ? (value as AdminActor["role"])
-    : null;
+  return isAdminRole(value) ? value : null;
 }
 
 /**
@@ -204,21 +203,18 @@ export async function loadAdminSnapshot(
   // not a source projection or a source-readiness probe: scoped source reads
   // and native operations belong to the Mobile data workspace.
   const appId = snapshotApplicationId();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-    await client.query("SET LOCAL statement_timeout = '8s'");
-    await client.query("SET LOCAL lock_timeout = '8s'");
-    const current = await requireCurrentSnapshotOperator(client, actor, appId);
-    const snapshot = await loadCurrentAdminSnapshot(client, actor, current);
-    await client.query("COMMIT");
-    return snapshot;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+  return inTransaction(
+    pool,
+    { isolation: "READ COMMITTED", statementTimeout: "8s", lockTimeout: "8s" },
+    async client => {
+      const current = await requireCurrentSnapshotOperator(
+        client,
+        actor,
+        appId
+      );
+      return loadCurrentAdminSnapshot(client, actor, current);
+    }
+  );
 }
 
 async function loadCurrentAdminSnapshot(
@@ -347,14 +343,12 @@ export async function executeAdminAction(
       retiredLiveAdminActionMessage(action.type)
     );
   }
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+  return inTransaction(pool, { isolation: "SERIALIZABLE" }, async client => {
     const liveActor = await rows(
       client,
       `SELECT id::text, name, email, open_id, role, status, last_active_at FROM circles_admin.operators WHERE id = $1::uuid AND open_id = $2 AND status = 'active'
-       AND EXISTS (SELECT 1 FROM circles_admin.sessions s WHERE s.operator_id = $1::uuid AND s.fingerprint = $3 AND s.revoked_at IS NULL AND s.expires_at > now())
-       FOR UPDATE`,
+         AND EXISTS (SELECT 1 FROM circles_admin.sessions s WHERE s.operator_id = $1::uuid AND s.fingerprint = $3 AND s.revoked_at IS NULL AND s.expires_at > now())
+         FOR UPDATE`,
       [actor.operatorId, actor.openId, actor.sessionFingerprint]
     );
     const row = liveActor[0];
@@ -396,7 +390,6 @@ export async function executeAdminAction(
           "request ID was already used for a different operation or payload"
         );
       }
-      await client.query("COMMIT");
       return {
         action: text(prior[0].action) as AdminAction["type"],
         targetId: text(prior[0].target_id),
@@ -585,7 +578,6 @@ export async function executeAdminAction(
         digest,
       ]
     );
-    await client.query("COMMIT");
     const needsMobile = requiresMobileEnforcement(action);
     return {
       action: action.type,
@@ -593,16 +585,7 @@ export async function executeAdminAction(
       idempotent: false,
       enforcement: needsMobile ? "disabled" : "not-applicable",
     };
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      /* transaction is already closed */
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function adminReadiness(

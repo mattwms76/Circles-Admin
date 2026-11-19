@@ -1,3 +1,4 @@
+import { inTransaction } from "./transaction";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -65,40 +66,38 @@ export async function withScopedReadAuthority<T>(
   context: ScopedReadContext,
   work: (client: AdminTransactionClient) => Promise<T>
 ): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-    await client.query("SET LOCAL statement_timeout = '8s'");
-    await client.query("SET LOCAL lock_timeout = '8s'");
-    const result = await client.query<Row>(
-      `SELECT circles_admin.scoped_read_allowed(
-         $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::int, $7::text
-       ) AS allowed`,
-      [
-        actor.operatorId,
-        actor.openId,
-        actor.sessionFingerprint,
-        appId,
-        context.resource,
-        context.resourceId,
-        context.requirement,
-      ]
-    );
-    if (!enabled(result.rows[0]?.allowed)) {
-      throw new AdminServiceError(
-        403,
-        "Current source-circle authority is required"
+  return inTransaction(
+    pool,
+    {
+      isolation: "READ COMMITTED",
+      statementTimeout: "8s",
+      lockTimeout: "8s",
+      mapError: scopedReadFailure,
+    },
+    async client => {
+      const result = await client.query<Row>(
+        `SELECT circles_admin.scoped_read_allowed(
+           $1::uuid, $2::text, $3::text, $4::text, $5::text, $6::int, $7::text
+         ) AS allowed`,
+        [
+          actor.operatorId,
+          actor.openId,
+          actor.sessionFingerprint,
+          appId,
+          context.resource,
+          context.resourceId,
+          context.requirement,
+        ]
       );
+      if (!enabled(result.rows[0]?.allowed)) {
+        throw new AdminServiceError(
+          403,
+          "Current source-circle authority is required"
+        );
+      }
+      return work(client);
     }
-    const value = await work(client);
-    await client.query("COMMIT");
-    return value;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw scopedReadFailure(error);
-  } finally {
-    client.release();
-  }
+  );
 }
 
 /**
