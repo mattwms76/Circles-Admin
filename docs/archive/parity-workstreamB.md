@@ -8,7 +8,7 @@
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `integration/circles-admin-parity-grants.sql` | Authored native SQL only: profile defensive normalization/limits, moderation optional-note semantics, scoped Home foreign-pin suppression, and force-end lease-first serialization.                              |
 | `scripts/rehearse-parity.ts`                  | Disposable synthetic-fixture assertions for these native behaviors. Legacy source-snapshot assertions were removed because the operations-retirement workstream owns the snapshot’s control-plane-only contract. |
-| `docs/archive/parity-workstreamB.md`                  | This contract and handoff.                                                                                                                                                                                       |
+| `docs/archive/parity-workstreamB.md`          | This contract and handoff.                                                                                                                                                                                       |
 
 `integration/circles-admin-security-install.sql` is generated and intentionally **not edited** here. `docs/supabase-security-bundle.json` is likewise left unchanged until the parent runs the documented bundle builder.
 

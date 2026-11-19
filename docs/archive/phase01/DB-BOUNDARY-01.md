@@ -24,7 +24,7 @@ This unit adds an additive runtime/initial-owner boundary without changing appli
 | `server/admin/parity-capabilities.test.ts`           | Extends the catalog fixture to satisfy and exercise the added readiness calls.                         |
 | `scripts/rehearse-runtime-boundary.ts`               | New actual local SQL behavior assertions.                                                              |
 | `scripts/rehearse-runtime-boundary.sh`               | New credential-stripped disposable PostgreSQL 16 harness.                                              |
-| `docs/archive/phase01/DB-BOUNDARY-01.md`                     | This report.                                                                                           |
+| `docs/archive/phase01/DB-BOUNDARY-01.md`             | This report.                                                                                           |
 
 ## Public export and integration handoff
 
