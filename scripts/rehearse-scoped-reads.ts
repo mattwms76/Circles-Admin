@@ -87,7 +87,7 @@ const pages: readonly ScopedPage[] = [
   {
     table: "liveChat",
     scope: streamId,
-    projectionNeedle: 'SELECT id, "streamId" AS "streamId"',
+    projectionNeedle: 'SELECT lc.id, lc."streamId" AS "streamId"',
   },
 ];
 

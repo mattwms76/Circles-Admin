@@ -135,6 +135,7 @@ try {
     INSERT INTO circles_app.users(id,"openId",name,role) VALUES(4,'parity-pending','Pending Fixture','user'),(5,'parity-moderator','Scoped Fixture','user');
     INSERT INTO circles_app.users(id,"openId",name,role) SELECT n,'history-'||n,'Historical User '||n,'user' FROM generate_series(1000,1149) n;
     UPDATE circles_app.users SET name='Historical%Needle' WHERE id=1000;
+    INSERT INTO circles_app.profiles(id,"userId",name,handle,bio,avatar,"ageSpace") SELECT n+10000,n,CASE WHEN n=1000 THEN 'Historical%Needle' ELSE 'Historical User '||n END,'history_'||n,'','','adult' FROM generate_series(1000,1149) n;
     INSERT INTO circles_app.profiles(id,"userId",name,handle,bio,avatar) VALUES(104,4,'Pending Fixture','pending_fixture','Original biography',''),(105,5,'Scoped Fixture','scoped_fixture','Scoped biography','');
     INSERT INTO circles_app.circles(id,"ownerId",name,description,category,privacy,"welcomeMessage",rules) VALUES(10,1,'Parity Circle','Synthetic circle','Books','public','Original welcome','["Be kind"]'),(11,1,'Parity Private','Synthetic private circle','Books','private','','[]');
     INSERT INTO circles_app.memberships("circleId","userId",role) VALUES(10,1,'owner'),(10,4,'pending'),(10,5,'moderator'),(11,1,'owner');

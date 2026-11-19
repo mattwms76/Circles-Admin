@@ -79,6 +79,12 @@ if [[ "$APP_BOUND_NATIVE" == "1" ]]; then
   # Local-only source alignment: stage exactly four current MOBILE_SCHEMA child
   # indexes in this Unix-socket fixture, never through an applied-live history.
   run_rehearsal scripts/rehearse-source-mobile-child-index-stage.ts
+  # Assumed age-space columns (fixture only; NEVER a real database). Existing
+  # rehearsals seed rows without an ageSpace, so give the fixture columns an
+  # 'adult' default here; scripts/rehearse-age-space.ts sets explicit values.
+  run_psql -q -f "$ROOT/integration/proposed-mobile-age-space.sql" >/dev/null
+  run_psql -q -c 'ALTER TABLE circles_app.profiles ALTER COLUMN "ageSpace" SET DEFAULT '"'"'adult'"'"'; ALTER TABLE circles_app.circles ALTER COLUMN "ageSpace" SET DEFAULT '"'"'adult'"'"';'
+  run_psql -q -f "$ROOT/drizzle/migrations/0007_age_space_read_grants.sql" >/dev/null
   echo "App-bound fixture catalog prepared with PostgreSQL 17: $PG_VERSION"
 else
   if [[ "${REHEARSE_SECURITY_BUNDLE:-0}" == "1" ]]; then
@@ -111,6 +117,8 @@ if [[ "${REHEARSE_PHASE01:-0}" == "1" ]]; then
   run_rehearsal scripts/rehearse-audit-asof.ts
   run_rehearsal scripts/rehearse-session-app-boundary.ts
 fi
+# Teen/Adult separation rehearsal (assumed ageSpace contract; fixture only).
+run_rehearsal scripts/rehearse-age-space.ts
 if [[ "${REHEARSE_FEATURE_READER:-0}" == "1" ]]; then
   run_psql -q -f "$ROOT/integration/circles-mobile-feature-reader.sql" >/dev/null
   run_rehearsal scripts/rehearse-feature-reader.ts

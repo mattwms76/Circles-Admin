@@ -123,19 +123,33 @@ function sourceContractResponder(
     }));
   }
   if (sql.includes("a.attname AS name")) {
-    return MOBILE_SCHEMA.tables.flatMap(table =>
-      table.columns.map(column => ({
-        table_name: table.table_name,
-        name: column.name,
-        type: column.type,
-        default: column.default,
-        identity: column.identity,
-        nullable: column.nullable,
-        udt_name: column.udt_name,
-        udt_schema: column.udt_schema,
-        max_length: column.maxLength,
-      }))
-    );
+    return [
+      ...MOBILE_SCHEMA.tables.flatMap(table =>
+        table.columns.map(column => ({
+          table_name: table.table_name,
+          name: column.name,
+          type: column.type,
+          default: column.default,
+          identity: column.identity,
+          nullable: column.nullable,
+          udt_name: column.udt_name,
+          udt_schema: column.udt_schema,
+          max_length: column.maxLength,
+        }))
+      ),
+      // The assumed age-space contract (shared/age-space.ts) on both tables.
+      ...["profiles", "circles"].map(table_name => ({
+        table_name,
+        name: "ageSpace",
+        type: "character varying",
+        default: null,
+        identity: null,
+        nullable: "YES",
+        udt_name: "varchar",
+        udt_schema: "pg_catalog",
+        max_length: 8,
+      })),
+    ];
   }
   if (sql.includes("con.conname AS constraint_name")) {
     return MOBILE_SCHEMA.tables.flatMap(table =>

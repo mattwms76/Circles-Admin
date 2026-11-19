@@ -9,6 +9,16 @@ import {
   withScopedReadAuthority,
 } from "./scoped-read-authority";
 import { cachedSourceReadiness } from "./source-readiness";
+import {
+  ageSpaceContractIssues,
+  assertNativeActionAgeSpace,
+  assertReadScopeAgeSpace,
+  isAgeSpaceColumn,
+  isAgeSpaceConstraint,
+  knownSpaceSql,
+  postSpaceSql,
+  streamSpaceSql,
+} from "./age-space";
 import { createHash } from "node:crypto";
 import {
   MOBILE_SCHEMA,
@@ -44,7 +54,7 @@ type ParsedPageQuery = {
 
 type ParsedNativeAction = NativeAction & { note: string };
 
-const MAX_OFFSET = 10_000_000;
+const MAX_OFFSET = 10_000;
 const MAX_INT_ID = 2_147_483_647;
 const VIEWER_LEASE_SECONDS = 30;
 const HOST_LEASE_SECONDS = 45;
@@ -492,11 +502,21 @@ export async function loadDataPage(
   };
   const context = scopedPageContext(page);
   if (context) {
-    return withScopedReadAuthority(pool, actor, appId, context, async client =>
-      loadForCurrentReader(
-        client,
-        await requireLiveReader(client, actor, appId)
-      )
+    return withScopedReadAuthority(
+      pool,
+      actor,
+      appId,
+      context,
+      async client => {
+        const reader = await requireLiveReader(client, actor, appId);
+        // After authority, before any projection: a circle/post/stream/case with
+        // no established Teen/Adult space (or a mismatched author/host) is closed.
+        await assertReadScopeAgeSpace(
+          { resource: context.resource, resourceId: context.resourceId },
+          (sql, values) => safeRows(client, sql, values)
+        );
+        return loadForCurrentReader(client, reader);
+      }
     );
   }
   return loadForCurrentReader(
@@ -522,16 +542,18 @@ async function loadDataPageForReader(
         `SELECT u.id, COALESCE(u.name, '') AS name, u.role::text AS role,
            u."createdAt" AS "createdAt", u."lastSignedIn" AS "lastSignedIn",
            COALESCE(p.name, '') AS "profileName", COALESCE(p.handle, '') AS handle,
-           COALESCE(p.avatar, '') AS avatar,
+           COALESCE(p.avatar, '') AS avatar, p."ageSpace" AS "ageSpace",
            (SELECT count(*)::int FROM circles_app.posts po WHERE po."authorId" = u.id) AS "postCount",
            (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount"
          FROM circles_app.users u
          LEFT JOIN circles_app.profiles p ON p."userId" = u.id
-         WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')
+         WHERE ${knownSpaceSql('p."ageSpace"')}
+           AND ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')
          ORDER BY u.id ASC LIMIT $3 OFFSET $4`,
         `SELECT count(*)::int AS total
          FROM circles_app.users u LEFT JOIN circles_app.profiles p ON p."userId" = u.id
-         WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`,
+         WHERE ${knownSpaceSql('p."ageSpace"')}
+           AND ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`,
         [page.q, like]
       );
       return pageResult(
@@ -546,12 +568,15 @@ async function loadDataPageForReader(
         client,
         page,
         `SELECT p."userId" AS "userId", p.name, p.handle, p.bio, p.avatar, p.cover,
+           p."ageSpace" AS "ageSpace",
            p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt"
          FROM circles_app.profiles p
-         WHERE ($1::text = '' OR p.name ILIKE $2 ESCAPE '\\' OR p.handle ILIKE $2 ESCAPE '\\')
+         WHERE ${knownSpaceSql('p."ageSpace"')}
+           AND ($1::text = '' OR p.name ILIKE $2 ESCAPE '\\' OR p.handle ILIKE $2 ESCAPE '\\')
          ORDER BY p."userId" ASC LIMIT $3 OFFSET $4`,
         `SELECT count(*)::int AS total FROM circles_app.profiles p
-         WHERE ($1::text = '' OR p.name ILIKE $2 ESCAPE '\\' OR p.handle ILIKE $2 ESCAPE '\\')`,
+         WHERE ${knownSpaceSql('p."ageSpace"')}
+           AND ($1::text = '' OR p.name ILIKE $2 ESCAPE '\\' OR p.handle ILIKE $2 ESCAPE '\\')`,
         [page.q, like]
       );
       return pageResult(
@@ -569,16 +594,23 @@ async function loadDataPageForReader(
         client,
         page,
         `SELECT c.id, c.name, c.description, c.category, c.privacy::text AS privacy, c.image, c.color,
+           c."ageSpace" AS "ageSpace",
            c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt",
-           (SELECT count(*)::int FROM circles_app.memberships m WHERE m."circleId" = c.id AND m.role <> 'pending') AS "memberCount",
-           (SELECT count(*)::int FROM circles_app.posts p WHERE p."circleId" = c.id) AS "postCount"
+           (SELECT count(*)::int FROM circles_app.memberships m
+              JOIN circles_app.profiles mp ON mp."userId" = m."userId" AND mp."ageSpace" = c."ageSpace"
+            WHERE m."circleId" = c.id AND m.role <> 'pending') AS "memberCount",
+           (SELECT count(*)::int FROM circles_app.posts p
+              JOIN circles_app.profiles pp ON pp."userId" = p."authorId" AND pp."ageSpace" = c."ageSpace"
+            WHERE p."circleId" = c.id) AS "postCount"
          FROM circles_app.circles c
-         WHERE ($1::int IS NULL OR c.id = $1)
+         WHERE ${knownSpaceSql('c."ageSpace"')}
+           AND ($1::int IS NULL OR c.id = $1)
            AND ($2::boolean OR c.privacy = 'public')
            AND ($3::text = '' OR c.name ILIKE $4 ESCAPE '\\' OR c.description ILIKE $4 ESCAPE '\\')
          ORDER BY c."createdAt" DESC, c.id DESC LIMIT $5 OFFSET $6`,
         `SELECT count(*)::int AS total FROM circles_app.circles c
-         WHERE ($1::int IS NULL OR c.id = $1)
+         WHERE ${knownSpaceSql('c."ageSpace"')}
+           AND ($1::int IS NULL OR c.id = $1)
            AND ($2::boolean OR c.privacy = 'public')
            AND ($3::text = '' OR c.name ILIKE $4 ESCAPE '\\' OR c.description ILIKE $4 ESCAPE '\\')`,
         [page.scope, allowPrivateCircle, page.q, like]
@@ -633,13 +665,17 @@ async function loadDataPageForReader(
            (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount"
          FROM circles_app.posts p
          LEFT JOIN circles_app.circles c ON c.id = p."circleId"
-         WHERE ($1::int IS NULL OR p."circleId" = $1)
+         LEFT JOIN circles_app.profiles ap ON ap."userId" = p."authorId"
+         WHERE ${knownSpaceSql(postSpaceSql("p", "c", "ap"))}
+           AND ($1::int IS NULL OR p."circleId" = $1)
            AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
            AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')
          ORDER BY p."createdAt" DESC, p.id DESC LIMIT $5 OFFSET $6`,
         `SELECT count(*)::int AS total FROM circles_app.posts p
          LEFT JOIN circles_app.circles c ON c.id = p."circleId"
-         WHERE ($1::int IS NULL OR p."circleId" = $1)
+         LEFT JOIN circles_app.profiles ap ON ap."userId" = p."authorId"
+         WHERE ${knownSpaceSql(postSpaceSql("p", "c", "ap"))}
+           AND ($1::int IS NULL OR p."circleId" = $1)
            AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
            AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')`,
         [page.scope, allowPrivatePosts, page.q, like]
@@ -664,13 +700,17 @@ async function loadDataPageForReader(
               AND lv."lastSeenAt" > now() - interval '30 seconds') AS "activeViewerCount"
          FROM circles_app.streams s
          LEFT JOIN circles_app.circles c ON c.id = s."circleId"
-         WHERE ($1::int IS NULL OR s.id = $1)
+         LEFT JOIN circles_app.profiles hp ON hp."userId" = s."hostId"
+         WHERE ${knownSpaceSql(streamSpaceSql("s", "c", "hp"))}
+           AND ($1::int IS NULL OR s.id = $1)
            AND (s."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
            AND ($3::text = '' OR s.title ILIKE $4 ESCAPE '\\')
          ORDER BY s."createdAt" DESC, s.id DESC LIMIT $5 OFFSET $6`,
         `SELECT count(*)::int AS total FROM circles_app.streams s
          LEFT JOIN circles_app.circles c ON c.id = s."circleId"
-         WHERE ($1::int IS NULL OR s.id = $1)
+         LEFT JOIN circles_app.profiles hp ON hp."userId" = s."hostId"
+         WHERE ${knownSpaceSql(streamSpaceSql("s", "c", "hp"))}
+           AND ($1::int IS NULL OR s.id = $1)
            AND (s."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
            AND ($3::text = '' OR s.title ILIKE $4 ESCAPE '\\')`,
         [page.scope, allowPrivateStreams, page.q, like]
@@ -690,13 +730,17 @@ async function loadDataPageForReader(
         `SELECT m.id, m."circleId" AS "circleId", m."userId" AS "userId", m.role::text AS role,
            m."createdAt" AS "createdAt", m."updatedAt" AS "updatedAt", p.name, p.handle, p.avatar
          FROM circles_app.memberships m
+         JOIN circles_app.circles mc ON mc.id = m."circleId"
          LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
          WHERE m."circleId" = $1::int
+           AND ${knownSpaceSql('mc."ageSpace"')} AND p."ageSpace" = mc."ageSpace"
            AND ($2::text = '' OR COALESCE(p.name, '') ILIKE $3 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $3 ESCAPE '\\')
          ORDER BY m."createdAt" ASC, m.id ASC LIMIT $4 OFFSET $5`,
         `SELECT count(*)::int AS total FROM circles_app.memberships m
+         JOIN circles_app.circles mc ON mc.id = m."circleId"
          LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
          WHERE m."circleId" = $1::int
+           AND ${knownSpaceSql('mc."ageSpace"')} AND p."ageSpace" = mc."ageSpace"
            AND ($2::text = '' OR COALESCE(p.name, '') ILIKE $3 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $3 ESCAPE '\\')`,
         [circleId, page.q, like]
       );
@@ -714,10 +758,20 @@ async function loadDataPageForReader(
         page,
         `SELECT c.id, c."postId" AS "postId", c.text, c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt"
          FROM circles_app.comments c
-         WHERE c."postId" = $1::int AND ($2::text = '' OR c.text ILIKE $3 ESCAPE '\\')
+         JOIN circles_app.posts po ON po.id = c."postId"
+         LEFT JOIN circles_app.circles pc ON pc.id = po."circleId"
+         LEFT JOIN circles_app.profiles pa ON pa."userId" = po."authorId"
+         WHERE c."postId" = $1::int
+           AND ${knownSpaceSql(postSpaceSql("po", "pc", "pa"))}
+           AND ($2::text = '' OR c.text ILIKE $3 ESCAPE '\\')
          ORDER BY c."createdAt" ASC, c.id ASC LIMIT $4 OFFSET $5`,
         `SELECT count(*)::int AS total FROM circles_app.comments c
-         WHERE c."postId" = $1::int AND ($2::text = '' OR c.text ILIKE $3 ESCAPE '\\')`,
+         JOIN circles_app.posts po ON po.id = c."postId"
+         LEFT JOIN circles_app.circles pc ON pc.id = po."circleId"
+         LEFT JOIN circles_app.profiles pa ON pa."userId" = po."authorId"
+         WHERE c."postId" = $1::int
+           AND ${knownSpaceSql(postSpaceSql("po", "pc", "pa"))}
+           AND ($2::text = '' OR c.text ILIKE $3 ESCAPE '\\')`,
         [postId, page.q, like]
       );
       return pageResult(
@@ -734,10 +788,20 @@ async function loadDataPageForReader(
         page,
         `SELECT r.id, r."postId" AS "postId", r.reason, r."createdAt" AS "createdAt", r."updatedAt" AS "updatedAt"
          FROM circles_app.reports r
-         WHERE r."postId" = $1::int AND ($2::text = '' OR r.reason ILIKE $3 ESCAPE '\\')
+         JOIN circles_app.posts po ON po.id = r."postId"
+         LEFT JOIN circles_app.circles pc ON pc.id = po."circleId"
+         LEFT JOIN circles_app.profiles pa ON pa."userId" = po."authorId"
+         WHERE r."postId" = $1::int
+           AND ${knownSpaceSql(postSpaceSql("po", "pc", "pa"))}
+           AND ($2::text = '' OR r.reason ILIKE $3 ESCAPE '\\')
          ORDER BY r."createdAt" DESC, r.id DESC LIMIT $4 OFFSET $5`,
         `SELECT count(*)::int AS total FROM circles_app.reports r
-         WHERE r."postId" = $1::int AND ($2::text = '' OR r.reason ILIKE $3 ESCAPE '\\')`,
+         JOIN circles_app.posts po ON po.id = r."postId"
+         LEFT JOIN circles_app.circles pc ON pc.id = po."circleId"
+         LEFT JOIN circles_app.profiles pa ON pa."userId" = po."authorId"
+         WHERE r."postId" = $1::int
+           AND ${knownSpaceSql(postSpaceSql("po", "pc", "pa"))}
+           AND ($2::text = '' OR r.reason ILIKE $3 ESCAPE '\\')`,
         [postId, page.q, like]
       );
       return pageResult(
@@ -755,11 +819,13 @@ async function loadDataPageForReader(
         `SELECT id, "circleId" AS "circleId", "postId" AS "postId", "sourcePostId" AS "sourcePostId",
            status, "reportCount" AS "reportCount", reasons, "createdAt" AS "createdAt",
            "lastReportedAt" AS "lastReportedAt", "resolvedAt" AS "resolvedAt"
-         FROM circles_app."moderationCases"
-         WHERE "circleId" = $1::int AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')
+         FROM circles_app."moderationCases" mc
+         WHERE "circleId" = $1::int
+           AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')
          ORDER BY id DESC LIMIT $4 OFFSET $5`,
-        `SELECT count(*)::int AS total FROM circles_app."moderationCases"
-         WHERE "circleId" = $1::int AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')`,
+        `SELECT count(*)::int AS total FROM circles_app."moderationCases" mc
+         WHERE "circleId" = $1::int
+           AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')`,
         [circleId, page.q, like]
       );
       return pageResult(
@@ -775,8 +841,10 @@ async function loadDataPageForReader(
         client,
         page,
         `SELECT a.id, a."caseId" AS "caseId", a.decision, a.note, a."createdAt" AS "createdAt",
-           COALESCE(p.name, '') AS "reviewerName"
+           COALESCE(CASE WHEN p."ageSpace" = cc."ageSpace" THEN p.name END, '') AS "reviewerName"
          FROM circles_app."moderationActions" a
+         JOIN circles_app."moderationCases" mc ON mc.id = a."caseId"
+         JOIN circles_app.circles cc ON cc.id = mc."circleId"
          LEFT JOIN circles_app.profiles p ON p."userId" = a."reviewerId"
          WHERE a."caseId" = $1::int AND ($2::text = '' OR a.decision ILIKE $3 ESCAPE '\\')
          ORDER BY a.id DESC LIMIT $4 OFFSET $5`,
@@ -796,12 +864,22 @@ async function loadDataPageForReader(
       const result = await paged(
         client,
         page,
-        `SELECT id, "streamId" AS "streamId", "userName" AS "userName", avatar, text, "createdAt" AS "createdAt"
-         FROM circles_app."liveChat"
-         WHERE "streamId" = $1::int AND ($2::text = '' OR text ILIKE $3 ESCAPE '\\')
-         ORDER BY "createdAt" DESC, id DESC LIMIT $4 OFFSET $5`,
-        `SELECT count(*)::int AS total FROM circles_app."liveChat"
-         WHERE "streamId" = $1::int AND ($2::text = '' OR text ILIKE $3 ESCAPE '\\')`,
+        `SELECT lc.id, lc."streamId" AS "streamId", lc."userName" AS "userName", lc.avatar, lc.text, lc."createdAt" AS "createdAt"
+         FROM circles_app."liveChat" lc
+         JOIN circles_app.streams s ON s.id = lc."streamId"
+         LEFT JOIN circles_app.circles c ON c.id = s."circleId"
+         LEFT JOIN circles_app.profiles hp ON hp."userId" = s."hostId"
+         WHERE lc."streamId" = $1::int
+           AND ${knownSpaceSql(streamSpaceSql("s", "c", "hp"))}
+           AND ($2::text = '' OR lc.text ILIKE $3 ESCAPE '\\')
+         ORDER BY lc."createdAt" DESC, lc.id DESC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app."liveChat" lc
+         JOIN circles_app.streams s ON s.id = lc."streamId"
+         LEFT JOIN circles_app.circles c ON c.id = s."circleId"
+         LEFT JOIN circles_app.profiles hp ON hp."userId" = s."hostId"
+         WHERE lc."streamId" = $1::int
+           AND ${knownSpaceSql(streamSpaceSql("s", "c", "hp"))}
+           AND ($2::text = '' OR lc.text ILIKE $3 ESCAPE '\\')`,
         [streamId, page.q, like]
       );
       return pageResult(
@@ -849,7 +927,12 @@ async function loadDataPageForReader(
       const rows = await safeRows(
         client,
         `SELECT $1::int AS "postId", count(*)::int AS total
-         FROM circles_app.bookmarks WHERE "postId" = $1::int`,
+         FROM circles_app.bookmarks b
+         JOIN circles_app.posts po ON po.id = b."postId"
+         LEFT JOIN circles_app.circles pc ON pc.id = po."circleId"
+         LEFT JOIN circles_app.profiles pa ON pa."userId" = po."authorId"
+         WHERE b."postId" = $1::int
+           AND ${knownSpaceSql(postSpaceSql("po", "pc", "pa"))}`,
         [postId]
       );
       return pageResult(
@@ -880,9 +963,13 @@ async function loadDataPageForReader(
       const rows = await safeRows(
         client,
         `SELECT $1::int AS "streamId", count(*)::int AS "activeViewerCount"
-         FROM circles_app."liveViewers"
-         WHERE "streamId" = $1::int AND "leftAt" IS NULL
-           AND "lastSeenAt" > now() - interval '${VIEWER_LEASE_SECONDS} seconds'`,
+         FROM circles_app."liveViewers" lv
+         JOIN circles_app.streams s ON s.id = lv."streamId"
+         LEFT JOIN circles_app.circles c ON c.id = s."circleId"
+         LEFT JOIN circles_app.profiles hp ON hp."userId" = s."hostId"
+         WHERE lv."streamId" = $1::int AND lv."leftAt" IS NULL
+           AND lv."lastSeenAt" > now() - interval '${VIEWER_LEASE_SECONDS} seconds'
+           AND ${knownSpaceSql(streamSpaceSql("s", "c", "hp"))}`,
         [streamId]
       );
       return pageResult(
@@ -897,8 +984,14 @@ async function loadDataPageForReader(
       const postId = requireScope(page, "reactions");
       const rows = await safeRows(
         client,
-        `SELECT $1::int AS "postId", type::text AS type, count(*)::int AS total
-         FROM circles_app.reactions WHERE "postId" = $1::int GROUP BY type ORDER BY type ASC`,
+        `SELECT $1::int AS "postId", r.type::text AS type, count(*)::int AS total
+         FROM circles_app.reactions r
+         JOIN circles_app.posts po ON po.id = r."postId"
+         LEFT JOIN circles_app.circles pc ON pc.id = po."circleId"
+         LEFT JOIN circles_app.profiles pa ON pa."userId" = po."authorId"
+         WHERE r."postId" = $1::int
+           AND ${knownSpaceSql(postSpaceSql("po", "pc", "pa"))}
+         GROUP BY r.type ORDER BY r.type ASC`,
         [postId]
       );
       return pageResult(
@@ -1291,6 +1384,61 @@ async function callNativeOperation(
   }
 }
 
+async function guardNativeActionAgeSpace(
+  client: AdminQueryClient,
+  action: ParsedNativeAction
+): Promise<void> {
+  const run = (sql: string, values: readonly unknown[]) =>
+    safeRows(client, sql, values);
+  switch (action.type) {
+    case "profile.correct":
+      return assertNativeActionAgeSpace(
+        { type: "profile.correct", userId: positiveId(action.id, "user") },
+        run
+      );
+    case "circle.home":
+      return assertNativeActionAgeSpace(
+        { type: "circle", circleId: positiveId(action.circleId, "circle") },
+        run
+      );
+    case "circle.pin":
+      return assertNativeActionAgeSpace(
+        {
+          type: "circle",
+          circleId: positiveId(action.circleId, "circle"),
+          pinnedPostId:
+            action.value === null ? null : positiveId(action.value, "post"),
+        },
+        run
+      );
+    case "membership.approve":
+    case "membership.role":
+    case "membership.remove":
+      return assertNativeActionAgeSpace(
+        {
+          type: "membership",
+          circleId: positiveId(action.circleId, "circle"),
+          userId: positiveId(action.userId, "user"),
+        },
+        run
+      );
+    case "moderation.resolve":
+      return assertNativeActionAgeSpace(
+        {
+          type: "moderation",
+          circleId: positiveId(action.circleId, "circle"),
+          caseId: positiveId(action.id, "case"),
+        },
+        run
+      );
+    case "stream.forceEnd":
+      return assertNativeActionAgeSpace(
+        { type: "stream", streamId: positiveId(action.id, "stream") },
+        run
+      );
+  }
+}
+
 /**
  * Executes only reviewed SQL named operations. The connection itself never
  * receives source-table UPDATE/DELETE/INSERT privilege; the activation SQL
@@ -1370,6 +1518,9 @@ export async function executeNativeAction(
         sourceApplied: true,
       };
     }
+    // Teen/Adult separation: deny before any source effect, inside the same
+    // SERIALIZABLE transaction as the operation itself.
+    await guardNativeActionAgeSpace(client, action);
     await callNativeOperation(
       client,
       actor,
@@ -1483,7 +1634,10 @@ function compareSourceContract(rows: {
         issues.push(`${name}.${columnName}: length differs`);
     }
     for (const columnName of actualColumns.keys()) {
-      if (!expectedColumns.has(columnName as never))
+      if (
+        !expectedColumns.has(columnName as never) &&
+        !isAgeSpaceColumn(name, columnName)
+      )
         issues.push(`${name}.${columnName}: unexpected column`);
     }
 
@@ -1515,7 +1669,10 @@ function compareSourceContract(rows: {
         issues.push(`${name}.${constraintName}: constraint definition differs`);
     }
     for (const constraintName of actualConstraints.keys()) {
-      if (!expectedConstraints.has(constraintName as never))
+      if (
+        !expectedConstraints.has(constraintName as never) &&
+        !isAgeSpaceConstraint(name, constraintName)
+      )
         issues.push(`${name}.${constraintName}: unexpected constraint`);
     }
 
@@ -1612,6 +1769,8 @@ function compareSourceContract(rows: {
   for (const key of actualEnums.keys()) {
     if (!expectedEnums.has(key)) issues.push(`${key}: unexpected enum`);
   }
+  // Teen/Adult separation needs the assumed ageSpace columns (shared/age-space.ts).
+  issues.push(...ageSpaceContractIssues(rows.columns));
   return issues;
 }
 
