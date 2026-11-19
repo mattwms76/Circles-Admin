@@ -431,12 +431,30 @@ try {
   );
 
   await check(
-    "source case deletion cascades advisory cleanup without a final-decision mutation",
+    "source case deletion is blocked while a handoff exists and succeeds after release",
     async () => {
       await updateReviewHandoff(runtime, moderatorA, {
         circleId: String(circleId),
         caseId: String(caseId),
         action: "claim",
+      });
+      // RESTRICT (migration 0009): a live handoff blocks source case deletion.
+      await assert.rejects(
+        owner.query(
+          `DELETE FROM circles_app."moderationCases" WHERE id = $1::int`,
+          [caseId]
+        ),
+        { code: "23503" }
+      );
+      const held = await runtime.query(
+        `SELECT count(*)::int AS count FROM circles_admin.review_handoffs WHERE case_id = $1::int`,
+        [caseId]
+      );
+      assert.equal(held.rows[0]?.count, 1);
+      await updateReviewHandoff(runtime, moderatorA, {
+        circleId: String(circleId),
+        caseId: String(caseId),
+        action: "release",
       });
       await owner.query(
         `DELETE FROM circles_app."moderationCases" WHERE id = $1::int`,
