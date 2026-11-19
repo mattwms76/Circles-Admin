@@ -1,3 +1,8 @@
+import {
+  NOTE_MAX_LENGTH,
+  NOTE_MIN_LENGTH,
+  OPERATOR_OPEN_ID_MAX_LENGTH,
+} from "@shared/limits";
 import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
 import { Save, Trash2, UserPlus, UserRoundCog } from "lucide-react";
@@ -139,10 +144,16 @@ export function TeamPage({
       return "Enter a name between 2 and 80 characters.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim()))
       return "Enter a valid operator email address.";
-    if (draft.openId.trim().length < 3 || draft.openId.trim().length > 64)
-      return "Enter an OpenID between 3 and 64 characters.";
-    if (draft.note.trim().length < 5 || draft.note.trim().length > 500)
-      return "Enter an audit note between 5 and 500 characters.";
+    if (
+      draft.openId.trim().length < 3 ||
+      draft.openId.trim().length > OPERATOR_OPEN_ID_MAX_LENGTH
+    )
+      return `Enter an OpenID between 3 and ${OPERATOR_OPEN_ID_MAX_LENGTH} characters.`;
+    if (
+      draft.note.trim().length < NOTE_MIN_LENGTH ||
+      draft.note.trim().length > NOTE_MAX_LENGTH
+    )
+      return `Enter an audit note between ${NOTE_MIN_LENGTH} and ${NOTE_MAX_LENGTH} characters.`;
     return "";
   }
   async function submitOperator(event: React.FormEvent) {
@@ -430,7 +441,7 @@ export function TeamPage({
                 className="input"
                 value={draft.openId}
                 minLength={3}
-                maxLength={64}
+                maxLength={OPERATOR_OPEN_ID_MAX_LENGTH}
                 onChange={event =>
                   setDraft({ ...draft, openId: event.target.value })
                 }
@@ -466,7 +477,7 @@ export function TeamPage({
                 rows={3}
                 value={draft.note}
                 minLength={5}
-                maxLength={500}
+                maxLength={NOTE_MAX_LENGTH}
                 onChange={event =>
                   setDraft({ ...draft, note: event.target.value })
                 }

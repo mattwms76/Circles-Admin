@@ -1,7 +1,7 @@
-import { text } from "./row-values";
+import { adminRole, text } from "./row-values";
 import { appendAudit } from "./audit-write";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { AuditEntry, AdminRole } from "@shared/admin";
+import type { AuditEntry } from "@shared/admin";
 import {
   AUDIT_EXPORT_CHUNK_SIZE,
   AUDIT_EXPORT_MAX_ACTION_LENGTH,
@@ -252,7 +252,7 @@ function auditEntry(row: AuditRow): AuditEntry {
   return {
     id: text(row.id),
     actor: text(row.actor_name),
-    actorRole: text(row.actor_role) as AdminRole,
+    actorRole: adminRole(row.actor_role),
     action: text(row.action),
     target: text(row.target_kind),
     targetId: text(row.target_id),

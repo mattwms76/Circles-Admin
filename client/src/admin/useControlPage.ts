@@ -1,3 +1,4 @@
+import { SEARCH_MAX_LENGTH } from "@shared/limits";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAdminRole, type AdminActor, type AdminRole } from "@shared/admin";
 import { errorMessage, isAbortError } from "./request-errors";
@@ -21,7 +22,7 @@ export interface UseControlPageOptions {
   pageSize?: number;
 }
 
-const MAX_QUERY_LENGTH = 128;
+const MAX_QUERY_LENGTH = SEARCH_MAX_LENGTH;
 const MAX_PAGE = 100000;
 const MAX_PAGE_SIZE = 100;
 

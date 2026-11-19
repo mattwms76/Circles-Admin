@@ -1,3 +1,4 @@
+import { NOTE_MAX_LENGTH, NOTE_MIN_LENGTH } from "@shared/limits";
 import { exportCsv } from "./csv";
 import * as React from "react";
 import { AlertTriangle, Download, LoaderCircle, UserRound } from "lucide-react";
@@ -149,8 +150,10 @@ export function ConfirmDialog({
 
   async function handleConfirm() {
     const trimmed = reason.trim();
-    if (trimmed.length < 5 || trimmed.length > 500) {
-      setError("Enter a reason between 5 and 500 characters.");
+    if (trimmed.length < NOTE_MIN_LENGTH || trimmed.length > NOTE_MAX_LENGTH) {
+      setError(
+        `Enter a reason between ${NOTE_MIN_LENGTH} and ${NOTE_MAX_LENGTH} characters.`
+      );
       return;
     }
 
@@ -190,14 +193,16 @@ export function ConfirmDialog({
             rows={4}
             value={reason}
             onChange={event => setReason(event.target.value)}
-            minLength={5}
-            maxLength={500}
+            minLength={NOTE_MIN_LENGTH}
+            maxLength={NOTE_MAX_LENGTH}
             autoFocus
             aria-invalid={Boolean(error)}
             aria-describedby={error ? `${errorId}-error` : reasonId}
             placeholder="Record the operational reason. This will be retained in the audit log."
           />
-          <p className="muted">{reason.trim().length}/500 characters</p>
+          <p className="muted">
+            {reason.trim().length}/{NOTE_MAX_LENGTH} characters
+          </p>
           {error ? (
             <p id={`${errorId}-error`} className="field-error" role="alert">
               {error}

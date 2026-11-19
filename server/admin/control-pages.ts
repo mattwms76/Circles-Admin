@@ -1,6 +1,19 @@
-import { date, escapeLike, rows, text, type Row } from "./row-values";
-import { inTransaction } from "./transaction";
-import type { AdminOperator, AdminRole, AuditEntry } from "@shared/admin";
+import { SEARCH_MAX_LENGTH } from "@shared/limits";
+import {
+  adminRole,
+  date,
+  escapeLike,
+  rows,
+  text,
+  type Row,
+} from "./row-values";
+import { CONTROL_TRANSACTION_TIMEOUT, inTransaction } from "./transaction";
+import {
+  isAdminRole,
+  type AdminOperator,
+  type AdminRole,
+  type AuditEntry,
+} from "@shared/admin";
 import { ENV } from "../_core/env";
 import { AdminServiceError } from "./service";
 import type {
@@ -12,13 +25,7 @@ import type {
 const MAX_PAGE = 100_000;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 50;
-const MAX_QUERY_LENGTH = 128;
-const ADMIN_ROLES: readonly AdminRole[] = [
-  "owner",
-  "admin",
-  "moderator",
-  "analyst",
-];
+const MAX_QUERY_LENGTH = SEARCH_MAX_LENGTH;
 
 type ControlPageQuery = {
   page: number;
@@ -71,10 +78,10 @@ function searchQuery(value: unknown): string {
 
 function roleFilter(value: unknown): AdminRole | undefined {
   if (value === undefined || value === "") return undefined;
-  if (typeof value !== "string" || !ADMIN_ROLES.includes(value as AdminRole)) {
+  if (!isAdminRole(value)) {
     throw new AdminServiceError(400, "Role filter is invalid");
   }
-  return value as AdminRole;
+  return value;
 }
 
 function parsePageQuery(value: unknown): ControlPageQuery {
@@ -129,14 +136,14 @@ async function requireCurrentControlOperator(
       FOR UPDATE OF o, s`,
     [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
-  const role = text(current[0]?.role);
-  if (!ADMIN_ROLES.includes(role as AdminRole)) {
+  const role = current[0]?.role;
+  if (!isAdminRole(role)) {
     throw new AdminServiceError(
       403,
       "Administrative session is no longer authorized"
     );
   }
-  return { role: role as AdminRole };
+  return { role };
 }
 
 function controlPageApplicationId(): string {
@@ -166,7 +173,11 @@ async function withCurrentControlProjection<T>(
   const appId = controlPageApplicationId();
   return inTransaction(
     pool,
-    { isolation: "READ COMMITTED", statementTimeout: "8s", lockTimeout: "8s" },
+    {
+      isolation: "READ COMMITTED",
+      statementTimeout: CONTROL_TRANSACTION_TIMEOUT,
+      lockTimeout: CONTROL_TRANSACTION_TIMEOUT,
+    },
     async client => {
       const current = await requireCurrentControlOperator(client, actor, appId);
       return work(client, current);
@@ -186,7 +197,7 @@ function teamItem(row: Row): AdminOperator {
     name: text(row.name),
     email: text(row.email),
     openId: text(row.open_id),
-    role: text(row.role) as AdminRole,
+    role: adminRole(row.role),
     status: row.status === "active" ? "active" : "revoked",
     lastActiveAt: date(row.last_active_at),
   };
@@ -196,7 +207,7 @@ function auditItem(row: Row): AuditEntry {
   return {
     id: text(row.id),
     actor: text(row.actor_name),
-    actorRole: text(row.actor_role) as AdminRole,
+    actorRole: adminRole(row.actor_role),
     action: text(row.action),
     target: text(row.target_kind),
     targetId: text(row.target_id),

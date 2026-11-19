@@ -1,5 +1,8 @@
 import type { AdminTransactionClient, AdminTransactionalPool } from "./types";
 
+/** Bounds for admin control-plane transactions: a stuck query or lock fails fast. */
+export const CONTROL_TRANSACTION_TIMEOUT = "8s";
+
 export type TransactionOptions = {
   /** Omit for the connection default (READ COMMITTED). */
   isolation?: "READ COMMITTED" | "SERIALIZABLE";
