@@ -45,3 +45,11 @@ jobs:
           REHEARSE_ADMIN_ENHANCEMENTS: "1"
           POSTGRES_BIN: /usr/lib/postgresql/17/bin
         run: bash scripts/rehearse-admin.sh
+
+      # The database-backed Vitest suites (tests/integration) build their own
+      # disposable cluster the same way. They are also part of `pnpm test`
+      # whenever POSTGRES_BIN points at PostgreSQL 17.
+      - name: Run the database-backed age-space suite
+        env:
+          POSTGRES_BIN: /usr/lib/postgresql/17/bin
+        run: pnpm exec vitest run tests/integration

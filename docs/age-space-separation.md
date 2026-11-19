@@ -40,37 +40,75 @@ runtime read grants are in `drizzle/migrations/0007_age_space_read_grants.sql`.
   unknown space returns 403; circle-scoped lists only include people whose
   space matches the circle's.
 - **Native actions** (membership approve/role/remove, profile correction,
-  circle actions, pins, moderation): a guard runs _before_ the approved
-  SECURITY DEFINER function is called. Unknown, under-16 or mismatched spaces
-  are denied with 403 and nothing is written to the source or the audit log.
+  circle actions, pins, moderation, stream force-end): two independent layers.
+  1. The server guard runs _before_ the approved SECURITY DEFINER function is
+     called. Unknown, under-16 or mismatched spaces are denied with 403 and
+     nothing is written to the source or the audit log.
+  2. **Migration `0011_native_age_space_guards.sql`** puts the same rule inside
+     the nine runtime-callable `native_*` functions, so a caller that skips the
+     server (a future bug, a hand-run `psql` as the runtime role) is refused by
+     the database with `NATIVE_FORBIDDEN`, before any write. It also checks the
+     moderation case _subject_, which only the sealed executor can read.
 - **Review handoffs** require the circle to have a known space.
-- The immutable approved installer
-  (`integration/circles-admin-security-install.sql`) is untouched, so the guard
-  is enforced in TypeScript, not inside those SQL functions.
+- **One source of truth for the rule.** `server/admin/age-space-sql.ts` builds
+  every read filter, count and guard (`knownSpaceSql`, `sameSpaceSql`,
+  `postSpaceSql`, `streamSpaceSql`). Per-person counts on the user list
+  (`postCount`, `circleCount`) only count posts/circles in the person's own
+  space.
+
+### How 0011 respects the hash lock
+
+`integration/circles-admin-security-install.sql` (SHA-256 `db5ba7c6…a44e5`)
+and the reviewed `004_native_application_binding.sql` are **not edited** (the
+rehearsal still refuses a differing installer hash). 0011 is a new migration
+that runs after 004 and 0007. Each function body is 004's body verbatim plus
+marked `age_space_guard` blocks. It adds **no function, grant or role**: the
+sealed executor already has table-level `SELECT` on the tables involved, and
+004's closed callable-helper allowlist is unchanged (the postflight proves the
+executor still owns exactly 12 functions, ACLs and `search_path` are intact, and
+every action carries its guard). **0011 has not been applied to any real
+database**; it is rehearsed only on a disposable local PostgreSQL 17.
 
 ## Verification
 
-- `server/admin/age-space.test.ts` (48 unit tests, including a test that none of
-  the protected identity columns are referenced).
-- `scripts/rehearse-age-space.ts` (9 real-PostgreSQL checks on a disposable
-  cluster, wired into `scripts/rehearse-admin.sh`).
+- `server/admin/age-space.test.ts` (mock-based unit tests of the guard wiring).
+- `tests/integration/age-space-database.test.ts` (**database-backed**, real
+  PostgreSQL 17): the SQL pieces over a truth table; every native function
+  called directly as the runtime role must refuse cross-space / unknown /
+  under-16 targets with no source effect and no audit row; same-space actions
+  still succeed; the sealed-function contract still holds; user counts never
+  cross spaces. It builds a throwaway cluster in `/tmp` with no TCP listener
+  (`scripts/fixture-postgres.sh`). Set `POSTGRES_BIN` to a PostgreSQL 17 `bin`
+  directory; without the binaries the suite is **skipped** and says so in its
+  name. Dropping 0011 from the fixture makes 7 of its 13 tests fail.
+- `scripts/rehearse-age-space.ts` (real-PostgreSQL checks through the server
+  paths, wired into `scripts/rehearse-admin.sh`).
+- CI: `docs/proposed-ci-rehearse-postgres.yml` also runs the database-backed
+  suite (workflow files cannot be pushed with the current token; paste it into
+  `.github/workflows/security.yml` to activate).
 
 ## Known residual gaps
 
-1. The runtime role cannot SELECT protected identity columns
-   (`reports.reporterId`, `follows.*`, reaction/bookmark/viewer/chat `userId`,
-   `comments.authorId`, `moderationCases.subjectUserId`). Per-person space checks
-   on those are therefore impossible here; only the parent container is
-   guarded. Closing this needs definer helper functions or enforcement in the
-   mobile app/database.
-2. Aggregate counts of reactions, comments, viewers and follows are not
-   space-filtered for the same reason.
-3. No database-level enforcement exists inside the immutable native SQL
-   functions.
-4. `membership.remove` of an already mismatched member is denied (fail-closed),
-   although removing such members is arguably the right remediation; decide
-   whether to allow removal specifically.
-5. No optional "space" selector in the UI.
-6. Under-16 accounts, if they exist, rely on the mobile app writing a
+1. **Per-person space checks stop where the runtime role is blind.** The admin
+   runtime role (and the sealed executor) deliberately cannot SELECT
+   `reports.reporterId`, `follows.*`, reaction/bookmark/viewer/chat `userId`
+   or `comments.authorId`. What _can_ be checked per person is now checked:
+   members, pinned-post authors, case source-post authors, case subjects (in
+   the database, via the executor), stream hosts, reviewers and the people in
+   user/circle counts. The people behind reports, follows, reactions,
+   bookmarks, viewers and comments cannot be identified, so those rows can only
+   be checked through their parent post/stream/circle space.
+2. **Counts of reactions, comments, viewers, bookmarks and follows are not
+   split by the _reactor's_ space** for the same reason, and four global
+   aggregates (follows, activity items, uploads, host leases) cover both spaces
+   combined; their on-screen notices now say so. Closing this needs either a
+   reviewed definer function that returns only same-space counts (new executor
+   grants plus a change to 004's sealed allowlist, i.e. a new owner-approved
+   artifact) or enforcement in the mobile app/database.
+3. `membership.remove` of an already mismatched member is denied (fail-closed)
+   in both layers, although removing such members is arguably the right
+   remediation; **awaiting Matthew's decision**, unchanged.
+4. No optional "space" selector in the UI.
+5. Under-16 accounts, if they exist, rely on the mobile app writing a
    non-`teen`/`adult` label (or NULL); the console cannot compute age from data
    it does not have.
