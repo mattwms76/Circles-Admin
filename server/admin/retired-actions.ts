@@ -6,7 +6,7 @@ import type { AdminAction } from "@shared/admin";
  * or desired-state overlay. Live source changes are exposed only as named
  * native operations with their own exact-resource authorization.
  */
-export const RETIRED_LIVE_ADMIN_ACTION_TYPES = [
+const RETIRED_LIVE_ADMIN_ACTION_TYPES = [
   "user.status",
   "user.verify",
   "circle.status",

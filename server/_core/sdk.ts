@@ -41,20 +41,20 @@ const SUPABASE_ADMIN_SESSION_TTL_MS = 30 * 60 * 1_000;
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
-export type SessionPayload = { openId: string; appId: string; name: string };
+type SessionPayload = { openId: string; appId: string; name: string };
 
 type SignedAdminSession = SessionPayload & {
   sessionId: string;
   expiresAt: Date;
 };
 
-export type SupabaseSessionBinding = {
+type SupabaseSessionBinding = {
   authUserId: string;
   providerSessionId: string;
   tokenExpiresAt: Date;
 };
 
-export type CreateAdminSessionOptions = {
+type CreateAdminSessionOptions = {
   expiresInMs?: number;
   name?: string;
   /**

@@ -559,21 +559,3 @@ export async function executeAdminAction(
     };
   });
 }
-
-export async function adminReadiness(
-  client: AdminQueryClient
-): Promise<{ ready: boolean; tables: string[] }> {
-  const result = await rows(
-    client,
-    `SELECT required.table_name, to_regclass(required.table_name) IS NOT NULL AS present
-    FROM (VALUES
-      ('circles_admin.operators'), ('circles_admin.sessions'), ('circles_admin.audit'),
-      ('circles_app.users'), ('circles_app.profiles'), ('circles_app.circles'),
-      ('circles_app.posts'), ('circles_app.reports'), ('circles_app.streams')
-    ) AS required(table_name)`
-  );
-  const tables = result
-    .filter(row => row.present === true || row.present === "t")
-    .map(row => text(row.table_name));
-  return { ready: tables.length === 9, tables };
-}

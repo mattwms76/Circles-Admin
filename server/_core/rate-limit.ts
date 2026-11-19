@@ -1,7 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { clientAddress } from "./client-address";
 
-export const AUTH_ADMISSION_DEFAULTS = {
+const AUTH_ADMISSION_DEFAULTS = {
   maxConcurrent: 8,
   maxRequestsPerPeer: 10,
   peerWindowMs: 60_000,
@@ -21,7 +21,7 @@ type AuthAdmissionLease = {
 
 const admissionLeases = new WeakMap<Response, AuthAdmissionLease>();
 
-export type AuthAdmissionSnapshot = {
+type AuthAdmissionSnapshot = {
   active: number;
   trackedPeers: number;
 };

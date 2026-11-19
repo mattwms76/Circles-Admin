@@ -41,7 +41,7 @@ function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
     (data.source?.projection === "private-projection" || data.totals === null)
   );
 }
-export function Metric({
+function Metric({
   label,
   value,
   detail,
@@ -69,7 +69,7 @@ export function Metric({
     </div>
   );
 }
-export function RangeSelect({
+function RangeSelect({
   days,
   setDays,
 }: {
@@ -92,7 +92,7 @@ export function RangeSelect({
     </label>
   );
 }
-export function TrendChart({
+function TrendChart({
   points,
   metric = "users",
 }: {

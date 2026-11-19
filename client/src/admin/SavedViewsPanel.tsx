@@ -16,7 +16,7 @@ import {
   writeSavedViews,
 } from "./saved-views";
 
-export interface SavedViewsPanelProps {
+interface SavedViewsPanelProps {
   /** Mode, operator, and role scope browser-local preferences. */
   identity: SavedViewIdentity;
   /** The source explorer state that can be saved; no rows are accepted here. */
@@ -64,7 +64,7 @@ function emptyState(identityKey: string): PanelState {
   return { identityKey, views: [], storageError: null };
 }
 
-export function SavedViewsPanel({
+function SavedViewsPanel({
   identity,
   current,
   policies,

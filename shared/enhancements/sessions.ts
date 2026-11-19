@@ -4,7 +4,7 @@ import type { AdminRole } from "@shared/admin";
 export const SESSION_TEAM_PAGE_LIMIT = 100;
 
 /** An opaque, server-issued cursor. It is never a durable-session identifier. */
-export type SessionTeamCursor = string;
+type SessionTeamCursor = string;
 
 export interface SessionPostureInput {
   /** Requests the owner/admin-only aggregate team posture. */
@@ -13,7 +13,7 @@ export interface SessionPostureInput {
   cursor: SessionTeamCursor | null;
 }
 
-export interface SessionSelfPosture {
+interface SessionSelfPosture {
   /** Expiry of the requester’s current durable admin session. */
   currentSessionExpiresAt: string;
   /** Active durable sessions belonging to the requester other than the current one. */
@@ -34,7 +34,7 @@ export interface SessionTeamOperatorPosture {
   nextSessionExpiryAt: string | null;
 }
 
-export interface SessionTeamPosture {
+interface SessionTeamPosture {
   operators: SessionTeamOperatorPosture[];
   /** Omitted when no further bounded page was observed. */
   nextCursor?: SessionTeamCursor;

@@ -2,7 +2,7 @@ import type { AdminRole } from "./admin";
 import { MOBILE_SCHEMA } from "./mobile-schema.generated";
 
 export type MobileTable = (typeof MOBILE_SCHEMA.tables)[number]["table_name"];
-export type CoverageClass =
+type CoverageClass =
   | "directory"
   | "scoped"
   | "aggregate"

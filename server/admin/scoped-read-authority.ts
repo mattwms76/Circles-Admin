@@ -15,11 +15,8 @@ const EXPECTED_SEARCH_PATH =
 const HELPER_NAME = "scoped_read_allowed";
 const HELPER_ARGUMENTS = "uuid, text, text, text, text, integer, text";
 
-export type ScopedReadResource = "circle" | "post" | "stream" | "case";
-export type ScopedReadRequirement =
-  | "content"
-  | "moderator"
-  | "stream_moderator";
+type ScopedReadResource = "circle" | "post" | "stream" | "case";
+type ScopedReadRequirement = "content" | "moderator" | "stream_moderator";
 
 export type ScopedReadContext = {
   resource: ScopedReadResource;

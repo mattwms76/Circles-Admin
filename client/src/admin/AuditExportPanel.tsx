@@ -10,7 +10,7 @@ import {
 import { exportCsv } from "./csv";
 import { adminFetch } from "./http";
 
-export interface AuditExportPanelProps {
+interface AuditExportPanelProps {
   data: AdminSnapshot;
 }
 
@@ -101,7 +101,7 @@ function matchingSample(
  * Independent audit-export control intended for the audit workspace mount.
  * Live records come only from the bounded POST endpoint, never `data.audit`.
  */
-export function AuditExportPanel({ data }: AuditExportPanelProps) {
+function AuditExportPanel({ data }: AuditExportPanelProps) {
   const [startDate, setStartDate] = React.useState(initialReviewStart);
   const [endDate, setEndDate] = React.useState(() => utcDateInput(new Date()));
   const [action, setAction] = React.useState("");

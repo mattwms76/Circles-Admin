@@ -1,6 +1,6 @@
 import { deferred } from "../test-support/deferred";
 import { serveApp } from "../test-support/serve-app";
-import { createServer } from "node:http";
+import {} from "node:http";
 import express, { type Request } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COOKIE_NAME } from "../../shared/const";

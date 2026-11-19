@@ -18,7 +18,7 @@ import type { AdminIdentity, AdminQueryClient } from "./types";
  * Teen/Adult guard dispatch. Authority is never cached here.
  */
 
-export type SourceRole = "user" | "admin" | null;
+type SourceRole = "user" | "admin" | null;
 export type LiveReader = {
   operatorRole: AdminIdentity["role"];
   sourceUserId: number | null;
@@ -65,7 +65,7 @@ export function readerError(error: unknown): AdminServiceError {
   );
 }
 
-export async function queryRows(
+async function queryRows(
   client: AdminQueryClient,
   sql: string,
   values: readonly unknown[],

@@ -2,7 +2,7 @@ import inventory from "./app-capabilities.generated.json";
 import { MOBILE_SCHEMA, type SourceParityStatus } from "./parity";
 import { TABLE_POLICIES } from "./parity-policy";
 
-export type AppParityDisposition =
+type AppParityDisposition =
   | "native-operation"
   | "source-projection"
   | "aggregate-only"

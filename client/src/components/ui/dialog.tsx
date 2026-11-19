@@ -16,8 +16,7 @@ const DialogCompositionContext = React.createContext<{
   markCompositionEnd: () => {},
 });
 
-export const useDialogComposition = () =>
-  React.useContext(DialogCompositionContext);
+const useDialogComposition = () => React.useContext(DialogCompositionContext);
 
 function Dialog({
   ...props
@@ -51,12 +50,6 @@ function Dialog({
       <DialogPrimitive.Root data-slot="dialog" {...props} />
     </DialogCompositionContext.Provider>
   );
-}
-
-function DialogTrigger({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
 function DialogPortal({
@@ -221,8 +214,5 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogOverlay,
-  DialogPortal,
   DialogTitle,
-  DialogTrigger,
 };

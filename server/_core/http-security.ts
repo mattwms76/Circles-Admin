@@ -53,7 +53,7 @@ export function frameAncestorSources(
   return sources.length ? [...new Set(sources)].join(" ") : "'none'";
 }
 
-export function contentSecurityPolicy(
+function contentSecurityPolicy(
   nonce: string,
   env: NodeJS.ProcessEnv = process.env
 ): string {

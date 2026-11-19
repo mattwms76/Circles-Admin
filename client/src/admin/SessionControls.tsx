@@ -18,7 +18,7 @@ import { adminFetch } from "@/admin/http";
 
 type SessionControlsData = Pick<AdminSnapshot, "actor" | "connection">;
 
-export interface SessionControlsProps {
+interface SessionControlsProps {
   /** Current console connection/actor snapshot; authority is rechecked by the API. */
   data: SessionControlsData;
   /** Adds owner/admin-only aggregate posture when mounted in the Team workspace. */
@@ -52,7 +52,7 @@ function readableError(error: unknown): string {
  * Reusable live-session control. It never receives or renders a fingerprint,
  * browser/device property, provider subject, IP address, token, or operator ID.
  */
-export function SessionControls({ data, team = false }: SessionControlsProps) {
+function SessionControls({ data, team = false }: SessionControlsProps) {
   const isLive = data.connection.mode === "live";
   const teamPermitted =
     team && (data.actor.role === "owner" || data.actor.role === "admin");

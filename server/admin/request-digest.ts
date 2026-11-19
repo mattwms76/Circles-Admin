@@ -5,7 +5,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Deterministic JSON (sorted keys) so equal payloads always hash equally. */
-export function stableJson(value: unknown): string {
+function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (isPlainRecord(value)) {
     return `{${Object.keys(value)

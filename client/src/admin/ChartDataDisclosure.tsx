@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { AnalyticsPoint } from "@shared/admin";
 
-export type ChartMetric = Exclude<keyof AnalyticsPoint, "date">;
+type ChartMetric = Exclude<keyof AnalyticsPoint, "date">;
 
 const metricLabels: Record<ChartMetric, string> = {
   users: "Member records",

@@ -5,9 +5,9 @@ import type { PoolConfig } from "pg";
 import { looksLikeProduction } from "../_core/runtime-mode";
 
 export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1_000;
-export const ADMIN_POOL_MAX = 5;
+const ADMIN_POOL_MAX = 5;
 /** Dedicated console role. The database owner and the mobile runtime are rejected. */
-export const ADMIN_RUNTIME_ROLE = "circles_admin_runtime";
+const ADMIN_RUNTIME_ROLE = "circles_admin_runtime";
 const ADMIN_PROJECT_REF = "vvclcsqletcxzoaayqzq";
 const SOURCE_SUPABASE_CA_FINGERPRINT =
   "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa";
@@ -15,7 +15,7 @@ const BUNDLED_CA_PATH = fileURLToPath(
   new URL("./certificates/supabase-root-2021.crt", import.meta.url)
 );
 
-export class AdminConfigurationError extends Error {
+class AdminConfigurationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AdminConfigurationError";
