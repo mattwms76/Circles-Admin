@@ -17,10 +17,15 @@ import {
   assertReadScopeAgeSpace,
   isAgeSpaceColumn,
   isAgeSpaceConstraint,
+} from "./age-space";
+import {
   knownSpaceSql,
   postSpaceSql,
+  sameSpaceMembershipCountSql,
+  sameSpacePostCountSql,
+  sameSpaceSql,
   streamSpaceSql,
-} from "./age-space";
+} from "./age-space-sql";
 import {
   MOBILE_SCHEMA,
   type DataPage,
@@ -580,8 +585,8 @@ async function loadDataPageForReader(
            u."createdAt" AS "createdAt", u."lastSignedIn" AS "lastSignedIn",
            COALESCE(p.name, '') AS "profileName", COALESCE(p.handle, '') AS handle,
            COALESCE(p.avatar, '') AS avatar, p."ageSpace" AS "ageSpace",
-           (SELECT count(*)::int FROM circles_app.posts po WHERE po."authorId" = u.id) AS "postCount",
-           (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount"
+           ${sameSpacePostCountSql("u", "p")} AS "postCount",
+           ${sameSpaceMembershipCountSql("u", "p")} AS "circleCount"
          FROM circles_app.users u
          LEFT JOIN circles_app.profiles p ON p."userId" = u.id
          WHERE ${knownSpaceSql('p."ageSpace"')}
@@ -634,10 +639,10 @@ async function loadDataPageForReader(
            c."ageSpace" AS "ageSpace",
            c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt",
            (SELECT count(*)::int FROM circles_app.memberships m
-              JOIN circles_app.profiles mp ON mp."userId" = m."userId" AND mp."ageSpace" = c."ageSpace"
+              JOIN circles_app.profiles mp ON mp."userId" = m."userId" AND ${sameSpaceSql('mp."ageSpace"', 'c."ageSpace"')}
             WHERE m."circleId" = c.id AND m.role <> 'pending') AS "memberCount",
            (SELECT count(*)::int FROM circles_app.posts p
-              JOIN circles_app.profiles pp ON pp."userId" = p."authorId" AND pp."ageSpace" = c."ageSpace"
+              JOIN circles_app.profiles pp ON pp."userId" = p."authorId" AND ${sameSpaceSql('pp."ageSpace"', 'c."ageSpace"')}
             WHERE p."circleId" = c.id) AS "postCount"
          FROM circles_app.circles c
          WHERE ${knownSpaceSql('c."ageSpace"')}
@@ -770,14 +775,14 @@ async function loadDataPageForReader(
          JOIN circles_app.circles mc ON mc.id = m."circleId"
          LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
          WHERE m."circleId" = $1::int
-           AND ${knownSpaceSql('mc."ageSpace"')} AND p."ageSpace" = mc."ageSpace"
+           AND ${sameSpaceSql('p."ageSpace"', 'mc."ageSpace"')}
            AND ($2::text = '' OR COALESCE(p.name, '') ILIKE $3 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $3 ESCAPE '\\')
          ORDER BY m."createdAt" ASC, m.id ASC LIMIT $4 OFFSET $5`,
         `SELECT count(*)::int AS total FROM circles_app.memberships m
          JOIN circles_app.circles mc ON mc.id = m."circleId"
          LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
          WHERE m."circleId" = $1::int
-           AND ${knownSpaceSql('mc."ageSpace"')} AND p."ageSpace" = mc."ageSpace"
+           AND ${sameSpaceSql('p."ageSpace"', 'mc."ageSpace"')}
            AND ($2::text = '' OR COALESCE(p.name, '') ILIKE $3 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $3 ESCAPE '\\')`,
         [circleId, page.q, like]
       );
@@ -878,7 +883,7 @@ async function loadDataPageForReader(
         client,
         page,
         `SELECT a.id, a."caseId" AS "caseId", a.decision, a.note, a."createdAt" AS "createdAt",
-           COALESCE(CASE WHEN p."ageSpace" = cc."ageSpace" THEN p.name END, '') AS "reviewerName"
+           COALESCE(CASE WHEN ${sameSpaceSql('p."ageSpace"', 'cc."ageSpace"')} THEN p.name END, '') AS "reviewerName"
          FROM circles_app."moderationActions" a
          JOIN circles_app."moderationCases" mc ON mc.id = a."caseId"
          JOIN circles_app.circles cc ON cc.id = mc."circleId"
