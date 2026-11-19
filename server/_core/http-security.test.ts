@@ -1,3 +1,4 @@
+import { serveApp as withServer } from "../test-support/serve-app";
 import { EventEmitter } from "node:events";
 import { createServer, request } from "node:http";
 import express from "express";
@@ -11,25 +12,6 @@ import {
   HTTP_SECURITY_POLICY_VERSION,
 } from "./http-security";
 import { createAuthAdmissionGate, withAuthAdmissionWork } from "./rate-limit";
-
-async function withServer(
-  app: express.Express,
-  run: (base: string) => Promise<void>
-): Promise<void> {
-  const server = createServer(app);
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("No test listener");
-  try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) =>
-      server.close(error => (error ? reject(error) : resolve()))
-    );
-  }
-}
 
 function testSecurityApp(
   env: NodeJS.ProcessEnv,

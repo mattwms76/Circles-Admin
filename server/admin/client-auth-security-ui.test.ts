@@ -1,3 +1,4 @@
+import { deferred } from "../test-support/deferred";
 // @vitest-environment jsdom
 import {
   act,
@@ -28,22 +29,6 @@ vi.mock("sonner", () => ({ toast }));
 
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 const DEMO_STORAGE_KEY = "circles-admin-demo-v1";
-
-type Deferred<T> = {
-  promise: Promise<T>;
-  reject: (reason?: unknown) => void;
-  resolve: (value: T) => void;
-};
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
 
 function response(payload: unknown, ok = true): Response {
   return {

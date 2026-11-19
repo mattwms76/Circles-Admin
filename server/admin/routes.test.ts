@@ -1,3 +1,4 @@
+import { serveApp } from "../test-support/serve-app";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { registerAdminRoutes } from "./routes";
@@ -8,19 +9,7 @@ async function withServer(
   const app = express();
   app.use(express.json());
   registerAdminRoutes(app);
-  const server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
-    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
-  });
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("Test server did not bind");
-  try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    await new Promise<void>((resolve, reject) =>
-      server.close(error => (error ? reject(error) : resolve()))
-    );
-  }
+  await serveApp(app, run);
 }
 
 afterEach(() => vi.unstubAllEnvs());

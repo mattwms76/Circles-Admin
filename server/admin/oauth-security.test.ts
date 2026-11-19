@@ -1,3 +1,4 @@
+import { serveApp } from "../test-support/serve-app";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { registerOAuthRoutes } from "../_core/oauth";
@@ -11,24 +12,12 @@ import {
 
 const origin = "https://admin.example.com";
 const nonce = "4d6298df-4c4a-4664-b164-ff2c79683bc8";
-async function withServer(run: (base: string) => Promise<void>) {
+async function withServer(run: (base: string) => Promise<void>): Promise<void> {
   const app = express();
   app.use(express.json());
   registerOAuthRoutes(app);
   registerAdminRoutes(app);
-  const server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
-    const s = app.listen(0, "127.0.0.1", () => resolve(s));
-  });
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("No test listener");
-  try {
-    await run(`http://127.0.0.1:${address.port}`);
-  } finally {
-    await new Promise<void>((resolve, reject) =>
-      server.close(error => (error ? reject(error) : resolve()))
-    );
-  }
+  await serveApp(app, run);
 }
 afterEach(() => {
   vi.restoreAllMocks();

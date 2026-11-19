@@ -1,24 +1,15 @@
+import { serveApp } from "../test-support/serve-app";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { registerAdminRoutes } from "./routes";
 
-async function withServer(work: (base: string) => Promise<void>) {
+async function withServer(
+  work: (base: string) => Promise<void>
+): Promise<void> {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   registerAdminRoutes(app);
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise<void>(resolve => server.once("listening", resolve));
-  const addr = server.address();
-  if (!addr || typeof addr === "string")
-    throw new Error("Synthetic HTTP listener missing");
-  try {
-    await work(`http://127.0.0.1:${addr.port}`);
-  } finally {
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) =>
-      server.close(error => (error ? reject(error) : resolve()))
-    );
-  }
+  await serveApp(app, work);
 }
 
 afterEach(() => vi.unstubAllEnvs());
