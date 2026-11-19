@@ -139,13 +139,15 @@ export async function checkReviewHandoffStorage(
            WHERE primary_key.conrelid = relation.oid AND primary_key.contype = 'p'
              AND primary_key.conkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = relation.oid AND attname = 'case_id')])
          AND (SELECT count(*) FROM pg_catalog.pg_constraint fk WHERE fk.conrelid = relation.oid AND fk.contype = 'f') = 3
+         -- confdeltype 'c' = CASCADE (0004) or 'r' = RESTRICT (0009); both are accepted
+         -- so the feature stays available until the reviewed 0009 hardening is applied.
          AND NOT EXISTS (
            SELECT 1 FROM (VALUES ('case_id','circles_app','moderationCases'),('circle_id','circles_app','circles'),('assignee_operator_id','circles_admin','operators')) expected(column_name,schema_name,table_name)
            WHERE NOT EXISTS (
              SELECT 1 FROM pg_catalog.pg_constraint fk
              JOIN pg_catalog.pg_class target ON target.oid = fk.confrelid
              JOIN pg_catalog.pg_namespace target_schema ON target_schema.oid = target.relnamespace
-             WHERE fk.conrelid = relation.oid AND fk.contype = 'f' AND fk.confdeltype = 'c'
+             WHERE fk.conrelid = relation.oid AND fk.contype = 'f' AND fk.confdeltype IN ('c', 'r')
                AND target_schema.nspname = expected.schema_name AND target.relname = expected.table_name
                AND fk.conkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = relation.oid AND attname = expected.column_name)]
                AND fk.confkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = target.oid AND attname = 'id')]
