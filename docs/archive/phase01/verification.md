@@ -49,7 +49,7 @@ Deployment configuration remains unchanged. `/api/ready` is coarse configured co
 
 ## Remaining phases
 
-`docs/phase2-phase3-detailed-backlog.md` carries all five Phase 2 and five Phase 3 items with implementation, effort, dependencies and full acceptance criteria. Phase 2/3 source work was not performed here.
+`docs/archive/phase2-phase3-detailed-backlog.md` carries all five Phase 2 and five Phase 3 items with implementation, effort, dependencies and full acceptance criteria. Phase 2/3 source work was not performed here.
 
 ## Source saved
 

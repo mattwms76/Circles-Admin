@@ -18,7 +18,7 @@ Existing three-digit signed cursors remain validation-compatible so an already-i
 - `scripts/rehearse-audit-asof.ts` (new)
   - Disposable Unix-socket PostgreSQL drill with 205 eligible rows split over `100/100/5` chunks, including `.123000Z`, `.123001Z`, and `.123788Z` in the same millisecond below `.123789Z`.
   - Verifies no omission/duplicate, excludes equal-to/post-bound `.123789Z`/`.123790Z` rows, and traces the exact bound plus seek keys over all chunks. The deterministic fixture clock is produced by an actual SQL-side PostgreSQL timestamp projection.
-- `docs/phase01/AUD-SES-01.md`
+- `docs/archive/phase01/AUD-SES-01.md`
 
 The pinned audit reproduction under `/home/ubuntu/audits/.../repros/` was not altered. The focused unit regression above is its updated in-repository source pattern; the new PostgreSQL drill is the actual-row counterpart.
 

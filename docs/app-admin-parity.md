@@ -4,7 +4,7 @@
 
 The separate administrator panel has a complete reviewed classification of the accepted app API and `circles_app` model, with confirmed source/permission mismatches repaired. It is now pinned to app GitHub **`db15a9a3531ce3d7c126085b838f9d8607e4ae5c`**, tree **`d4e523ca72f70657ab19090a90a55c33c6e31511`**. The previous pin was `199224560485407047832dea0d0a873cbabcd78e`.
 
-The owner-approved exact admin SQL bundle was installed on 27 October as migration **`20261027090357`**. Eight private control-plane tables have forced RLS; the actual live catalog native/runtime validator returned zero issues. This replaces earlier pre-install status statements; see [the installation receipt and intended RLS extensions](approved-admin-installation-20261027.md).
+The owner-approved exact admin SQL bundle was installed on 27 October as migration **`20261027090357`**. Eight private control-plane tables have forced RLS; the actual live catalog native/runtime validator returned zero issues. This replaces earlier pre-install status statements; see [the installation receipt and intended RLS extensions](archive/approved-admin-installation-20261027.md).
 
 **This is not operational 100% parity certification.** The runtime role now has a password. First-owner provisioning, MFA, a real admin session, and deployment checks remain open. `circles_identity.provider_links`, `circles_admin.review_handoffs`, and `circles_admin.read_mobile_feature_settings()` are installed. Admin feature toggles are rejected unconditionally (the former `CIRCLES_ADMIN_ENFORCEMENT_READY` flag was removed), and the app reads them only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is stored and is not returned or enforced. Source acceptance, static coverage, local fixtures, SQL installation and operational validation are distinct.
 
@@ -53,7 +53,7 @@ The new app source changes protected parent/current-role serialization, optional
 
 The generated inventory and all 84 mappings were revalidated against the actual accepted source. Six production module hashes and 12 procedure declarations changed; 84 IDs and all 15 source SQL hashes are unchanged. The generator's code baseline now equals its selected accepted commit rather than the superseded October26 constant.
 
-[Accepted-source delta and test receipt](app-repin-1992245-20261027.md) and [circle-directory privacy proof](circle-directory-privacy-20261027.md) record that re-pin. The app's blocked canonical transport and a reported fixture-only CI failure are not falsely reported as a new checkpoint or overall CI success.
+[Accepted-source delta and test receipt](archive/app-repin-1992245-20261027.md) and [circle-directory privacy proof](archive/circle-directory-privacy-20261027.md) record that re-pin. The app's blocked canonical transport and a reported fixture-only CI failure are not falsely reported as a new checkpoint or overall CI success.
 
 ## Reproducibility and executed evidence
 
@@ -64,7 +64,7 @@ python3 scripts/verify-app-parity.py --app <clean-accepted-app-checkout> --outpu
 
 Inventory generation inspects source without importing app modules or opening a database and rejects dirty/mismatched source. `docs/app-capability-matrix.md` and `shared/app-parity-mappings.json` provide complete classifications. Catalog comparators consume saved metadata without executing SQL; source/live security extension evidence is separate from baseline artifacts.
 
-Fresh accepted-re-pin checks: **340 admin tests /45 files**, TypeScript and production build passed; **19 focused accepted-app tests /6 files** passed under Node22.23.4 in an isolated checkout with production credentials removed. These focused app tests are not a full838 rerun, real provider, native or deployment proof. The immediately preceding circle repair passed **64 local PostgreSQL assertions**, including17native tests and private directory/search/count/scope/post-exception behavior. Original complete source/local parity proof remains in `docs/parity-verification.md` as historical executed evidence, not production account proof.
+Fresh accepted-re-pin checks: **340 admin tests /45 files**, TypeScript and production build passed; **19 focused accepted-app tests /6 files** passed under Node22.23.4 in an isolated checkout with production credentials removed. These focused app tests are not a full838 rerun, real provider, native or deployment proof. The immediately preceding circle repair passed **64 local PostgreSQL assertions**, including17native tests and private directory/search/count/scope/post-exception behavior. Original complete source/local parity proof remains in `docs/archive/parity-verification.md` as historical executed evidence, not production account proof.
 
 ## Remaining operational gates
 

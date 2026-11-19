@@ -2,7 +2,7 @@
 
 ## Classification boundary
 
-This is the **source-only classification inventory** for the current app pin `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`, tree `d4e523ca72f70657ab19090a90a55c33c6e31511`. It extends the reviewed `1992245` classification (`26e8ea529beda7701ea9b8ccab84e1bf5b58f061`) with one later capability, `trpc:social.publicationStatus`. See `docs/app-repin-1992245-20261027.md` for that earlier re-pin. That receipt is not the current inventory.
+This is the **source-only classification inventory** for the current app pin `db15a9a3531ce3d7c126085b838f9d8607e4ae5c`, tree `d4e523ca72f70657ab19090a90a55c33c6e31511`. It extends the reviewed `1992245` classification (`26e8ea529beda7701ea9b8ccab84e1bf5b58f061`) with one later capability, `trpc:social.publicationStatus`. See `docs/archive/app-repin-1992245-20261027.md` for that earlier re-pin. That receipt is not the current inventory.
 
 **Classified source inventory is NOT live certification.** Complete row coverage does not imply 100% semantic, provider, account, session, deployment, native-installation, grant/RLS, or two-application parity. Prepared native operations and source projections remain subject to separately authorized live evidence. Source semantic repairs and the approved SQL installation are recorded separately; this matrix still does not certify operational parity.
 

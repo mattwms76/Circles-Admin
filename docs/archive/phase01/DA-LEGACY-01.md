@@ -10,7 +10,7 @@ Implemented as a source-only Phase 1 change. No service was started or restarted
 - `server/admin/retired-actions.test.ts` — new raw-type classifier coverage.
 - `server/admin/service.ts` — rejects retired live action types with `AdminServiceError(410)` before `pool.connect()`; removes unreachable legacy target lookups and `circles_admin.entity_state` overlay writes.
 - `server/admin/service.test.ts` — replaces obsolete desired-state success/protection cases with exact pre-connect/no-audit/no-overlay checks.
-- `docs/phase01/DA-LEGACY-01.md` — this report.
+- `docs/archive/phase01/DA-LEGACY-01.md` — this report.
 
 The shared `AdminAction` union and client demo reducer were not changed. In particular, the retained demo-only union members remain available to the client demo workspace. Supported `settings.update`, `operator.save`, `operator.revoke`, and `report.resolve` service paths remain unchanged; named native operations, including `stream.forceEnd`, remain on their separate native endpoint/service contract.
 

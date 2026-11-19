@@ -14,6 +14,6 @@ The confirmed admin repairs retire unsafe global snapshots/analytics and report 
 
 Complete source verification passes: 332 tests in 45 files, TypeScript, production build, 79 combined synthetic PostgreSQL checks, standalone 12-assertion runtime boundary, executor sealing and affected-file formatting. The atomic fixture includes a preexisting harmless legacy helper and proves its retirement without broader privileges.
 
-See [full contract and semantic scope](app-admin-parity.md), [executed verification and review resolutions](parity-verification.md) and [reviewed capability matrix](app-capability-matrix.md).
+See [full contract and semantic scope](../app-admin-parity.md), [executed verification and review resolutions](parity-verification.md) and [reviewed capability matrix](../app-capability-matrix.md).
 
 Production admin schema/roles/routines, dedicated database credential, operator enrollment, ordinary identity/optional reader activation and real-session/provider/deployment proof remain pending. No production SQL, role/grant/row, provider/account/opt-in, mobile source/deployment or publication changed. The regenerated security bundle requires new exact-payload approval; static coverage and green fixtures cannot certify operational 100% parity. Unrelated roadmap items remain tracked.

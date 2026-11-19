@@ -9,7 +9,7 @@ Implemented at source level only. This unit restores the durable `app_id` bounda
 - `server/admin/session-controls.ts`
 - `server/admin/session-controls.test.ts`
 - `scripts/rehearse-session-app-boundary.ts`
-- `docs/phase01/AUD-SES-02.md`
+- `docs/archive/phase01/AUD-SES-02.md`
 
 ## Delivered behavior
 
