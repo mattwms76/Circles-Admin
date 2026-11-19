@@ -7,10 +7,10 @@ import { createDemo } from "../../client/src/admin/demo";
 import AuditExportPanel from "../../client/src/admin/AuditExportPanel";
 import SessionControls from "../../client/src/admin/SessionControls";
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), csv: vi.fn() }));
-vi.mock("../../client/src/admin/useData", async importOriginal => {
+vi.mock("../../client/src/admin/http", async importOriginal => {
   const original =
-    await importOriginal<typeof import("../../client/src/admin/useData")>();
-  return { ...original, adminDataFetch: mocks.fetch };
+    await importOriginal<typeof import("../../client/src/admin/http")>();
+  return { ...original, adminFetch: mocks.fetch };
 });
 vi.mock("../../client/src/admin/csv", async importOriginal => {
   const original =

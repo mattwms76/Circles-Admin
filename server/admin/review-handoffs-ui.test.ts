@@ -98,7 +98,7 @@ describe("ReviewHandoffsPanel", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("loads only the selected circle workset and posts a self-claim through adminDataFetch", async () => {
+  it("loads only the selected circle workset and posts a self-claim through adminFetch", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(response(workset("10")))

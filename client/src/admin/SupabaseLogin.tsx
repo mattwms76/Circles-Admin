@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";
-import { api } from "./useAdmin";
+import { adminFetch } from "./http";
 
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 
@@ -51,7 +51,7 @@ export default function SupabaseLogin({
     // Scrub the retired entry before config or sign-in traffic; it is never read.
     removeLegacyAuthStorage();
     const controller = new AbortController();
-    void api<PublicAuthConfig>("/api/admin/supabase/config", {
+    void adminFetch<PublicAuthConfig>("/api/admin/supabase/config", {
       signal: controller.signal,
     })
       .then(next => {
@@ -74,7 +74,7 @@ export default function SupabaseLogin({
 
   async function exchange(accessToken: string, activeEpoch: number) {
     if (!mounted.current || activeEpoch !== epoch.current) return;
-    await api("/api/admin/supabase/session", {
+    await adminFetch("/api/admin/supabase/session", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
       body: JSON.stringify({ accessToken }),
