@@ -1,3 +1,4 @@
+import { exportCsv } from "./csv";
 import * as React from "react";
 import { AlertTriangle, Download, LoaderCircle, UserRound } from "lucide-react";
 import {
@@ -87,35 +88,6 @@ export function EmptyState({
       {action}
     </div>
   );
-}
-
-function escapeCsv(value: unknown) {
-  let stringValue = value == null ? "" : String(value);
-  if (/^[=+@\-\t\r]/.test(stringValue)) stringValue = `'${stringValue}`;
-  return `"${stringValue.replace(/"/g, '""')}"`;
-}
-
-/** Downloads the supplied rows in the browser. The action is intentionally local and read-only. */
-export function exportCsv(
-  filename: string,
-  rows: Array<Record<string, unknown>>
-) {
-  if (typeof document === "undefined") return;
-
-  const keys = Array.from(new Set(rows.flatMap(row => Object.keys(row))));
-  const csv = [
-    keys.map(escapeCsv).join(","),
-    ...rows.map(row => keys.map(key => escapeCsv(row[key])).join(",")),
-  ].join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
 export function ExportCsvButton({

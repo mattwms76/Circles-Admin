@@ -7,7 +7,7 @@ import {
   AUDIT_EXPORT_MAX_ROWS,
   type AuditExportResponse,
 } from "@shared/enhancements/audit-export";
-import { downloadCsv } from "./demo";
+import { exportCsv } from "./csv";
 import { adminDataFetch } from "./useData";
 
 export interface AuditExportPanelProps {
@@ -181,7 +181,7 @@ export function AuditExportPanel({ data }: AuditExportPanelProps) {
         );
         const entries = matching.slice(0, cap);
         if (entries.length) {
-          downloadCsv(
+          exportCsv(
             `circles-admin-demo-audit-${startDate}-to-${endDate}.csv`,
             exportRows(entries)
           );
@@ -236,7 +236,7 @@ export function AuditExportPanel({ data }: AuditExportPanelProps) {
       if (!isCurrent()) return;
       const boundedEntries = entries.slice(0, cap);
       if (boundedEntries.length) {
-        downloadCsv(
+        exportCsv(
           `circles-admin-audit-${startDate}-to-${endDate}.csv`,
           exportRows(boundedEntries)
         );
