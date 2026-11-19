@@ -1,4 +1,8 @@
-import { appendAudit } from "./audit-write";
+import {
+  REQUEST_ID_REUSED_MESSAGE,
+  appendAudit,
+  findPriorRequest,
+} from "./audit-write";
 import { inTransaction } from "./transaction";
 import { randomUUID } from "node:crypto";
 import type { DataPage, NativeResult } from "@shared/parity";
@@ -41,7 +45,6 @@ import {
   MODERATION_EVIDENCE_SOURCE_SQL,
   NATIVE_ACTIVE_SESSION_SQL,
   NATIVE_CALL_SQL,
-  NATIVE_PRIOR_REQUEST_SQL,
   NATIVE_REPLAY_SQL,
   VIEWER_LEASE_SECONDS,
   pageRowsSql,
@@ -690,19 +693,16 @@ export async function executeNativeAction(
           "Administrative session is no longer authorized"
         );
       }
-      const prior = await safeRows(client, NATIVE_PRIOR_REQUEST_SQL, [
+      const prior = await findPriorRequest(
+        client,
         actor.operatorId,
-        normalizedRequestId,
-      ]);
-      if (prior[0]) {
-        if (
-          prior[0].action !== action.type ||
-          prior[0].request_digest !== digest
-        ) {
-          throw new AdminServiceError(
-            409,
-            "request ID was already used for a different operation or payload"
-          );
+        normalizedRequestId
+      ).catch(error => {
+        throw readerError(error);
+      });
+      if (prior) {
+        if (prior.action !== action.type || prior.requestDigest !== digest) {
+          throw new AdminServiceError(409, REQUEST_ID_REUSED_MESSAGE);
         }
         await nativeRows(client, NATIVE_REPLAY_SQL, [
           actor.operatorId,
@@ -715,7 +715,7 @@ export async function executeNativeAction(
         ]);
         return {
           action: action.type,
-          targetId: String(prior[0].target_id),
+          targetId: prior.targetId,
           requestId: normalizedRequestId,
           idempotent: true,
           sourceApplied: true,
