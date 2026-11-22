@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Server / admin console dependencies. Security-relevant bumps should come
+  # quickly; regular bumps are grouped to keep PR noise low.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # Notable transitive pins with known advisories (decode-uri-component) are
+    # blocked upstream on expo-router's query-string chain; let those PRs come
+    # and evaluate them explicitly rather than ignoring.
+    open-pull-requests-limit: 5
+    reviewers:
+      - "mattwms76"

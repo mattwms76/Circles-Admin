@@ -34,6 +34,8 @@ export function contentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
+    // Violations are surfaced to the server instead of silently blocked.
+    "report-uri /api/csp-report",
     // Preview is deliberately embedded cross-site. Do not replace this with
     // X-Frame-Options or a self/none frame-ancestors directive.
     "frame-ancestors *",

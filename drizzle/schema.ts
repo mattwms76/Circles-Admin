@@ -1,3 +1,13 @@
+/**
+ * Legacy starter schema kept ONLY for its `User` type, which the unmounted
+ * tRPC context and the legacy `operatorToLegacyUser` mapping still reference.
+ *
+ * The standalone admin console runs on PostgreSQL (circles_admin schema) via
+ * `server/admin/` — this MySQL `users` table is never queried at runtime and
+ * DATABASE_URL is intentionally ignored (see server/db.ts). Do not run
+ * drizzle-kit generate/push against it: the runtime database shape is defined
+ * by integration/circles-admin-grants.sql and the admin store code, not here.
+ */
 import {
   int,
   mysqlEnum,
