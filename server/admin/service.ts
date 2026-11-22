@@ -10,6 +10,7 @@ import type {
 import { canAct } from "@shared/admin";
 import { ENV } from "../_core/env";
 import { isAdminEnforcementReady } from "./config";
+import { maybeEmitSensitiveActionAlert } from "./audit-alerts";
 import {
   isRetiredLiveAdminActionType,
   retiredLiveAdminActionMessage,
@@ -566,6 +567,13 @@ export async function executeAdminAction(
       ]
     );
     await client.query("COMMIT");
+    maybeEmitSensitiveActionAlert(action, {
+      targetKind: target.kind,
+      targetId: target.id,
+      actorOperatorId: actor.operatorId,
+      actorRole: liveRole,
+      requestId,
+    });
     const needsMobile = requiresMobileEnforcement(action);
     return {
       action: action.type,
