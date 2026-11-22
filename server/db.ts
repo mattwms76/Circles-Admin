@@ -1,4 +1,4 @@
-import { Pool, type PoolClient } from "pg";
+import { Pool } from "pg";
 import type { LegacyUser } from "./legacy-user";
 import {
   getAdminConfigurationStatus,
@@ -48,16 +48,6 @@ export async function closeAdminPool(): Promise<void> {
   if (active) await active.end();
 }
 
-export async function getAdminClient(): Promise<PoolClient> {
-  const active = getAdminPool();
-  if (!active) throw new AdminDatabaseUnavailableError();
-  try {
-    return await active.connect();
-  } catch {
-    throw new AdminDatabaseUnavailableError();
-  }
-}
-
 /** Maps only a provisioned active admin identity to the legacy tRPC LegacyUser shape. */
 export function operatorToLegacyUser(
   operator: Pick<AdminOperatorRecord, "openId" | "name" | "email" | "role"> & {
@@ -79,56 +69,4 @@ export function operatorToLegacyUser(
     updatedAt: now,
     lastSignedIn: operator.lastActiveAt ? new Date(operator.lastActiveAt) : now,
   } as LegacyUser;
-}
-
-/**
- * Compatibility lookup for the existing tRPC context. It never reads or writes
- * the legacy MySQL users table and returns no record for an unprovisioned user.
- */
-export async function getUserByOpenId(
-  openId: string
-): Promise<LegacyUser | undefined> {
-  const active = getAdminPool();
-  if (!active) return undefined;
-  try {
-    const result = await active.query<{
-      id: string;
-      name: string;
-      email: string;
-      open_id: string;
-      role: AdminOperatorRecord["role"];
-      status: AdminOperatorRecord["status"];
-      last_active_at: Date | null;
-    }>(
-      `SELECT id::text, name, email, open_id, role, status, last_active_at
-       FROM circles_admin.operators
-       WHERE open_id = $1 AND status = 'active'
-       LIMIT 1`,
-      [openId]
-    );
-    const row = result.rows[0];
-    if (!row) return undefined;
-    return operatorToLegacyUser({
-      name: row.name,
-      email: row.email,
-      openId: row.open_id,
-      role: row.role,
-      lastActiveAt: row.last_active_at,
-    });
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Kept only for callers compiled against the starter API. Authentication may
- * never create or synchronize a mobile user; authorization must be provisioned
- * in circles_admin.operators through the reviewed SQL workflow.
- */
-export async function upsertUser(user: {
-  openId?: string | null;
-}): Promise<void> {
-  if (!user.openId || !(await getUserByOpenId(user.openId))) {
-    throw new AdminDatabaseUnavailableError();
-  }
 }

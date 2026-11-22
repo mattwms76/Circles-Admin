@@ -4,9 +4,6 @@ import type { AuditEntry } from "@shared/admin";
 export const AUDIT_EXPORT_MAX_DAYS = 366;
 export const AUDIT_EXPORT_MAX_ROWS = 1_000;
 export const AUDIT_EXPORT_CHUNK_SIZE = 100;
-export const AUDIT_EXPORT_MAX_CHUNKS = Math.ceil(
-  AUDIT_EXPORT_MAX_ROWS / AUDIT_EXPORT_CHUNK_SIZE
-);
 export const AUDIT_EXPORT_MAX_ACTION_LENGTH = 64;
 
 /**
