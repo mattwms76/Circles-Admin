@@ -2,7 +2,19 @@ import express, { type Express, type ErrorRequestHandler } from "express";
 
 /** API clients send uncompressed JSON/forms; never inflate untrusted bodies. */
 export function registerRequestBodyMiddleware(app: Express): void {
-  app.use(express.json({ limit: "1mb", inflate: false }));
+  // Browser CSP report delivery uses dedicated content types; parse them so
+  // the violation endpoint sees structured bodies instead of 415s.
+  app.use(
+    express.json({
+      limit: "1mb",
+      inflate: false,
+      type: [
+        "application/json",
+        "application/csp-report",
+        "application/reports+json",
+      ],
+    })
+  );
   app.use(express.urlencoded({ limit: "1mb", extended: true, inflate: false }));
 
   const rejectInvalidBody: ErrorRequestHandler = (error, _req, res, next) => {

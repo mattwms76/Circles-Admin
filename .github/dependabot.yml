@@ -1,0 +1,27 @@
+# Dependency and action update automation.
+# The decode-uri-component episode showed pins rot silently: when expo-router
+# ships a fix for a transitive advisory, an update PR should open the same day
+# rather than waiting for the next manual scan.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Batch runtime and dev bumps separately from lockfile-only refreshes by
+    # letting Dependabot group minor/patch updates; majors stay individual so
+    # each framework jump gets its own review.
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    open-pull-requests-limit: 5
+    reviewers:
+      - "mattwms76"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
