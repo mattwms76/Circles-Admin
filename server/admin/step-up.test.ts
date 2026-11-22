@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME } from "../../shared/const";
+import { COOKIE_NAME, STEP_UP_REJECTED_MESSAGE } from "../../shared/const";
 
 const spies = vi.hoisted(() => ({
   authenticate: vi.fn(),
@@ -25,6 +25,7 @@ vi.mock("../db", () => ({
 
 vi.mock("./supabase-auth", () => ({
   verifySupabaseAccessToken: spies.verify,
+  verifySupabaseStepUpToken: spies.verify,
   SupabaseAdminAuthenticationError: class SupabaseAdminAuthenticationError extends Error {},
   getSupabaseBrowserConfiguration: () => ({
     enabled: true,
@@ -113,7 +114,7 @@ beforeEach(() => {
   vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", adminOrigin);
   spies.authenticate.mockResolvedValue(actor);
   spies.verify.mockResolvedValue({
-    authUserId: "11111111-1111-4111-8111-111111111111",
+    authUserId: actor.openId,
     providerSessionId: "22222222-2222-4222-8222-222222222222",
     tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
   });
@@ -229,6 +230,45 @@ describe("step-up authentication on sensitive admin actions", () => {
       });
       expect(response.status).toBe(401);
       expect(spies.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rejects a fresh token that belongs to a different provider identity", async () => {
+    spies.verify.mockResolvedValue({
+      authUserId: "33333333-3333-4333-8333-333333333333",
+      providerSessionId: "22222222-2222-4222-8222-222222222222",
+      issuedAt: new Date(),
+    });
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "someone-elses-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(401);
+      await expect(response.json()).resolves.toMatchObject({
+        error: STEP_UP_REJECTED_MESSAGE,
+      });
+      expect(spies.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it("records a verified step-up on the executed action", async () => {
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(201);
+      expect(spies.execute).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        actionBody.action,
+        "req-1",
+        undefined,
+        { stepUpVerified: true }
+      );
     });
   });
 });
