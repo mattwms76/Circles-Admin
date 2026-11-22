@@ -37,6 +37,7 @@ import {
   retiredLiveAdminActionMessage,
 } from "./retired-actions";
 import { admitSignIn, clientAddress } from "./sign-in-admission";
+import { createActionRateLimiter } from "./action-rate-limit";
 import {
   actionRequiresStepUp,
   presentedStepUpToken,
@@ -104,6 +105,10 @@ function rawActionType(body: unknown): unknown {
 
 /** Registers only the standalone REST surface. Parent server startup owns mounting this function. */
 export function registerAdminRoutes(app: Express): void {
+  // Per-actor budget on the write paths: a compromised session or runaway
+  // client cannot issue unbounded control-plane changes. Mounted per-route
+  // (not app-wide) so reads and health probes are never throttled.
+  const actionLimiter = createActionRateLimiter().middleware;
   app.get("/api/admin/status", (_req, res) => {
     const status = adminDatabaseStatus();
     noStore(res).json({
@@ -344,7 +349,7 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/admin/native-action", async (req, res) => {
+  app.post("/api/admin/native-action", actionLimiter, async (req, res) => {
     if (!actionRequestIsSafe(req, res)) {
       noStore(res)
         .status(403)
@@ -369,7 +374,7 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/admin/action", async (req, res) => {
+  app.post("/api/admin/action", actionLimiter, async (req, res) => {
     if (!actionRequestIsSafe(req, res)) {
       noStore(res)
         .status(403)
