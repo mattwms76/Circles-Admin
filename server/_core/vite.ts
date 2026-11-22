@@ -57,6 +57,13 @@ export function serveStatic(app: Express) {
       ? path.resolve(import.meta.dirname, "../..", "dist", "public")
       : path.resolve(import.meta.dirname, "public");
   if (!fs.existsSync(distPath)) {
+    if (process.env.NODE_ENV !== "development") {
+      // Fail fast at boot instead of serving per-request sendFile errors for a
+      // build that was never produced; the startup catch exits nonzero.
+      throw new Error(
+        `Production build output is missing: ${distPath}. Build the client first (pnpm build).`
+      );
+    }
     console.error(
       `Could not find the build directory: ${distPath}, make sure to build the client first`
     );
