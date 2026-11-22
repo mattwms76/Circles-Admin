@@ -134,6 +134,9 @@ afterEach(() => {
 });
 
 describe("saved-view live revalidation integration", () => {
+  // This jsdom integration test regularly exceeds the 5s default when the
+  // full suite runs in parallel, on main and feature branches alike; give it
+  // headroom instead of a flaky gate.
   it("canonicalizes legacy searchable and aggregate queries before dispatch and rendering", async () => {
     const user = userEvent.setup();
     const fetchStub = installLiveFetch(() =>
@@ -187,7 +190,7 @@ describe("saved-view live revalidation integration", () => {
       ).searchParams.get("q")
     ).toBe("");
     await screen.findByText(/Loaded “Saved activity”/);
-  });
+  }, 15000);
 
   it("waits for current live readiness and never dispatches a saved page when that status is unready", async () => {
     const user = userEvent.setup();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { setStepUpToken, stepUpHeaders } from "./step-up";
+import { STEP_UP_MESSAGES } from "@shared/const";
 import { applyDemoAction, createDemo } from "./demo";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
@@ -103,6 +104,10 @@ export function useAdmin() {
   const epoch = useRef(0);
   const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
+  const [pendingStepUp, setPendingStepUp] = useState<AdminAction | null>(null);
+  // Mirror for the retry callback so a re-verification never replays a stale
+  // action after the component re-rendered.
+  const stepUpAction = useRef<AdminAction | null>(null);
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
@@ -205,13 +210,45 @@ export function useAdmin() {
         }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
-        toast.error((error as Error).message);
+        if (
+          STEP_UP_MESSAGES.includes(
+            (error as Error).message as (typeof STEP_UP_MESSAGES)[number]
+          )
+        ) {
+          // The server demands fresh re-verification for this sensitive
+          // action. Keep it pending: the re-verification dialog retries it
+          // with a newly captured provider token. Nothing is persisted.
+          stepUpAction.current = action;
+          setPendingStepUp(action);
+          toast.warning(
+            "Re-verification required. Sign in again to confirm this action."
+          );
+        } else {
+          toast.error((error as Error).message);
+        }
         throw error;
       } finally {
         finishRequest(controller);
       }
     },
     [beginRequest, finishRequest]
+  );
+
+  const dismissStepUp = useCallback(() => {
+    stepUpAction.current = null;
+    setPendingStepUp(null);
+  }, []);
+
+  const retryStepUp = useCallback(
+    async (freshToken: string) => {
+      const action = stepUpAction.current;
+      if (!action) return;
+      stepUpAction.current = null;
+      setPendingStepUp(null);
+      setStepUpToken(freshToken);
+      await onAction(action);
+    },
+    [onAction]
   );
 
   const connectLive = useCallback(async () => {
@@ -323,5 +360,8 @@ export function useAdmin() {
     setDemoRole,
     refresh,
     logout,
+    pendingStepUp,
+    dismissStepUp,
+    retryStepUp,
   };
 }
