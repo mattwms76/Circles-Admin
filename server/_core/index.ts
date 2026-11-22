@@ -1,5 +1,5 @@
 import "dotenv/config";
-import express from "express";
+import express, { type Express } from "express";
 import { createServer } from "http";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
@@ -17,12 +17,21 @@ import { createAuthAdmissionGate } from "./rate-limit";
 import { createHttpSecurityHeaders } from "./http-security";
 import { attachShutdown } from "./lifecycle";
 
-async function startServer() {
+export type ConfigureAppOptions = {
+  authAdmissionGate?: ReturnType<typeof createAuthAdmissionGate>;
+};
+
+/**
+ * Creates and configures the Express app with all middleware and routes.
+ * Exported for testing to verify actual route registration and admission controls.
+ */
+export function createConfiguredApp(
+  options: ConfigureAppOptions = {}
+): Express {
   const app = express();
-  const server = createServer(app);
   app.disable("x-powered-by");
   app.use(createHttpSecurityHeaders());
-  const authAdmission = createAuthAdmissionGate();
+  const authAdmission = options.authAdmissionGate ?? createAuthAdmissionGate();
   // Mount before body parsing and route-level validation so malformed or
   // cross-origin requests cannot force unbounded concurrent auth work.
   app.use("/api/admin/supabase/session", authAdmission.middleware);
@@ -58,6 +67,12 @@ async function startServer() {
   app.use("/api", (_req, res) =>
     res.status(404).json({ error: "API endpoint not found" })
   );
+  return app;
+}
+
+async function startServer() {
+  const app = createConfiguredApp();
+  const server = createServer(app);
   if (process.env.NODE_ENV === "development") await setupVite(app, server);
   else serveStatic(app);
   const port = Number(process.env.PORT || "3000");

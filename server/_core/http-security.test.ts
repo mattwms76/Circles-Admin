@@ -352,52 +352,61 @@ describe("authentication admission controls", () => {
     expect(gate.snapshot()).toEqual({ active: 0, trackedPeers: 1 });
   });
 
-  it("applies admission controls to POST /api/auth/session like other sign-in routes", async () => {
-    const gate = createAuthAdmissionGate({
-      maxConcurrent: 8,
-      maxRequestsPerPeer: 2,
-      peerWindowMs: 60_000,
-      maxTrackedPeers: 4,
-      now: () => 1_000,
-    });
-    const app = express();
-    let sessionBootstrapAttempts = 0;
-    app.use("/api/auth/session", gate.middleware);
-    app.post("/api/auth/session", async (_req, res) => {
-      sessionBootstrapAttempts++;
-      await withAuthAdmissionWork(res, async () => {
-        await new Promise(resolve => setTimeout(resolve, 10));
-      });
-      res
-        .status(401)
-        .json({ error: "Administrative session was not accepted" });
-    });
+  it("applies admission controls to all sign-in routes including POST /api/auth/session", async () => {
+    const { createConfiguredApp } = await import("./index");
+    const routes = [
+      { path: "/api/admin/supabase/session", method: "POST" as const },
+      { path: "/api/oauth/callback", method: "GET" as const },
+      { path: "/api/auth/session", method: "POST" as const },
+    ];
 
-    await withServer(app, async base => {
-      const first = await fetch(`${base}/api/auth/session`, {
-        method: "POST",
-        headers: { authorization: "Bearer test-token-1" },
+    for (const route of routes) {
+      const testGate = createAuthAdmissionGate({
+        maxConcurrent: 8,
+        maxRequestsPerPeer: 2,
+        peerWindowMs: 60_000,
+        maxTrackedPeers: 4,
       });
-      expect(first.status).toBe(401);
+      const app = createConfiguredApp({ authAdmissionGate: testGate });
 
-      const second = await fetch(`${base}/api/auth/session`, {
-        method: "POST",
-        headers: { authorization: "Bearer test-token-2" },
-      });
-      expect(second.status).toBe(401);
+      await withServer(app, async base => {
+        const first = await fetch(`${base}${route.path}`, {
+          method: route.method,
+          headers: {
+            authorization: "Bearer test-token",
+            origin: "http://localhost:3000",
+            "x-circles-admin": "1",
+          },
+        });
+        expect(first.status).not.toBe(429);
 
-      const third = await fetch(`${base}/api/auth/session`, {
-        method: "POST",
-        headers: { authorization: "Bearer test-token-3" },
-      });
-      expect(third.status).toBe(429);
-      expect(third.headers.get("retry-after")).toBe("60");
-      await expect(third.json()).resolves.toEqual({
-        error: "Authentication request is temporarily unavailable",
-      });
-    });
+        const second = await fetch(`${base}${route.path}`, {
+          method: route.method,
+          headers: {
+            authorization: "Bearer test-token",
+            origin: "http://localhost:3000",
+            "x-circles-admin": "1",
+          },
+        });
+        expect(second.status).not.toBe(429);
 
-    expect(sessionBootstrapAttempts).toBe(2);
-    expect(gate.snapshot()).toEqual({ active: 0, trackedPeers: 1 });
+        const third = await fetch(`${base}${route.path}`, {
+          method: route.method,
+          headers: {
+            authorization: "Bearer test-token",
+            origin: "http://localhost:3000",
+            "x-circles-admin": "1",
+          },
+        });
+        expect(
+          third.status,
+          `${route.method} ${route.path} should return 429 when over peer budget`
+        ).toBe(429);
+        expect(third.headers.get("retry-after")).toBeTruthy();
+        await expect(third.json()).resolves.toEqual({
+          error: "Authentication request is temporarily unavailable",
+        });
+      });
+    }
   });
 });
