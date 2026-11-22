@@ -76,9 +76,9 @@ export function UsersPage({
     .filter((user): user is AdminUser =>
       Boolean(
         user &&
-          user.status === "active" &&
-          user.id !== data.actor.id &&
-          user.role !== "admin"
+        user.status === "active" &&
+        user.id !== data.actor.id &&
+        user.role !== "admin"
       )
     );
 
