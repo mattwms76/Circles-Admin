@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
+import { stepUpHeaders } from "./step-up";
 import { applyDemoAction, createDemo } from "./demo";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
@@ -88,21 +89,11 @@ export async function api<T>(
   const result = await res
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
-  if (!res.ok) {
-    const message =
-      result.error || result.message || `Request failed (${res.status}).`;
-    if (res.status === 409) throw new ActionConflictError(message);
-    throw new Error(message);
-  }
+  if (!res.ok)
+    throw new Error(
+      result.error || result.message || `Request failed (${res.status}).`
+    );
   return result;
-}
-
-/** A 409 means a concurrent-edit conflict: the action is safe to review and retry. */
-export class ActionConflictError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ActionConflictError";
-  }
 }
 
 export function useAdmin() {
@@ -200,38 +191,21 @@ export function useAdmin() {
             "Content-Type": "application/json",
             "x-circles-admin": "1",
             "x-request-id": crypto.randomUUID(),
+            ...stepUpHeaders(),
           },
           body: JSON.stringify(action),
         });
-        // The action itself is committed by the time POST resolves; the
-        // snapshot refresh is a separate phase so a network blip on the GET
-        // cannot show "failed" for a change the server recorded.
-        try {
-          const next = await api<AdminSnapshot>("/api/admin/snapshot", {
-            signal: controller.signal,
-          });
-          if (activeEpoch === epoch.current) {
-            current.current = next;
-            setData(next);
-            toast.success("Administrator action recorded");
-          }
-        } catch (refreshError) {
-          if (activeEpoch !== epoch.current || controller.signal.aborted)
-            return;
+        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+          signal: controller.signal,
+        });
+        if (activeEpoch === epoch.current) {
+          current.current = next;
+          setData(next);
           toast.success("Administrator action recorded");
-          toast.error(
-            "Action applied, but the workspace could not refresh. Refresh to see it."
-          );
         }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
-        if (error instanceof ActionConflictError) {
-          toast.info(
-            "Someone else changed this record. Review the current state and retry."
-          );
-        } else {
-          toast.error((error as Error).message);
-        }
+        toast.error((error as Error).message);
         throw error;
       } finally {
         finishRequest(controller);
