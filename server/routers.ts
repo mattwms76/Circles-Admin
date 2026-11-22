@@ -1,3 +1,10 @@
+/**
+ * UNMOUNTED: this tRPC router is intentionally not registered by the Express
+ * app. It is load-bearing anyway — scripts/generate-app-parity-manifest.mjs
+ * statically inspects it and auth.logout.test.ts exercises it — so do not
+ * delete it and do not wire it up without re-reviewing its auth checks
+ * against the REST surface (they can drift silently).
+ */
 import { TRPCError } from "@trpc/server";
 import { sdk } from "./_core/sdk";
 import { systemRouter } from "./_core/systemRouter";
