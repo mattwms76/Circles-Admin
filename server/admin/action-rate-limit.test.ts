@@ -72,9 +72,8 @@ let server: ReturnType<typeof createServer> | null = null;
 async function withServer(run: (base: string) => Promise<void>) {
   const app = express();
   app.disable("x-powered-by");
-  const { registerRequestBodyMiddleware } = await import(
-    "../_core/request-body"
-  );
+  const { registerRequestBodyMiddleware } =
+    await import("../_core/request-body");
   registerRequestBodyMiddleware(app);
   registerAdminRoutes(app);
   server = createServer(app);
