@@ -3626,3 +3626,10 @@ textarea.input {
 .detail-grid dd {
   font-size: 14px;
 }
+
+.snapshot-age {
+  padding: 13px 0 0 8px;
+  letter-spacing: 1px;
+  font-weight: 500;
+  color: #6b7280;
+}
