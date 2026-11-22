@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
 import { trustedAdminPublicHttpsOrigin } from "../admin/config";
 
-export const HTTP_SECURITY_POLICY_VERSION = "2026-10-27.1";
+export const HTTP_SECURITY_POLICY_VERSION = "2026-11-22.1";
 const HSTS_VALUE = "max-age=31536000";
 
 export type HttpSecurityHeaderOptions = {
@@ -26,10 +26,12 @@ export function contentSecurityPolicy(nonce: string): string {
     // untrusted and never widen script-src with unsafe-inline or unsafe-eval.
     "style-src-attr 'unsafe-inline'",
     "font-src 'self' https://fonts.gstatic.com",
-    // Profile/media URLs are source data, so preserve HTTPS image hosting while
-    // rejecting plaintext image transport. MFA enrollment intentionally uses a
-    // transient data URI SVG.
-    "img-src 'self' https: data: blob:",
+    // Source media is written only as same-origin /manus-storage/ keys or one
+    // of the fixed starter images on files.manuscdn.com (the source app
+    // rejects user-provided absolute URLs at write time), so image loading is
+    // allowlisted to exactly those origins instead of any HTTPS host. MFA
+    // enrollment intentionally uses a transient data URI SVG.
+    "img-src 'self' https://files.manuscdn.com data:",
     "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co",
     "object-src 'none'",
     "base-uri 'none'",
