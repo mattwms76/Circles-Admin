@@ -16,8 +16,3 @@ export function stepUpHeaders(): Record<string, string> {
   if (!stepUpToken) return {};
   return { "x-admin-step-up": stepUpToken };
 }
-
-/** True when the client holds a step-up credential it can present. */
-export function hasStepUpToken(): boolean {
-  return stepUpToken !== null;
-}
