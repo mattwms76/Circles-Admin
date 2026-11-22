@@ -30,6 +30,9 @@ export function contentSecurityPolicy(nonce: string): string {
     // rejecting plaintext image transport. MFA enrollment intentionally uses a
     // transient data URI SVG.
     "img-src 'self' https: data: blob:",
+    // Browsers deliver CSP violations to this unauthenticated endpoint; the
+    // handler caps volume and logs only redacted origins (see csp-report.ts).
+    "report-uri /api/csp-report",
     "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co",
     "object-src 'none'",
     "base-uri 'none'",
