@@ -2,6 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { applyDemoAction, createDemo } from "./demo";
+import { requestErrorMessage } from "./request-errors";
+
+/**
+ * Request failure that keeps the HTTP status so surfacing code can translate
+ * specific codes (e.g. 409 conflicts) into actionable operator guidance.
+ */
+export class AdminRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "AdminRequestError";
+    this.status = status;
+  }
+}
 
 const STORAGE_KEY = "circles-admin-demo-v1";
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
@@ -89,8 +104,9 @@ export async function api<T>(
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
   if (!res.ok)
-    throw new Error(
-      result.error || result.message || `Request failed (${res.status}).`
+    throw new AdminRequestError(
+      result.error || result.message || `Request failed (${res.status}).`,
+      res.status
     );
   return result;
 }
@@ -102,6 +118,8 @@ export function useAdmin() {
   const epoch = useRef(0);
   const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
+  const [snapshotAt, setSnapshotAt] = useState<number | null>(null);
+  const [snapshotRefreshError, setSnapshotRefreshError] = useState("");
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
@@ -154,6 +172,13 @@ export function useAdmin() {
     [abortPendingRequests]
   );
 
+  const applySnapshot = useCallback((next: AdminSnapshot) => {
+    current.current = next;
+    setData(next);
+    setSnapshotAt(Date.now());
+    setSnapshotRefreshError("");
+  }, []);
+
   const persist = (next: AdminSnapshot) => {
     current.current = next;
     setData(next);
@@ -193,24 +218,64 @@ export function useAdmin() {
           },
           body: JSON.stringify(action),
         });
-        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
-          signal: controller.signal,
-        });
-        if (activeEpoch === epoch.current) {
-          current.current = next;
-          setData(next);
-          toast.success("Administrator action recorded");
-        }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
-        toast.error((error as Error).message);
+        toast.error(
+          requestErrorMessage(
+            error,
+            "The operation could not be completed. Please try again."
+          )
+        );
         throw error;
       } finally {
         finishRequest(controller);
       }
+      // The action phase and the snapshot phase fail for different reasons:
+      // an applied action must never be reported as a failed one, and a stale
+      // view must be recoverable without re-sending the action.
+      const snapshotController = beginRequest();
+      try {
+        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+          signal: snapshotController.signal,
+        });
+        if (activeEpoch === epoch.current) {
+          applySnapshot(next);
+          toast.success("Administrator action recorded");
+        }
+      } catch (error) {
+        if (activeEpoch !== epoch.current || snapshotController.signal.aborted)
+          return;
+        const message =
+          "Action applied, but the view could not be refreshed. Retry the refresh.";
+        setSnapshotRefreshError(message);
+        toast.warning(message);
+      } finally {
+        finishRequest(snapshotController);
+      }
     },
-    [beginRequest, finishRequest]
+    [applySnapshot, beginRequest, finishRequest]
   );
+
+  /** Re-fetch only the snapshot after an action applied but the view went stale. */
+  const retrySnapshot = useCallback(async () => {
+    if (current.current.connection.mode === "demo") {
+      setSnapshotRefreshError("");
+      return;
+    }
+    const activeEpoch = epoch.current;
+    const controller = beginRequest();
+    try {
+      const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+        signal: controller.signal,
+      });
+      if (activeEpoch === epoch.current) {
+        applySnapshot(next);
+        toast.success("Workspace view refreshed");
+      }
+    } finally {
+      finishRequest(controller);
+    }
+  }, [applySnapshot, beginRequest, finishRequest]);
 
   const connectLive = useCallback(async () => {
     const activeEpoch = ++epoch.current;
@@ -223,8 +288,7 @@ export function useAdmin() {
         signal: controller.signal,
       });
       if (activeEpoch === epoch.current) {
-        current.current = next;
-        setData(next);
+        applySnapshot(next);
         toast.success(
           next.source?.projection === "private-projection"
             ? "Connected to the control plane. Scoped source work remains in the Mobile data workspace."
@@ -238,7 +302,7 @@ export function useAdmin() {
       finishRequest(controller);
       if (activeEpoch === epoch.current) setBusy(false);
     }
-  }, [abortPendingRequests, beginRequest, finishRequest]);
+  }, [abortPendingRequests, applySnapshot, beginRequest, finishRequest]);
 
   const switchDemo = useCallback(() => {
     epoch.current++;
@@ -247,6 +311,8 @@ export function useAdmin() {
     const next = loadDemo();
     current.current = next;
     setData(next);
+    setSnapshotAt(null);
+    setSnapshotRefreshError("");
   }, [abortPendingRequests]);
 
   const resetDemo = useCallback(() => {
@@ -280,6 +346,8 @@ export function useAdmin() {
     const next = createDemo();
     current.current = next;
     setData(next);
+    setSnapshotAt(null);
+    setSnapshotRefreshError("");
 
     const controller = new AbortController();
     const timeout = window.setTimeout(
@@ -312,6 +380,9 @@ export function useAdmin() {
   return {
     data,
     onAction,
+    retrySnapshot,
+    snapshotAt,
+    snapshotRefreshError,
     status,
     busy,
     connectLive,

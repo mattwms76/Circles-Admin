@@ -52,6 +52,7 @@ import {
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import { downloadCsv } from "@/admin/demo";
 import { useControlPage } from "@/admin/useControlPage";
+import { requestErrorMessage } from "@/admin/request-errors";
 
 const PAGE_SIZE = 8;
 
@@ -3103,11 +3104,12 @@ export default function Operations({
       try {
         await onAction(action);
       } catch (cause) {
-        const message =
-          cause instanceof Error
-            ? cause.message
-            : "The operation could not be completed. Please try again.";
-        setError(message);
+        setError(
+          requestErrorMessage(
+            cause,
+            "The operation could not be completed. Please try again."
+          )
+        );
         throw cause;
       } finally {
         setBusy(false);

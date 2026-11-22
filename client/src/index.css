@@ -420,6 +420,11 @@ strong {
   width: 1px;
   background: #e8eae2;
 }
+.snapshot-age {
+  font-size: 10px;
+  color: #9a9f94;
+  white-space: nowrap;
+}
 .environment-badge {
   font-size: 10px;
   display: flex;

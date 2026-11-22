@@ -28,6 +28,7 @@ import {
   ArrowRight,
   Loader2,
   LockKeyhole,
+  AlertTriangle,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import {
@@ -203,6 +204,34 @@ export function GlobalSearch({
         </div>
       )}
     </div>
+  );
+}
+
+function snapshotAgeLabel(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ago`;
+}
+
+/** Unobtrusive "updated Ns/Nm ago" marker for the live snapshot in the topbar. */
+function SnapshotAge({ at }: { at: number | null }) {
+  const [, tick] = React.useReducer(value => value + 1, 0);
+  React.useEffect(() => {
+    if (at === null) return;
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, [at]);
+  if (at === null) return null;
+  return (
+    <span
+      className="snapshot-age"
+      aria-label="Time since the workspace view was last refreshed"
+    >
+      Updated {snapshotAgeLabel(Date.now() - at)}
+    </span>
   );
 }
 
@@ -453,6 +482,9 @@ export function Console() {
                 setQuery("");
               }}
             />
+            {data.connection.mode === "live" ? (
+              <SnapshotAge at={admin.snapshotAt} />
+            ) : null}
             <span className="topbar-divider" />
             <button
               className="environment-badge"
@@ -526,6 +558,22 @@ export function Console() {
           </button>
         </div>
         <main className="workspace-content" id="main-content" tabIndex={-1}>
+          {admin.snapshotRefreshError ? (
+            <div className="page-note page-note-error" role="alert">
+              <AlertTriangle size={15} /> {admin.snapshotRefreshError}{" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() =>
+                  void admin
+                    .retrySnapshot()
+                    .catch(e => toast.error(e.message))
+                }
+              >
+                Retry the refresh
+              </button>
+            </div>
+          ) : null}
           {recordSearch && (
             <div className="page-note" role="status">
               Record filter: {recordSearch}{" "}

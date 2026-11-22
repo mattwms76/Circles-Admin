@@ -36,6 +36,7 @@ import {
   type TablePolicy,
 } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
+import { requestErrorMessage } from "@/admin/request-errors";
 import { Badge, ConfirmDialog, EmptyState, ExportCsvButton } from "@/admin/ui";
 import {
   Dialog,
@@ -1485,9 +1486,10 @@ export function DataWorkspace({
     } catch (error) {
       if (viewContextRef.current === actionContext) {
         setActionError(
-          error instanceof Error
-            ? error.message
-            : "The source action could not be completed."
+          requestErrorMessage(
+            error,
+            "The source action could not be completed."
+          )
         );
       }
       throw error;
