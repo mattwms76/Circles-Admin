@@ -79,3 +79,52 @@ describe("sensitive admin action alerting", () => {
     expect(emit).not.toHaveBeenCalled();
   });
 });
+
+describe("webhook delivery", () => {
+  it("posts to the configured webhook URL when set", async () => {
+    const original = process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL;
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+    process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL =
+      "https://hooks.example.test/slack";
+    try {
+      maybeEmitSensitiveActionAlert(
+        { type: "operator.revoke", id: "op-1", note: "offboarding" },
+        baseContext,
+        () => {}
+      );
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      expect(calls[0].url).toBe("https://hooks.example.test/slack");
+      const payload = JSON.parse(String(calls[0].init.body));
+      expect(payload.text).toContain("operator.revoke");
+      expect(payload.text).not.toContain("analyst-two@example.test");
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (original === undefined)
+        delete process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL;
+      else process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL = original;
+    }
+  });
+
+  it("does not deliver when the URL is unset or non-HTTPS", () => {
+    const original = process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL;
+    delete process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL;
+    try {
+      const emit = vi.fn();
+      maybeEmitSensitiveActionAlert(
+        { type: "operator.revoke", id: "op-1", note: "n" },
+        baseContext,
+        emit
+      );
+      expect(emit).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original === undefined)
+        delete process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL;
+      else process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL = original;
+    }
+  });
+});
