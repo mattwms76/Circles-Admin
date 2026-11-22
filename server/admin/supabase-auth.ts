@@ -258,6 +258,49 @@ export async function verifySupabaseAccessToken(
   };
 }
 
+/**
+ * A step-up token must be fresher than the session it accompanies: it proves
+ * the operator re-verified with the provider (including aal2) moments ago,
+ * not merely holds an unexpired session from hours earlier.
+ */
+export const STEP_UP_MAX_AGE_SECONDS = 300;
+
+export type SupabaseStepUpVerification = {
+  authUserId: string;
+  providerSessionId: string;
+  issuedAt: Date;
+};
+
+/**
+ * Verifies a bearer presented only to authorize one sensitive action. It runs
+ * the exact same provider and claim checks as sign-in, then additionally
+ * requires the token to have been issued within STEP_UP_MAX_AGE_SECONDS. The
+ * bearer is never stored, returned, or exchanged for an application session.
+ */
+export async function verifySupabaseStepUpToken(
+  accessToken: unknown,
+  options: VerifySupabaseAccessTokenOptions = {}
+): Promise<SupabaseStepUpVerification> {
+  const providerSession = await verifySupabaseAccessToken(accessToken, options);
+  // Provider validation is complete, so decoding the same bearer for its
+  // issued-at is safe; the claim invariants were already enforced above.
+  const claims = decodeTrustedAccessToken(accessToken as string);
+  const now = (options.now ?? (() => new Date()))();
+  const issuedAt = claims ? new Date(claims.iat * 1_000) : null;
+  if (
+    !issuedAt ||
+    !Number.isFinite(issuedAt.getTime()) ||
+    now.getTime() - issuedAt.getTime() > STEP_UP_MAX_AGE_SECONDS * 1_000
+  ) {
+    throw new SupabaseAdminAuthenticationError();
+  }
+  return {
+    authUserId: providerSession.authUserId,
+    providerSessionId: providerSession.providerSessionId,
+    issuedAt,
+  };
+}
+
 export type SupabaseSessionExchange = {
   token: string;
   actor: AdminIdentity;

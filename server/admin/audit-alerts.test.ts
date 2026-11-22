@@ -78,4 +78,22 @@ describe("sensitive admin action alerting", () => {
     }
     expect(emit).not.toHaveBeenCalled();
   });
+
+  it("records a verified step-up in the alert context only when present", () => {
+    const without = vi.fn();
+    maybeEmitSensitiveActionAlert(
+      { type: "operator.revoke", id: "op-1", note: "offboarding" },
+      baseContext,
+      without
+    );
+    expect(JSON.parse(without.mock.calls[0][0]).stepUpVerified).toBeUndefined();
+
+    const withStepUp = vi.fn();
+    maybeEmitSensitiveActionAlert(
+      { type: "operator.revoke", id: "op-1", note: "offboarding" },
+      { ...baseContext, stepUpVerified: true },
+      withStepUp
+    );
+    expect(JSON.parse(withStepUp.mock.calls[0][0]).stepUpVerified).toBe(true);
+  });
 });

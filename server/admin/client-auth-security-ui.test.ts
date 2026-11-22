@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDemo } from "../../client/src/admin/demo";
 import SupabaseLogin from "../../client/src/admin/SupabaseLogin";
+import { STEP_UP_REQUIRED_ERROR } from "../../shared/const";
 import {
   api,
   authHeaders,
@@ -429,5 +430,66 @@ describe("client auth security regressions", () => {
     expect(html).not.toContain(sentinel);
     expect(html).not.toContain("<pre");
     expect(html).not.toContain("Error:");
+  });
+
+  it("keeps a rejected sensitive action pending and retries it with the fresh step-up bearer", async () => {
+    const revokeAction = {
+      type: "operator.revoke" as const,
+      id: "c9a6b0d4-1111-4222-8333-444455556666",
+      note: "Offboarding",
+    };
+    let sawStepUpHeader: string | null = null;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("step-up-operator")));
+      if (path === "/api/admin/action") {
+        sawStepUpHeader = new Headers(init?.headers).get("x-circles-stepup");
+        if (!sawStepUpHeader)
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            json: async () => ({ error: STEP_UP_REQUIRED_ERROR }),
+          } as Response);
+        return Promise.resolve(response({}));
+      }
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await connectLive(result);
+
+    await act(async () => {
+      await result.current.onAction(revokeAction).catch(() => undefined);
+    });
+    expect(result.current.pendingStepUp).toEqual(revokeAction);
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Re-verification required. Sign in again to confirm this action."
+    );
+
+    // The re-verification dialog hands over the fresh provider bearer; the
+    // retry carries it as the step-up header and clears the pending action.
+    await act(async () => {
+      await result.current.retryStepUp("fresh-provider-bearer");
+    });
+    expect(sawStepUpHeader).toBe("fresh-provider-bearer");
+    expect(result.current.pendingStepUp).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith("Administrator action recorded");
+
+    // Dismissing without a token drops the pending action silently.
+    await expect(
+      act(async () => {
+        await result.current.onAction(revokeAction);
+      })
+    ).rejects.toThrow(STEP_UP_REQUIRED_ERROR);
+    act(() => {
+      result.current.dismissStepUp();
+    });
+    expect(result.current.pendingStepUp).toBeNull();
   });
 });

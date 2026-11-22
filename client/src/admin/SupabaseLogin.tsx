@@ -29,8 +29,15 @@ function removeLegacyAuthStorage() {
 
 export default function SupabaseLogin({
   onSuccess,
+  onVerified,
 }: {
   onSuccess: () => Promise<void>;
+  /**
+   * Optional step-up consumer. Invoked with the fresh aal2 access bearer right
+   * after the application cookie is rotated and before every local reference
+   * to the bearer is dropped; the bearer itself is never stored.
+   */
+  onVerified?: (accessToken: string) => Promise<void>;
 }) {
   const [config, setConfig] = useState<PublicAuthConfig | null>(null);
   const [email, setEmail] = useState("");
@@ -79,6 +86,17 @@ export default function SupabaseLogin({
       headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
       body: JSON.stringify({ accessToken }),
     });
+    if (!mounted.current || activeEpoch !== epoch.current) {
+      accessToken = "";
+      return;
+    }
+    if (onVerified) {
+      try {
+        await onVerified(accessToken);
+      } finally {
+        accessToken = "";
+      }
+    }
     accessToken = "";
     if (!mounted.current || activeEpoch !== epoch.current) return;
     client.current?.auth.stopAutoRefresh();

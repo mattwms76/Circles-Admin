@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
+import { STEP_UP_HEADER, STEP_UP_REQUIRED_ERROR } from "@shared/const";
 import { toast } from "sonner";
 import { applyDemoAction, createDemo } from "./demo";
 
@@ -102,6 +103,10 @@ export function useAdmin() {
   const epoch = useRef(0);
   const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
+  const [pendingStepUp, setPendingStepUp] = useState<AdminAction | null>(null);
+  // Mirror for the retry callback so a re-verification never replays a stale
+  // action after the component re-rendered.
+  const stepUpAction = useRef<AdminAction | null>(null);
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
@@ -169,7 +174,7 @@ export function useAdmin() {
   };
 
   const onAction = useCallback(
-    async (action: AdminAction) => {
+    async (action: AdminAction, options?: { stepUpToken?: string }) => {
       if (current.current.connection.mode === "demo") {
         try {
           persist(applyDemoAction(current.current, action));
@@ -190,6 +195,11 @@ export function useAdmin() {
             "Content-Type": "application/json",
             "x-circles-admin": "1",
             "x-request-id": crypto.randomUUID(),
+            // Present only for a retried sensitive action after fresh
+            // provider re-verification; the cookie alone is not accepted.
+            ...(options?.stepUpToken
+              ? { [STEP_UP_HEADER]: options.stepUpToken }
+              : {}),
           },
           body: JSON.stringify(action),
         });
@@ -203,13 +213,40 @@ export function useAdmin() {
         }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
-        toast.error((error as Error).message);
+        if ((error as Error).message === STEP_UP_REQUIRED_ERROR) {
+          // The server demands a fresh re-verification for this action. Keep
+          // it pending; the re-verification dialog retries it with a new
+          // provider bearer. No token or action detail is persisted.
+          stepUpAction.current = action;
+          setPendingStepUp(action);
+          toast.warning(
+            "Re-verification required. Sign in again to confirm this action."
+          );
+        } else {
+          toast.error((error as Error).message);
+        }
         throw error;
       } finally {
         finishRequest(controller);
       }
     },
     [beginRequest, finishRequest]
+  );
+
+  const dismissStepUp = useCallback(() => {
+    stepUpAction.current = null;
+    setPendingStepUp(null);
+  }, []);
+
+  const retryStepUp = useCallback(
+    async (stepUpToken: string) => {
+      const action = stepUpAction.current;
+      if (!action) return;
+      stepUpAction.current = null;
+      setPendingStepUp(null);
+      await onAction(action, { stepUpToken });
+    },
+    [onAction]
   );
 
   const connectLive = useCallback(async () => {
@@ -320,5 +357,8 @@ export function useAdmin() {
     setDemoRole,
     refresh,
     logout,
+    pendingStepUp,
+    dismissStepUp,
+    retryStepUp,
   };
 }
