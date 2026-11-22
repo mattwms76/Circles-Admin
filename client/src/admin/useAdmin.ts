@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
-import { stepUpHeaders } from "./step-up";
+import { setStepUpToken, stepUpHeaders } from "./step-up";
 import { applyDemoAction, createDemo } from "./demo";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
@@ -279,6 +279,7 @@ export function useAdmin() {
     abortPendingRequests();
     setBusy(false);
     clearLocalAdminWorkspace();
+    setStepUpToken(null);
     const next = createDemo();
     current.current = next;
     setData(next);

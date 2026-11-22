@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./useAdmin";
+import { setStepUpToken } from "./step-up";
 
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 
@@ -74,6 +75,9 @@ export default function SupabaseLogin({
 
   async function exchange(accessToken: string, activeEpoch: number) {
     if (!mounted.current || activeEpoch !== epoch.current) return;
+    // Retain a copy in memory only (never storage) for step-up verification on
+    // sensitive actions; the server requires it per operator.* / settings write.
+    setStepUpToken(accessToken);
     await api("/api/admin/supabase/session", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
