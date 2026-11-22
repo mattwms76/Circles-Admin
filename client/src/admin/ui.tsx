@@ -28,6 +28,30 @@ export function Badge({
   );
 }
 
+/** Time since the current workspace snapshot was received, for the shell strip. */
+export function SnapshotAge({ at }: { at: number }) {
+  const [now, setNow] = React.useState(() => Date.now());
+
+  React.useEffect(() => setNow(Date.now()), [at]);
+
+  React.useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const seconds = Math.max(0, Math.floor((now - at) / 1000));
+  const stale = seconds >= 60;
+  return (
+    <span
+      className={`snapshot-age ${stale ? "stale" : ""}`.trim()}
+      title="Time since this workspace view was last received."
+    >
+      updated {seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`}{" "}
+      ago
+    </span>
+  );
+}
+
 function initials(name: string) {
   return name
     .split(/\s+/)

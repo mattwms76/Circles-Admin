@@ -500,6 +500,15 @@ strong {
 .environment-strip.live {
   background: #f0f4ec;
 }
+.snapshot-age {
+  white-space: nowrap;
+  font-size: 10px;
+  color: #8c8879;
+}
+.snapshot-age.stale {
+  color: #b89952;
+  font-weight: 550;
+}
 .workspace-content {
   padding: 35px 35px 22px;
   max-width: 1660px;
