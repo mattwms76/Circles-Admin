@@ -139,6 +139,9 @@ function setAdmin(mode: "demo" | "live" = "demo") {
     resetDemo: vi.fn(),
     setDemoRole: vi.fn(),
     switchDemo: vi.fn(),
+    pendingStepUp: null,
+    dismissStepUp: vi.fn(),
+    retryStepUp: vi.fn(),
   };
   return { data, logout };
 }

@@ -11,6 +11,7 @@ import {
   SUPABASE_ADMIN_PROJECT_URL,
   SupabaseAdminAuthenticationError,
   verifySupabaseAccessToken,
+  verifySupabaseStepUpToken,
 } from "./supabase-auth";
 import * as supabaseAuth from "./supabase-auth";
 
@@ -434,5 +435,37 @@ describe("Supabase admin exchange HTTP surface", () => {
         "provider-bearer-not-returned"
       );
     });
+  });
+
+  describe("step-up verification freshness", () => {
+    it("accepts a fresh aal2 bearer and returns its issued-at", async () => {
+      const verified = await verifySupabaseStepUpToken(tokenFor(), {
+        env: providerEnvironment(),
+        fetchImplementation: providerFetch(),
+      });
+      expect(verified.authUserId).toBe(authUserId);
+      expect(verified.issuedAt.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it.each([
+      [
+        "a bearer issued before the freshness window",
+        { iat: Math.floor(Date.now() / 1_000) - 400 },
+      ],
+      ["a non-string bearer", undefined],
+    ])(
+      "rejects %s despite an otherwise valid session",
+      async (_label, claims) => {
+        await expect(
+          verifySupabaseStepUpToken(
+            claims === undefined ? undefined : tokenFor(claims),
+            {
+              env: providerEnvironment(),
+              fetchImplementation: providerFetch(),
+            }
+          )
+        ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
+      }
+    );
   });
 });
