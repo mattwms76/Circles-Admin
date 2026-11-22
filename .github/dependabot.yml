@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      # Monday morning so a weekend upstream release lands as a reviewable PR
+      # at the start of the week rather than a surprise mid-sprint.
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    # Security-relevant bumps surface immediately instead of waiting for the
+    # weekly sweep. The deliberate decode-uri-component pin (0.2.2, held by
+    # the query-string 7 module-shape contract and its documenting test)
+    # should stay pinned: close those PRs with the explanation in PR #29.
+    labels:
+      - "dependencies"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
