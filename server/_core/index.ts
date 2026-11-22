@@ -28,7 +28,7 @@ async function startServer() {
   });
 }
 
-startServer().catch(() => {
-  console.error("Circles admin startup failed");
+startServer().catch(error => {
+  console.error("Circles admin startup failed", error);
   process.exit(1);
 });

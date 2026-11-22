@@ -583,6 +583,12 @@ export async function executeAdminAction(
     } catch {
       /* transaction is already closed */
     }
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === "40001" || code === "23505")
+      throw new AdminServiceError(
+        409,
+        "Action conflicts with current source state"
+      );
     throw error;
   } finally {
     client.release();
