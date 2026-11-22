@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createActionRateLimiter } from "./action-rate-limit";
 import { COOKIE_NAME } from "../../shared/const";
 
 const adminOrigin = "https://admin.example.test";
@@ -22,6 +21,8 @@ const spies = vi.hoisted(() => ({
   execute: vi.fn(),
   parse: vi.fn(),
   pool: vi.fn(),
+  verifySupabaseAccessToken: vi.fn(),
+  verifySupabaseStepUpToken: vi.fn(),
 }));
 
 vi.mock("../_core/sdk", () => ({
@@ -35,11 +36,8 @@ vi.mock("../db", () => ({
 }));
 
 vi.mock("./supabase-auth", () => ({
-  verifySupabaseAccessToken: vi.fn().mockResolvedValue({
-    authUserId: "11111111-1111-4111-8111-111111111111",
-    providerSessionId: "22222222-2222-4222-8222-222222222222",
-    tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
-  }),
+  verifySupabaseAccessToken: spies.verifySupabaseAccessToken,
+  verifySupabaseStepUpToken: spies.verifySupabaseStepUpToken,
   SupabaseAdminAuthenticationError: class SupabaseAdminAuthenticationError extends Error {},
   getSupabaseBrowserConfiguration: () => ({
     enabled: true,
@@ -74,8 +72,9 @@ let server: ReturnType<typeof createServer> | null = null;
 async function withServer(run: (base: string) => Promise<void>) {
   const app = express();
   app.disable("x-powered-by");
-  const { registerRequestBodyMiddleware } =
-    await import("../_core/request-body");
+  const { registerRequestBodyMiddleware } = await import(
+    "../_core/request-body"
+  );
   registerRequestBodyMiddleware(app);
   registerAdminRoutes(app);
   server = createServer(app);
@@ -86,7 +85,7 @@ async function withServer(run: (base: string) => Promise<void>) {
     await run(`http://127.0.0.1:${address.port}`);
   } finally {
     server.closeAllConnections();
-    await new Promise<void>(resolve => server!.close(e => resolve()));
+    await new Promise<void>(resolve => server!.close(() => resolve()));
     server = null;
   }
 }
@@ -113,6 +112,16 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", adminOrigin);
   spies.authenticate.mockResolvedValue(actor);
+  spies.verifySupabaseAccessToken.mockResolvedValue({
+    authUserId: "11111111-1111-4111-8111-111111111111",
+    providerSessionId: "22222222-2222-4222-8222-222222222222",
+    tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
+  });
+  spies.verifySupabaseStepUpToken.mockResolvedValue({
+    authUserId: actor.openId,
+    providerSessionId: "22222222-2222-4222-8222-222222222222",
+    issuedAt: new Date("2099-01-01T00:00:00.000Z"),
+  });
   spies.parse.mockReturnValue({
     action: actionBody.action,
     requestId: "req-1",
