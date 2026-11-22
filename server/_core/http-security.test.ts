@@ -351,4 +351,53 @@ describe("authentication admission controls", () => {
     });
     expect(gate.snapshot()).toEqual({ active: 0, trackedPeers: 1 });
   });
+
+  it("applies admission controls to POST /api/auth/session like other sign-in routes", async () => {
+    const gate = createAuthAdmissionGate({
+      maxConcurrent: 8,
+      maxRequestsPerPeer: 2,
+      peerWindowMs: 60_000,
+      maxTrackedPeers: 4,
+      now: () => 1_000,
+    });
+    const app = express();
+    let sessionBootstrapAttempts = 0;
+    app.use("/api/auth/session", gate.middleware);
+    app.post("/api/auth/session", async (_req, res) => {
+      sessionBootstrapAttempts++;
+      await withAuthAdmissionWork(res, async () => {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      });
+      res
+        .status(401)
+        .json({ error: "Administrative session was not accepted" });
+    });
+
+    await withServer(app, async base => {
+      const first = await fetch(`${base}/api/auth/session`, {
+        method: "POST",
+        headers: { authorization: "Bearer test-token-1" },
+      });
+      expect(first.status).toBe(401);
+
+      const second = await fetch(`${base}/api/auth/session`, {
+        method: "POST",
+        headers: { authorization: "Bearer test-token-2" },
+      });
+      expect(second.status).toBe(401);
+
+      const third = await fetch(`${base}/api/auth/session`, {
+        method: "POST",
+        headers: { authorization: "Bearer test-token-3" },
+      });
+      expect(third.status).toBe(429);
+      expect(third.headers.get("retry-after")).toBe("60");
+      await expect(third.json()).resolves.toEqual({
+        error: "Authentication request is temporarily unavailable",
+      });
+    });
+
+    expect(sessionBootstrapAttempts).toBe(2);
+    expect(gate.snapshot()).toEqual({ active: 0, trackedPeers: 1 });
+  });
 });
