@@ -1171,6 +1171,7 @@ export function DataWorkspace({
     requestPage,
     clearPage,
     runNativeAction,
+    lastCursor,
   } = useDataWorkspace({
     mode: data.connection.mode,
     actorId: actorIdentity,
@@ -1440,7 +1441,7 @@ export function DataWorkspace({
     clearPage();
   }
 
-  function browse(offset = 0) {
+  function browse(offset = 0, cursor?: string) {
     if (!(canBrowse || canLoadAggregate) || (scopeRequired && !scope.trim()))
       return;
     setSelectedRow(null);
@@ -1453,6 +1454,8 @@ export function DataWorkspace({
       offset: Math.max(0, offset),
       limit: Math.min(MAX_PAGE_SIZE, Math.max(1, limit)),
       scope: scope.trim(),
+      // Keyset cursor takes precedence for users/posts when available.
+      ...(cursor ? { cursor } : {}),
     };
     setRequestedPageKey(pageRequestKey(request));
     void requestPage(request);
@@ -1956,7 +1959,9 @@ export function DataWorkspace({
                         className="btn btn-ghost icon-button"
                         type="button"
                         disabled={!hasNext}
-                        onClick={() => browse(offset + page.limit)}
+                        onClick={() =>
+                          browse(offset + page.limit, lastCursor ?? undefined)
+                        }
                         aria-label="Next source page"
                       >
                         <ChevronRight size={16} />
