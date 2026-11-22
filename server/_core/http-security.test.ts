@@ -351,4 +351,62 @@ describe("authentication admission controls", () => {
     });
     expect(gate.snapshot()).toEqual({ active: 0, trackedPeers: 1 });
   });
+
+  it("applies admission controls to all sign-in routes including POST /api/auth/session", async () => {
+    const { createConfiguredApp } = await import("./app");
+    const routes = [
+      { path: "/api/admin/supabase/session", method: "POST" as const },
+      { path: "/api/oauth/callback", method: "GET" as const },
+      { path: "/api/auth/session", method: "POST" as const },
+    ];
+
+    for (const route of routes) {
+      const testGate = createAuthAdmissionGate({
+        maxConcurrent: 8,
+        maxRequestsPerPeer: 2,
+        peerWindowMs: 60_000,
+        maxTrackedPeers: 4,
+      });
+      const app = createConfiguredApp({ authAdmissionGate: testGate });
+
+      await withServer(app, async base => {
+        const first = await fetch(`${base}${route.path}`, {
+          method: route.method,
+          headers: {
+            authorization: "Bearer test-token",
+            origin: "http://localhost:3000",
+            "x-circles-admin": "1",
+          },
+        });
+        expect(first.status).not.toBe(429);
+
+        const second = await fetch(`${base}${route.path}`, {
+          method: route.method,
+          headers: {
+            authorization: "Bearer test-token",
+            origin: "http://localhost:3000",
+            "x-circles-admin": "1",
+          },
+        });
+        expect(second.status).not.toBe(429);
+
+        const third = await fetch(`${base}${route.path}`, {
+          method: route.method,
+          headers: {
+            authorization: "Bearer test-token",
+            origin: "http://localhost:3000",
+            "x-circles-admin": "1",
+          },
+        });
+        expect(
+          third.status,
+          `${route.method} ${route.path} should return 429 when over peer budget`
+        ).toBe(429);
+        expect(third.headers.get("retry-after")).toBeTruthy();
+        await expect(third.json()).resolves.toEqual({
+          error: "Authentication request is temporarily unavailable",
+        });
+      });
+    }
+  });
 });
