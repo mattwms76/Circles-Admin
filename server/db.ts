@@ -25,9 +25,12 @@ export function getAdminPool(): Pool | null {
   if (pool) return pool;
   try {
     pool = new Pool(getAdminPoolConfig());
-    pool.on("error", () => {
-      // A pooled connection can fail asynchronously. Keep the detail out of logs
-      // because pg errors can include host/user information.
+    pool.on("error", error => {
+      // A pooled connection can fail asynchronously. Log only the PostgreSQL
+      // event code: pg errors can include host/user information.
+      console.warn("Admin database pool connection failed", {
+        code: (error as { code?: unknown }).code ?? null,
+      });
     });
     return pool;
   } catch {
