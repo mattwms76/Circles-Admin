@@ -12,6 +12,10 @@ import { ENV } from "../_core/env";
 import { isAdminEnforcementReady } from "./config";
 import { maybeEmitSensitiveActionAlert } from "./audit-alerts";
 import {
+  notifySensitiveAdminAction,
+  type SensitiveAdminActionEvent,
+} from "./sensitive-actions";
+import {
   isRetiredLiveAdminActionType,
   retiredLiveAdminActionMessage,
 } from "./retired-actions";
@@ -379,6 +383,9 @@ export async function executeAdminAction(
       [actor.operatorId, requestId]
     );
     let target = actionTarget(action);
+    let sensitiveEvent: SensitiveAdminActionEvent["kind"] | null = null;
+    let sensitiveRole: string | undefined;
+    let sensitivePreviousRole: string | undefined;
     if (prior[0]) {
       await client.query("COMMIT");
       return {
@@ -485,6 +492,8 @@ export async function executeAdminAction(
           ]
         );
         target = { kind: "operator", id: operatorId };
+        sensitiveEvent = "operator.create";
+        sensitiveRole = action.value.role;
       } else {
         const targetOperator = await rows(
           client,
@@ -509,6 +518,11 @@ export async function executeAdminAction(
             403,
             "Operator promotion requires activation SQL"
           );
+        }
+        if (action.value.role !== text(targetOperator[0].role)) {
+          sensitiveEvent = "operator.role-change";
+          sensitiveRole = action.value.role;
+          sensitivePreviousRole = text(targetOperator[0].role) ?? undefined;
         }
         const sourceUser = await rows(
           client,
@@ -545,6 +559,7 @@ export async function executeAdminAction(
         `UPDATE circles_admin.operators SET status = 'revoked' WHERE id = $1::uuid`,
         [action.id]
       );
+      sensitiveEvent = "operator.revoke";
       await client.query(
         `UPDATE circles_admin.sessions SET revoked_at = now() WHERE operator_id = $1::uuid AND revoked_at IS NULL`,
         [action.id]
@@ -567,6 +582,19 @@ export async function executeAdminAction(
       ]
     );
     await client.query("COMMIT");
+    if (sensitiveEvent) {
+      notifySensitiveAdminAction({
+        kind: sensitiveEvent,
+        actorOperatorId: actor.operatorId,
+        actorName: actor.name,
+        targetOperatorId: target.id,
+        requestId,
+        ...(sensitiveRole !== undefined ? { role: sensitiveRole } : {}),
+        ...(sensitivePreviousRole !== undefined
+          ? { previousRole: sensitivePreviousRole }
+          : {}),
+      });
+    }
     maybeEmitSensitiveActionAlert(action, {
       targetKind: target.kind,
       targetId: target.id,
