@@ -814,6 +814,32 @@ export function Console() {
         </DialogContent>
       </Dialog>
       <Dialog
+        open={admin.pendingStepUp !== null}
+        onOpenChange={open => {
+          if (!open) admin.dismissStepUp();
+        }}
+      >
+        <DialogContent className="connection-dialog">
+          <DialogHeader>
+            <DialogTitle>Re-verification required</DialogTitle>
+            <DialogDescription>
+              This administrative action needs a fresh identity check. Sign in
+              again to confirm it; the action is retried right after.
+            </DialogDescription>
+          </DialogHeader>
+          <Suspense
+            fallback={<p className="page-note">Loading secure sign-in…</p>}
+          >
+            <SupabaseLogin
+              onSuccess={async () => {
+                await admin.connectLive();
+              }}
+              onVerified={token => admin.retryStepUp(token)}
+            />
+          </Suspense>
+        </DialogContent>
+      </Dialog>
+      <Dialog
         open={help}
         onOpenChange={open => closeWorkspaceDialog("help", open)}
       >

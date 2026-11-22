@@ -127,4 +127,22 @@ describe("webhook delivery", () => {
       else process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL = original;
     }
   });
+
+  it("records a verified step-up in the alert context only when present", () => {
+    const without = vi.fn();
+    maybeEmitSensitiveActionAlert(
+      { type: "operator.revoke", id: "op-1", note: "n" },
+      baseContext,
+      without
+    );
+    expect(JSON.parse(without.mock.calls[0][0]).stepUpVerified).toBeUndefined();
+
+    const withStepUp = vi.fn();
+    maybeEmitSensitiveActionAlert(
+      { type: "operator.revoke", id: "op-1", note: "n" },
+      { ...baseContext, stepUpVerified: true },
+      withStepUp
+    );
+    expect(JSON.parse(withStepUp.mock.calls[0][0]).stepUpVerified).toBe(true);
+  });
 });
