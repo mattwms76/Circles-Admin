@@ -14,7 +14,8 @@
     "format": "node scripts/format-source.mjs --write",
     "test": "vitest run",
     "test:python": "python3 scripts/review-unused-indexes.test.py && python3 scripts/test-rehearse-security-policies.py && python3 -m unittest discover -s skills/supabase-readonly-audit/scripts -p test_tools.py",
-    "test:all": "pnpm test && pnpm test:python",
+    "test:scripts": "node --test scripts/verify-admin-db-restore.test.mjs",
+    "test:all": "pnpm test && pnpm test:python && pnpm test:scripts",
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",
     "format:check": "node scripts/format-source.mjs --check"
