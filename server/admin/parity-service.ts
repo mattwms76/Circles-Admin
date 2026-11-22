@@ -9,6 +9,14 @@ import {
   withScopedReadAuthority,
 } from "./scoped-read-authority";
 import { cachedSourceReadiness } from "./source-readiness";
+import {
+  DATA_CURSOR_MAX_LIMIT,
+  bindDataCursor,
+  decodeDataCursor,
+  encodeDataCursor,
+  type DataCursorPayload,
+  type DataCursorTable,
+} from "./data-cursor";
 import { createHash } from "node:crypto";
 import {
   MOBILE_SCHEMA,
@@ -40,6 +48,26 @@ type ParsedPageQuery = {
   offset: number;
   limit: number;
   scope: number | null;
+  cursor: CursorState | null;
+};
+
+/**
+ * Cursor pagination state for the heaviest source tables. `anchor` is null on
+ * the first page (an empty cursor value starts keyset paging from the top); a
+ * decoded continuation cursor carries the keyset anchor of the last row.
+ */
+type CursorState = {
+  table: DataCursorTable;
+  q: string;
+  scope: number | null;
+  limit: number;
+  anchor: DataCursorPayload | null;
+};
+
+type PagedResult = {
+  rows: Row[];
+  total: number;
+  hasMore: boolean;
 };
 
 type ParsedNativeAction = NativeAction & { note: string };
@@ -302,7 +330,10 @@ async function circleMembershipRole(
   return typeof rows[0]?.role === "string" ? rows[0].role : null;
 }
 
-function parsePageQuery(query: Record<string, unknown>): ParsedPageQuery {
+function parsePageQuery(
+  query: Record<string, unknown>,
+  sessionFingerprint: string
+): ParsedPageQuery {
   const table = query.table;
   if (
     typeof table !== "string" ||
@@ -313,20 +344,62 @@ function parsePageQuery(query: Record<string, unknown>): ParsedPageQuery {
   const q = query.q === undefined ? "" : asString(query.q, "q");
   if (codePointLength(q) > 128)
     throw new AdminServiceError(400, "q must contain at most 128 code points");
-  const offset =
-    query.offset === undefined
+  const rawCursor = query.cursor;
+  if (
+    rawCursor !== undefined &&
+    rawCursor !== null &&
+    typeof rawCursor !== "string"
+  )
+    throw new AdminServiceError(400, "cursor must be plain text");
+  const hasCursor = typeof rawCursor === "string";
+  const offset = hasCursor
+    ? query.offset === undefined
+      ? 0
+      : decimalQueryInteger(query.offset, "offset", 0, 0)
+    : query.offset === undefined
       ? 0
       : decimalQueryInteger(query.offset, "offset", 0, MAX_OFFSET);
   const limit =
     query.limit === undefined
       ? 20
-      : decimalQueryInteger(query.limit, "limit", 1, 50);
+      : decimalQueryInteger(
+          query.limit,
+          "limit",
+          1,
+          hasCursor ? DATA_CURSOR_MAX_LIMIT : 50
+        );
+  const scope = optionalScope(query.scope);
+  let cursor: CursorState | null = null;
+  if (hasCursor) {
+    const cursorTable =
+      table === "users" || table === "posts"
+        ? (table as DataCursorTable)
+        : null;
+    if (!cursorTable)
+      throw new AdminServiceError(
+        400,
+        "cursor pagination is only available for the users and posts source tables"
+      );
+    // An empty cursor value starts keyset paging from the very first row, so
+    // the walked pages always cover the full filtered set.
+    const anchor =
+      rawCursor === ""
+        ? null
+        : bindDataCursor(decodeDataCursor(rawCursor!, sessionFingerprint), {
+            table: cursorTable,
+            q,
+            scope,
+            limit,
+          });
+    cursor = { table: cursorTable, q, scope, limit, anchor };
+  }
   return {
     table: table as MobileTable,
     q,
     offset,
     limit,
-    scope: optionalScope(query.scope),
+    scope,
+    cursor,
   };
 }
 
@@ -336,12 +409,76 @@ async function paged(
   rowsSql: string,
   countSql: string,
   values: readonly unknown[]
-): Promise<{ rows: Row[]; total: number }> {
+): Promise<PagedResult> {
   const [rows, countRows] = await Promise.all([
     safeRows(client, rowsSql, [...values, page.limit, page.offset]),
     safeRows(client, countSql, values),
   ]);
-  return { rows, total: numeric(countRows[0]?.total) };
+  return { rows, total: numeric(countRows[0]?.total), hasMore: false };
+}
+
+/**
+ * Keyset variant of `paged` for cursor-paginated tables: `rowsSql` already
+ * carries the cursor predicate and fetches one extra row so the caller can
+ * issue a continuation cursor only when a following page truly exists.
+ */
+async function cursorPaged(
+  client: AdminQueryClient,
+  page: ParsedPageQuery,
+  rowsSql: string,
+  countSql: string,
+  rowsValues: readonly unknown[],
+  countValues: readonly unknown[]
+): Promise<PagedResult> {
+  const [fetched, countRows] = await Promise.all([
+    safeRows(client, rowsSql, [...rowsValues, page.limit + 1]),
+    safeRows(client, countSql, countValues),
+  ]);
+  return {
+    rows: fetched.slice(0, page.limit),
+    total: numeric(countRows[0]?.total),
+    hasMore: fetched.length > page.limit,
+  };
+}
+
+/**
+ * Builds the signed continuation cursor from the final row of a cursor page.
+ * A missing or unparseable anchor stops pagination instead of failing a read.
+ */
+function nextDataCursor(
+  page: ParsedPageQuery,
+  result: PagedResult,
+  sessionFingerprint: string
+): string | null {
+  if (!page.cursor || !result.hasMore) return null;
+  const last = result.rows.at(-1);
+  if (!last) return null;
+  const anchorId = Number(last.id);
+  if (!Number.isSafeInteger(anchorId) || anchorId < 1) return null;
+  let anchorCreatedAt: string | null = null;
+  if (page.cursor.table === "posts") {
+    const raw = last.createdAt;
+    const value = raw instanceof Date ? raw.toISOString() : raw;
+    if (
+      typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+    ) {
+      return null;
+    }
+    anchorCreatedAt = value;
+  }
+  return encodeDataCursor(
+    {
+      version: 1,
+      table: page.cursor.table,
+      q: page.cursor.q,
+      scope: page.cursor.scope,
+      limit: page.cursor.limit,
+      anchorId,
+      anchorCreatedAt,
+    },
+    sessionFingerprint
+  );
 }
 
 function pageResult(
@@ -464,7 +601,7 @@ export async function loadDataPage(
   actor: AdminIdentity,
   query: Record<string, unknown>
 ): Promise<DataPage> {
-  const page = parsePageQuery(query);
+  const page = parsePageQuery(query, actor.sessionFingerprint);
   const policy = TABLE_POLICIES[page.table];
   if (policy.classification === "protected") {
     throw new AdminServiceError(
@@ -516,30 +653,58 @@ async function loadDataPageForReader(
 
   switch (page.table) {
     case "users": {
-      const result = await paged(
-        client,
-        page,
-        `SELECT u.id, COALESCE(u.name, '') AS name, u.role::text AS role,
+      const select = `SELECT u.id, COALESCE(u.name, '') AS name, u.role::text AS role,
            u."createdAt" AS "createdAt", u."lastSignedIn" AS "lastSignedIn",
            COALESCE(p.name, '') AS "profileName", COALESCE(p.handle, '') AS handle,
            COALESCE(p.avatar, '') AS avatar,
            (SELECT count(*)::int FROM circles_app.posts po WHERE po."authorId" = u.id) AS "postCount",
            (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount"
          FROM circles_app.users u
-         LEFT JOIN circles_app.profiles p ON p."userId" = u.id
-         WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')
-         ORDER BY u.id ASC LIMIT $3 OFFSET $4`,
-        `SELECT count(*)::int AS total
+         LEFT JOIN circles_app.profiles p ON p."userId" = u.id`;
+      const where = `WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`;
+      const countSql = `SELECT count(*)::int AS total
          FROM circles_app.users u LEFT JOIN circles_app.profiles p ON p."userId" = u.id
-         WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`,
-        [page.q, like]
-      );
-      return pageResult(
+         ${where}`;
+      const result = page.cursor
+        ? await cursorPaged(
+            client,
+            page,
+            page.cursor.anchor
+              ? `${select}
+         ${where}
+           AND u.id > $3::int
+         ORDER BY u.id ASC LIMIT $4`
+              : `${select}
+         ${where}
+         ORDER BY u.id ASC LIMIT $3`,
+            countSql,
+            page.cursor.anchor
+              ? [page.q, like, page.cursor.anchor.anchorId]
+              : [page.q, like],
+            [page.q, like]
+          )
+        : await paged(
+            client,
+            page,
+            `${select}
+         ${where}
+         ORDER BY u.id ASC LIMIT $3 OFFSET $4`,
+            countSql,
+            [page.q, like]
+          );
+      const response = pageResult(
         page,
         result.rows,
         result.total,
         "Owner/admin projection; openId and private behavior are omitted."
       );
+      if (page.cursor)
+        response.nextCursor = nextDataCursor(
+          page,
+          result,
+          actor.sessionFingerprint
+        );
+      return response;
     }
     case "profiles": {
       const result = await paged(
@@ -624,32 +789,64 @@ async function loadDataPageForReader(
     case "posts": {
       const allowPrivatePosts =
         canReadPrivateBroadly(reader) || page.scope !== null;
-      const result = await paged(
-        client,
-        page,
-        `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
+      const select = `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
            p."mediaType"::text AS "mediaType", p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt",
            (SELECT count(*)::int FROM circles_app.reactions r WHERE r."postId" = p.id) AS "reactionCount",
            (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount"
          FROM circles_app.posts p
-         LEFT JOIN circles_app.circles c ON c.id = p."circleId"
-         WHERE ($1::int IS NULL OR p."circleId" = $1)
+         LEFT JOIN circles_app.circles c ON c.id = p."circleId"`;
+      const where = `WHERE ($1::int IS NULL OR p."circleId" = $1)
            AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
-           AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')
-         ORDER BY p."createdAt" DESC, p.id DESC LIMIT $5 OFFSET $6`,
-        `SELECT count(*)::int AS total FROM circles_app.posts p
+           AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')`;
+      const order = `ORDER BY p."createdAt" DESC, p.id DESC`;
+      const countSql = `SELECT count(*)::int AS total FROM circles_app.posts p
          LEFT JOIN circles_app.circles c ON c.id = p."circleId"
-         WHERE ($1::int IS NULL OR p."circleId" = $1)
-           AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
-           AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')`,
-        [page.scope, allowPrivatePosts, page.q, like]
-      );
-      return pageResult(
+         ${where}`;
+      const baseValues = [page.scope, allowPrivatePosts, page.q, like];
+      const result = page.cursor
+        ? await cursorPaged(
+            client,
+            page,
+            page.cursor.anchor
+              ? `${select}
+         ${where}
+           AND (p."createdAt", p.id) < ($5::timestamptz, $6::int)
+         ${order} LIMIT $7`
+              : `${select}
+         ${where}
+         ${order} LIMIT $5`,
+            countSql,
+            page.cursor.anchor
+              ? [
+                  ...baseValues,
+                  page.cursor.anchor.anchorCreatedAt,
+                  page.cursor.anchor.anchorId,
+                ]
+              : baseValues,
+            baseValues
+          )
+        : await paged(
+            client,
+            page,
+            `${select}
+         ${where}
+         ${order} LIMIT $5 OFFSET $6`,
+            countSql,
+            baseValues
+          );
+      const response = pageResult(
         page,
         result.rows,
         result.total,
         "Private text/media require source-platform-admin or approved exact-circle membership."
       );
+      if (page.cursor)
+        response.nextCursor = nextDataCursor(
+          page,
+          result,
+          actor.sessionFingerprint
+        );
+      return response;
     }
     case "streams": {
       const allowPrivateStreams =
