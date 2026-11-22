@@ -9,7 +9,7 @@ import {
   withScopedReadAuthority,
 } from "./scoped-read-authority";
 import { cachedSourceReadiness } from "./source-readiness";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   MOBILE_SCHEMA,
   type DataPage,
@@ -41,7 +41,21 @@ type ParsedPageQuery = {
   offset: number;
   limit: number;
   scope: number | null;
+  cursor: string | null;
 };
+
+type DataPageCursor = {
+  version: 1;
+  table: "users" | "posts";
+  q: string;
+  scope: number | null;
+  id: number;
+  createdAt: string | null;
+};
+
+const CURSORABLE_TABLES: readonly MobileTable[] = ["users", "posts"];
+const MAX_CURSOR_LENGTH = 1_024;
+const UTC_MILLISECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 type ParsedNativeAction = NativeAction & { note: string };
 
@@ -132,6 +146,117 @@ function assertUuid(value: string | undefined): string {
   if (!value || !UUID.test(value))
     throw new AdminServiceError(400, "A UUID request ID is required");
   return value.toLowerCase();
+}
+
+function cursorSignature(payload: string, actor: AdminIdentity): string {
+  return createHmac("sha256", actor.sessionFingerprint)
+    .update(`circles-admin:data-page:${payload}`)
+    .digest("base64url");
+}
+
+function encodeDataPageCursor(
+  cursor: DataPageCursor,
+  actor: AdminIdentity
+): string {
+  const payload = Buffer.from(JSON.stringify(cursor), "utf8").toString(
+    "base64url"
+  );
+  return `${payload}.${cursorSignature(payload, actor)}`;
+}
+
+function isCanonicalUtc(value: string): boolean {
+  if (!UTC_MILLISECONDS.test(value)) return false;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === value;
+}
+
+function invalidCursor(): never {
+  throw new AdminServiceError(
+    400,
+    "cursor is invalid or does not match this data page"
+  );
+}
+
+function decodeDataPageCursor(
+  encoded: string,
+  actor: AdminIdentity,
+  page: ParsedPageQuery
+): DataPageCursor {
+  const pieces = encoded.split(".");
+  if (
+    pieces.length !== 2 ||
+    !/^[A-Za-z0-9_-]+$/.test(pieces[0]) ||
+    !/^[A-Za-z0-9_-]+$/.test(pieces[1])
+  ) {
+    return invalidCursor();
+  }
+  const expected = Buffer.from(cursorSignature(pieces[0], actor));
+  const provided = Buffer.from(pieces[1]);
+  if (
+    expected.length !== provided.length ||
+    !timingSafeEqual(expected, provided)
+  )
+    return invalidCursor();
+
+  let cursor: unknown;
+  try {
+    cursor = JSON.parse(Buffer.from(pieces[0], "base64url").toString("utf8"));
+  } catch {
+    return invalidCursor();
+  }
+  if (!isRecord(cursor)) return invalidCursor();
+  const value = cursor as Partial<DataPageCursor>;
+  if (
+    value.version !== 1 ||
+    (value.table !== "users" && value.table !== "posts") ||
+    typeof value.q !== "string" ||
+    (value.scope !== null &&
+      (typeof value.scope !== "number" ||
+        !Number.isSafeInteger(value.scope) ||
+        value.scope < 1 ||
+        value.scope > MAX_INT_ID)) ||
+    typeof value.id !== "number" ||
+    !Number.isSafeInteger(value.id) ||
+    value.id < 1 ||
+    value.id > MAX_INT_ID ||
+    (value.createdAt !== null &&
+      (typeof value.createdAt !== "string" || !isCanonicalUtc(value.createdAt)))
+  ) {
+    return invalidCursor();
+  }
+  if (
+    value.table !== page.table ||
+    value.q !== page.q ||
+    value.scope !== page.scope ||
+    (value.table === "posts") !== (value.createdAt !== null)
+  ) {
+    return invalidCursor();
+  }
+  return {
+    version: 1,
+    table: value.table,
+    q: value.q,
+    scope: value.scope,
+    id: value.id,
+    createdAt: value.createdAt,
+  };
+}
+
+function rowIntId(value: unknown): number | null {
+  const parsed = numeric(value);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= MAX_INT_ID
+    ? parsed
+    : null;
+}
+
+function rowUtcTimestamp(value: unknown): string | null {
+  if (value instanceof Date)
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (typeof value === "string") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  return null;
 }
 
 function escapeLike(value: string): string {
@@ -322,12 +447,36 @@ function parsePageQuery(query: Record<string, unknown>): ParsedPageQuery {
     query.limit === undefined
       ? 20
       : decimalQueryInteger(query.limit, "limit", 1, 50);
+  let cursor: string | null = null;
+  if (query.cursor !== undefined) {
+    if (!CURSORABLE_TABLES.includes(table as MobileTable)) {
+      throw new AdminServiceError(
+        400,
+        "This source relation does not support cursor paging"
+      );
+    }
+    if (offset !== 0) {
+      throw new AdminServiceError(
+        400,
+        "cursor paging does not accept an offset"
+      );
+    }
+    if (
+      typeof query.cursor !== "string" ||
+      query.cursor.length < 1 ||
+      query.cursor.length > MAX_CURSOR_LENGTH
+    ) {
+      throw new AdminServiceError(400, "cursor is invalid");
+    }
+    cursor = query.cursor;
+  }
   return {
     table: table as MobileTable,
     q,
     offset,
     limit,
     scope: optionalScope(query.scope),
+    cursor,
   };
 }
 
@@ -350,7 +499,8 @@ function pageResult(
   rows: Row[],
   total: number | null,
   notice: string,
-  aggregate?: Record<string, number>
+  aggregate?: Record<string, number>,
+  nextCursor?: string | null
 ): DataPage {
   return {
     table: page.table,
@@ -361,6 +511,7 @@ function pageResult(
     limit: page.limit,
     scope: page.scope === null ? "global" : String(page.scope),
     ...(aggregate ? { aggregate } : {}),
+    ...(nextCursor !== undefined ? { nextCursor } : {}),
     notice,
   };
 }
@@ -517,6 +668,9 @@ async function loadDataPageForReader(
 
   switch (page.table) {
     case "users": {
+      const cursor = page.cursor
+        ? decodeDataPageCursor(page.cursor, actor, page)
+        : null;
       const result = await paged(
         client,
         page,
@@ -529,17 +683,36 @@ async function loadDataPageForReader(
          FROM circles_app.users u
          LEFT JOIN circles_app.profiles p ON p."userId" = u.id
          WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')
-         ORDER BY u.id ASC LIMIT $3 OFFSET $4`,
+           AND ($3::int IS NULL OR u.id > $3::int)
+         ORDER BY u.id ASC LIMIT $4 OFFSET $5`,
         `SELECT count(*)::int AS total
          FROM circles_app.users u LEFT JOIN circles_app.profiles p ON p."userId" = u.id
          WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`,
-        [page.q, like]
+        [page.q, like, cursor?.id ?? null]
       );
+      const lastId = rowIntId(result.rows.at(-1)?.id);
+      const more = page.offset + result.rows.length < result.total;
+      const nextCursor =
+        more && lastId !== null
+          ? encodeDataPageCursor(
+              {
+                version: 1,
+                table: "users",
+                q: page.q,
+                scope: null,
+                id: lastId,
+                createdAt: null,
+              },
+              actor
+            )
+          : null;
       return pageResult(
         page,
         result.rows,
         result.total,
-        "Owner/admin projection; openId and private behavior are omitted."
+        "Owner/admin projection; openId and private behavior are omitted.",
+        undefined,
+        nextCursor
       );
     }
     case "profiles": {
@@ -625,6 +798,9 @@ async function loadDataPageForReader(
     case "posts": {
       const allowPrivatePosts =
         canReadPrivateBroadly(reader) || page.scope !== null;
+      const cursor = page.cursor
+        ? decodeDataPageCursor(page.cursor, actor, page)
+        : null;
       const result = await paged(
         client,
         page,
@@ -637,19 +813,51 @@ async function loadDataPageForReader(
          WHERE ($1::int IS NULL OR p."circleId" = $1)
            AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
            AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')
-         ORDER BY p."createdAt" DESC, p.id DESC LIMIT $5 OFFSET $6`,
+           AND (
+             $5::timestamptz IS NULL
+             OR p."createdAt" < $5::timestamptz
+             OR (p."createdAt" = $5::timestamptz AND p.id < $6::int)
+           )
+         ORDER BY p."createdAt" DESC, p.id DESC LIMIT $7 OFFSET $8`,
         `SELECT count(*)::int AS total FROM circles_app.posts p
          LEFT JOIN circles_app.circles c ON c.id = p."circleId"
          WHERE ($1::int IS NULL OR p."circleId" = $1)
            AND (p."circleId" IS NULL OR c.privacy = 'public' OR $2::boolean)
            AND ($3::text = '' OR p.text ILIKE $4 ESCAPE '\\')`,
-        [page.scope, allowPrivatePosts, page.q, like]
+        [
+          page.scope,
+          allowPrivatePosts,
+          page.q,
+          like,
+          cursor?.createdAt ?? null,
+          cursor?.id ?? null,
+        ]
       );
+      const last = result.rows.at(-1);
+      const lastId = rowIntId(last?.id);
+      const lastCreatedAt = rowUtcTimestamp(last?.createdAt);
+      const more = page.offset + result.rows.length < result.total;
+      const nextCursor =
+        more && lastId !== null && lastCreatedAt !== null
+          ? encodeDataPageCursor(
+              {
+                version: 1,
+                table: "posts",
+                q: page.q,
+                scope: page.scope,
+                id: lastId,
+                createdAt: lastCreatedAt,
+              },
+              actor
+            )
+          : null;
       return pageResult(
         page,
         result.rows,
         result.total,
-        "Private text/media require source-platform-admin or approved exact-circle membership."
+        "Private text/media require source-platform-admin or approved exact-circle membership.",
+        undefined,
+        nextCursor
       );
     }
     case "streams": {
