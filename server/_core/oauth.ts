@@ -141,27 +141,31 @@ export function registerOAuthRoutes(app: Express) {
       return;
     }
     try {
-      const bootstrapped = await sdk.bootstrapAdminSession(token);
-      const maxAge = Math.min(
-        ADMIN_SESSION_TTL_MS,
-        bootstrapped.actor.expiresAt.getTime() - Date.now()
-      );
-      if (!Number.isFinite(maxAge) || maxAge <= 0)
-        throw new AdminAuthenticationError();
-      setSession(req, res, bootstrapped.token, maxAge);
-      res.set("Cache-Control", "no-store").json({
-        success: true,
-        user: {
-          id: bootstrapped.actor.id,
-          name: bootstrapped.actor.name,
-          role: bootstrapped.actor.role,
-          openId: bootstrapped.actor.openId,
-        },
+      await withAuthAdmissionWork(res, async () => {
+        const bootstrapped = await sdk.bootstrapAdminSession(token);
+        const maxAge = Math.min(
+          ADMIN_SESSION_TTL_MS,
+          bootstrapped.actor.expiresAt.getTime() - Date.now()
+        );
+        if (!Number.isFinite(maxAge) || maxAge <= 0)
+          throw new AdminAuthenticationError();
+        setSession(req, res, bootstrapped.token, maxAge);
+        res.set("Cache-Control", "no-store").json({
+          success: true,
+          user: {
+            id: bootstrapped.actor.id,
+            name: bootstrapped.actor.name,
+            role: bootstrapped.actor.role,
+            openId: bootstrapped.actor.openId,
+          },
+        });
       });
     } catch {
-      res
-        .status(401)
-        .json({ error: "Administrative session was not accepted" });
+      if (!res.headersSent) {
+        res
+          .status(401)
+          .json({ error: "Administrative session was not accepted" });
+      }
     }
   });
 

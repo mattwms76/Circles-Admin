@@ -27,6 +27,7 @@ async function startServer() {
   // cross-origin requests cannot force unbounded concurrent auth work.
   app.use("/api/admin/supabase/session", authAdmission.middleware);
   app.use("/api/oauth/callback", authAdmission.middleware);
+  app.use("/api/auth/session", authAdmission.middleware);
   registerRequestBodyMiddleware(app);
   app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "no-store");
