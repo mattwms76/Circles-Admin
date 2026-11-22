@@ -54,9 +54,7 @@ export function registerCspReportRoute(app: Express): void {
     }
 
     const payload = req.body as
-      | CspReportBody
-      | CspReportBody["body"]
-      | undefined;
+      CspReportBody | CspReportBody["body"] | undefined;
     const violations: string[] = [];
     // Report-TO delivers a top-level array of report objects; report-uri
     // delivers a single object keyed by "csp-report".

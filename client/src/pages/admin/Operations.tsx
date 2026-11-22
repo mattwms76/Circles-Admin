@@ -18,15 +18,18 @@ import { LivePage } from "./operations/LivePage";
 import { AuditPage } from "./operations/AuditPage";
 import { SettingsPage } from "./operations/SettingsPage";
 
-/* Operations view map. Per-view modules extracted so far live in operations/:
- *   operations/UsersPage.tsx   - Users workspace (was inline here)
- *   operations/ReportsPage.tsx - Reports moderation queue (was inline here)
- *   operations/TeamPage.tsx    - Admin team workspace (was inline here)
+/* Operations view map. Per-view modules live in operations/:
+ *   operations/UsersPage.tsx   - Users workspace
+ *   operations/ReportsPage.tsx - Reports moderation queue
+ *   operations/TeamPage.tsx    - Admin team workspace
+ *   operations/CirclesPage.tsx  - Circles workspace
+ *   operations/ContentPage.tsx  - Content workspace
+ *   operations/LivePage.tsx     - Live activity monitor
+ *   operations/AuditPage.tsx    - Audit trail viewer
+ *   operations/SettingsPage.tsx - Settings workspace
  *   operations/shared.tsx      - shared page furniture (headers, search, tabs,
  *                                dialogs, pagination, formatting helpers)
- * All five remaining page components extracted (phase 4 split complete); They remain inline because
- * each further extraction is its own reviewable step; they already depend only
- * on the shared furniture above and can move out the same way.
+ * This file stays only the thin root switch: source notice + page dispatch.
  */
 
 type OperationsProps = {

@@ -16,9 +16,7 @@ const HELPER_ARGUMENTS = "uuid, text, text, text, text, integer, text";
 
 export type ScopedReadResource = "circle" | "post" | "stream" | "case";
 export type ScopedReadRequirement =
-  | "content"
-  | "moderator"
-  | "stream_moderator";
+  "content" | "moderator" | "stream_moderator";
 
 export type ScopedReadContext = {
   resource: ScopedReadResource;

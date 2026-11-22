@@ -11,13 +11,6 @@ export type PageKey =
   | "audit"
   | "settings"
   | "data";
-export type EntityKind =
-  | "user"
-  | "circle"
-  | "post"
-  | "report"
-  | "stream"
-  | "operator";
 export interface AdminActor {
   id: string;
   name: string;
