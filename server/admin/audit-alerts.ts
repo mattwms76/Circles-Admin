@@ -13,6 +13,18 @@ const SENSITIVE_ACTION_TYPES: ReadonlySet<AdminAction["type"]> = new Set([
   "settings.update",
 ]);
 
+/**
+ * Optional second delivery channel. When set, each alert is also POSTed to
+ * this URL (a Slack incoming webhook or incident tool). Delivery is
+ * best-effort with a short timeout: a webhook failure must never fail or
+ * delay the admin action that produced the alert, and nothing sensitive
+ * (operator emails, session data) is included in the payload.
+ */
+function deliveryUrl(): string | null {
+  const value = process.env.CIRCLES_ADMIN_SENSITIVE_ACTION_WEBHOOK_URL;
+  return value && value.startsWith("https://") ? value : null;
+}
+
 export type SensitiveAuditAlert = {
   alert: "circles-admin-sensitive-action";
   action: AdminAction["type"];
@@ -52,4 +64,27 @@ export function maybeEmitSensitiveActionAlert(
     at: new Date().toISOString(),
   };
   emit(JSON.stringify(alert));
+  const url = deliveryUrl();
+  if (!url) return;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3_000);
+  void fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      text: `Circles admin: ${action.type} on ${context.targetKind} ${context.targetId} by ${context.actorRole} (request ${context.requestId})`,
+    }),
+    signal: controller.signal,
+  })
+    .then(response => {
+      if (!response.ok)
+        console.warn(
+          `AUDIT-ALERT webhook delivery failed with status ${response.status}`
+        );
+    })
+    .catch(() => {
+      // Best-effort by contract: a webhook outage is logged, never thrown.
+      console.warn("AUDIT-ALERT webhook delivery failed to connect");
+    })
+    .finally(() => clearTimeout(timeout));
 }
