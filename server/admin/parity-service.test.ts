@@ -891,3 +891,266 @@ describe("source parity status", () => {
     expect(status.issues).toContain("users: missing relation");
   });
 });
+
+describe("cursor pagination for the heaviest source tables", () => {
+  const USER_COUNT = 25;
+  const users = Array.from({ length: USER_COUNT }, (_, index) => ({
+    id: index + 1,
+    name: `User ${String(index + 1).padStart(2, "0")}`,
+    role: "user",
+    createdAt: new Date(Date.UTC(2026, 0, 1 + index)),
+    postCount: 0,
+    circleCount: 0,
+  }));
+  const posts = Array.from({ length: USER_COUNT }, (_, index) => ({
+    id: 900 - index,
+    authorId: 1,
+    circleId: null,
+    text: `Post ${index + 1}`,
+    mediaType: null,
+    // Descending, one minute apart, with deliberate duplicate timestamps so the
+    // id tiebreaker in the keyset predicate is exercised.
+    createdAt: new Date(
+      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 2) * 60_000
+    ),
+    updatedAt: new Date(
+      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 2) * 60_000
+    ),
+    reactionCount: 0,
+    commentCount: 0,
+  }));
+
+  function likeNeedle(pattern: unknown): string {
+    return String(pattern).slice(1, -1).replace(/\\(.)/g, "$1").toLowerCase();
+  }
+
+  function usersResponder(dataset: typeof users) {
+    return sourceThen((sql, values) => {
+      if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+      if (sql.includes("SELECT u.id")) {
+        const [q, pattern, ...rest] = values ?? [];
+        const needle = likeNeedle(pattern);
+        const filtered = dataset.filter(
+          row => q === "" || row.name.toLowerCase().includes(needle)
+        );
+        if (sql.includes("u.id > $3::int")) {
+          const [anchorId, limit] = rest as [number, number];
+          return filtered
+            .filter(row => row.id > anchorId)
+            .slice(0, limit)
+            .map(row => ({ ...row }));
+        }
+        if (!sql.includes("OFFSET")) {
+          const [limit] = rest as [number];
+          return filtered.slice(0, limit).map(row => ({ ...row }));
+        }
+        const [limit, offset] = rest as [number, number];
+        return filtered.slice(offset, offset + limit).map(row => ({ ...row }));
+      }
+      if (sql.includes("SELECT count(*)::int AS total")) {
+        return [{ total: dataset.length }];
+      }
+      return [];
+    });
+  }
+
+  function postsResponder(dataset: typeof posts) {
+    return sourceThen((sql, values) => {
+      if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+      if (sql.includes('SELECT p.id, p."authorId"')) {
+        const [q, pattern] = (values ?? []).slice(2, 4) as [string, string];
+        const needle = likeNeedle(pattern);
+        const filtered = dataset.filter(
+          row => q === "" || row.text.toLowerCase().includes(needle)
+        );
+        if (sql.includes('p."createdAt", p.id) <')) {
+          const [anchorCreatedAt, anchorId, limit] = (values ?? []).slice(
+            4,
+            7
+          ) as [string, number, number];
+          const anchor = new Date(anchorCreatedAt).getTime();
+          return filtered
+            .filter(row => {
+              const time = row.createdAt.getTime();
+              return time < anchor || (time === anchor && row.id < anchorId);
+            })
+            .slice(0, limit)
+            .map(row => ({ ...row }));
+        }
+        if (!sql.includes("OFFSET")) {
+          const [limit] = (values ?? []).slice(4, 5) as [number];
+          return filtered.slice(0, limit).map(row => ({ ...row }));
+        }
+        const [limit, offset] = (values ?? []).slice(4, 6) as [number, number];
+        return filtered.slice(offset, offset + limit).map(row => ({ ...row }));
+      }
+      if (
+        sql.includes("SELECT count(*)::int AS total FROM circles_app.posts")
+      ) {
+        return [{ total: dataset.length }];
+      }
+      return [];
+    });
+  }
+
+  async function walk(
+    responder: (sql: string, values?: readonly unknown[]) => Row[],
+    table: "users" | "posts",
+    limit: number
+  ): Promise<number[]> {
+    const seen: number[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    for (;;) {
+      const { pool } = poolFor(responder);
+      const page = await loadDataPage(
+        pool,
+        actor,
+        cursor === undefined
+          ? { table, limit, cursor: "" }
+          : { table, limit, cursor }
+      );
+      expect(page.rows.length).toBeLessThanOrEqual(limit);
+      for (const row of page.rows) {
+        expect(seen).not.toContain(row.id);
+        seen.push(row.id as number);
+      }
+      pages += 1;
+      if (pages > 10) throw new Error("cursor pagination did not terminate");
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return seen;
+  }
+
+  it("walks users pages through a signed keyset cursor with no overlap or gap", async () => {
+    const seen = await walk(usersResponder(users), "users", 10);
+    expect(seen).toEqual(users.map(row => row.id));
+  });
+
+  it("walks posts pages through a signed createdAt/id keyset cursor with no overlap or gap", async () => {
+    const seen = await walk(postsResponder(posts), "posts", 4);
+    expect(seen).toEqual(posts.map(row => row.id));
+  });
+
+  it("issues a continuation cursor only when a following page exists", async () => {
+    const { pool } = poolFor(usersResponder(users));
+    const page = await loadDataPage(pool, actor, {
+      table: "users",
+      limit: 25,
+      offset: 0,
+    });
+    // The legacy offset page never gains cursor fields.
+    expect(page).not.toHaveProperty("nextCursor");
+
+    const { pool: cursorPool, client: cursorClient } = poolFor(
+      usersResponder(users)
+    );
+    // An empty cursor starts keyset paging at the first row and returns the
+    // full filtered set for the requested limit.
+    const bounded = await loadDataPage(cursorPool, actor, {
+      table: "users",
+      limit: 25,
+      cursor: "",
+    });
+    expect(bounded.rows).toHaveLength(25);
+    expect(bounded.nextCursor).toBeNull();
+    const rowsQuery = cursorClient.calls.find(call =>
+      call.sql.includes("SELECT u.id")
+    );
+    expect(rowsQuery?.sql).not.toContain("u.id > $3::int");
+    expect(rowsQuery?.sql).toContain("ORDER BY u.id ASC LIMIT $3");
+    expect(rowsQuery?.values?.at(-1)).toBe(26);
+
+    const exact = await loadDataPage(
+      poolFor(usersResponder(users)).pool,
+      actor,
+      { table: "users", limit: 20, cursor: "" }
+    );
+    expect(exact.rows).toHaveLength(20);
+    expect(exact.nextCursor).toEqual(expect.any(String));
+  });
+
+  it("caps the cursor page limit at 100 and keeps the offset limit at 50", async () => {
+    const { pool, client } = poolFor(usersResponder(users));
+    await expect(
+      loadDataPage(pool, actor, { table: "users", limit: 101, cursor: "" })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(client.calls).toHaveLength(0);
+    await expect(
+      loadDataPage(pool, actor, { table: "users", limit: 51 })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(client.calls).toHaveLength(0);
+
+    const { pool: cappedPool, client: cappedClient } = poolFor(
+      usersResponder(users)
+    );
+    const capped = await loadDataPage(cappedPool, actor, {
+      table: "users",
+      limit: 100,
+      cursor: "",
+    });
+    expect(capped.rows).toHaveLength(25);
+    const rowsQuery = cappedClient.calls.find(call =>
+      call.sql.includes("SELECT u.id")
+    );
+    expect(rowsQuery?.sql).toContain("ORDER BY u.id ASC LIMIT $3");
+    expect(rowsQuery?.values?.at(-1)).toBe(101);
+  });
+
+  it("rejects invalid, tampered, and cross-request cursors before querying", async () => {
+    const { pool: goodPool } = poolFor(usersResponder(users));
+    const first = await loadDataPage(goodPool, actor, {
+      table: "users",
+      limit: 10,
+      cursor: "",
+    });
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const valid = first.nextCursor!;
+
+    const rejects = async (
+      query: Record<string, unknown>,
+      responder = usersResponder(users)
+    ) => {
+      const { pool, client } = poolFor(responder);
+      await expect(loadDataPage(pool, actor, query)).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(client.calls).toHaveLength(0);
+    };
+
+    await rejects({ table: "users", limit: 10, cursor: "garbage" });
+    await rejects({ table: "users", limit: 10, cursor: 42 });
+    await rejects({ table: "posts", limit: 10, cursor: valid });
+    await rejects({ table: "comments", scope: 5, limit: 10, cursor: "" });
+    await rejects({ table: "users", limit: 10, cursor: valid, q: "drift" });
+    await rejects({ table: "users", limit: 11, cursor: valid });
+    await rejects({ table: "users", limit: 10, cursor: valid, scope: 7 });
+    await rejects({
+      table: "users",
+      limit: 10,
+      cursor: valid,
+      offset: 5,
+    });
+  });
+
+  it("keeps the default offset page untouched when no cursor is requested", async () => {
+    const { pool, client } = poolFor(usersResponder(users));
+    const page = await loadDataPage(pool, actor, {
+      table: "users",
+      q: "User 1",
+      offset: "5",
+      limit: "10",
+    });
+    expect(page.rows).toHaveLength(5);
+    expect(page.offset).toBe(5);
+    expect(page.limit).toBe(10);
+    expect(page.total).toBe(USER_COUNT);
+    expect(page).not.toHaveProperty("nextCursor");
+    const rowsQuery = client.calls.find(call =>
+      call.sql.includes("SELECT u.id")
+    );
+    expect(rowsQuery?.sql).toContain("LIMIT $3 OFFSET $4");
+    expect(rowsQuery?.sql).not.toContain("u.id > $3::int");
+  });
+});
