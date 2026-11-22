@@ -562,6 +562,160 @@ describe("safe source data pages", () => {
     for (const query of queries)
       expect(query.values?.slice(0, 2)).toEqual([null, true]);
   });
+
+  it("returns a signed next cursor from an unkeyed users page and pages by u.id beyond it", async () => {
+    let countQueries = 0;
+    const { pool, client } = poolFor(
+      sourceThen((sql, values) => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT u.id")) {
+          const afterId = values?.[2];
+          if (afterId === 2) return [{ id: 3 }];
+          return [{ id: 1 }, { id: 2 }];
+        }
+        if (sql.includes("SELECT count(*)::int AS total")) {
+          countQueries += 1;
+          return [{ total: countQueries === 1 ? 3 : 1 }];
+        }
+        return [];
+      })
+    );
+    const first = await loadDataPage(pool, actor, {
+      table: "users",
+      limit: 2,
+    });
+    expect(first.rows).toHaveLength(2);
+    expect(typeof first.nextCursor).toBe("string");
+
+    const second = await loadDataPage(pool, actor, {
+      table: "users",
+      limit: 2,
+      cursor: first.nextCursor as string,
+    });
+    expect(second.rows).toEqual([{ id: 3 }]);
+    expect(second.nextCursor).toBeNull();
+    const keysetQuery = client.calls.find(call =>
+      call.sql.includes("u.id > $3::int")
+    );
+    expect(keysetQuery?.values).toContain(2);
+  });
+
+  it("returns a signed next cursor from a posts page and pages by createdAt/id beyond it", async () => {
+    let countQueries = 0;
+    const { pool, client } = poolFor(
+      sourceThen((sql, values) => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes('SELECT p.id, p."authorId"')) {
+          const afterCreatedAt = values?.[4];
+          if (afterCreatedAt !== null && afterCreatedAt !== undefined)
+            return [
+              {
+                id: 1,
+                createdAt: "2026-10-01T00:00:00.000Z",
+              },
+            ];
+          return [
+            { id: 3, createdAt: "2026-10-03T00:00:00.000Z" },
+            { id: 2, createdAt: "2026-10-02T00:00:00.000Z" },
+          ];
+        }
+        if (sql.includes("SELECT count(*)::int AS total")) {
+          countQueries += 1;
+          return [{ total: countQueries === 1 ? 3 : 1 }];
+        }
+        return [];
+      })
+    );
+    const first = await loadDataPage(pool, actor, {
+      table: "posts",
+      limit: 2,
+    });
+    expect(first.rows).toHaveLength(2);
+    expect(typeof first.nextCursor).toBe("string");
+
+    const second = await loadDataPage(pool, actor, {
+      table: "posts",
+      limit: 2,
+      cursor: first.nextCursor as string,
+    });
+    expect(second.rows).toEqual([
+      { id: 1, createdAt: "2026-10-01T00:00:00.000Z" },
+    ]);
+    expect(second.nextCursor).toBeNull();
+    const keysetQuery = client.calls
+      .filter(call => call.sql.includes('p."createdAt" < $5::timestamptz'))
+      .at(-1);
+    expect(keysetQuery?.values?.slice(4, 6)).toEqual([
+      "2026-10-02T00:00:00.000Z",
+      2,
+    ]);
+  });
+
+  it("rejects a tampered data-page cursor signature", async () => {
+    const { pool } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT u.id")) return [{ id: 1 }, { id: 2 }];
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 3 }];
+        return [];
+      })
+    );
+    const first = await loadDataPage(pool, actor, { table: "users", limit: 2 });
+    const [payload, signature] = (first.nextCursor as string).split(".");
+    const flipped = signature.startsWith("A") ? "B" : `A${signature.slice(1)}`;
+    await expect(
+      loadDataPage(pool, actor, {
+        table: "users",
+        limit: 2,
+        cursor: `${payload}.${flipped}`,
+      })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects a data-page cursor rebound to a different search or scope", async () => {
+    const { pool } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT u.id")) return [{ id: 1 }, { id: 2 }];
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 3 }];
+        return [];
+      })
+    );
+    const first = await loadDataPage(pool, actor, { table: "users", limit: 2 });
+    await expect(
+      loadDataPage(pool, actor, {
+        table: "users",
+        q: "other",
+        limit: 2,
+        cursor: first.nextCursor as string,
+      })
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rejects cursor paging on unsupported tables and cursors combined with an offset", async () => {
+    const { pool } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+        if (sql.includes("SELECT u.id")) return [{ id: 1 }, { id: 2 }];
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: 3 }];
+        return [];
+      })
+    );
+    await expect(
+      loadDataPage(pool, actor, { table: "circles", cursor: "anything" })
+    ).rejects.toMatchObject({ status: 400 });
+    const first = await loadDataPage(pool, actor, { table: "users", limit: 2 });
+    await expect(
+      loadDataPage(pool, actor, {
+        table: "users",
+        offset: 2,
+        cursor: first.nextCursor as string,
+      })
+    ).rejects.toMatchObject({ status: 400 });
+  });
 });
 
 describe("native actions", () => {

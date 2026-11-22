@@ -3,11 +3,7 @@ import { MOBILE_SCHEMA } from "./mobile-schema.generated";
 
 export type MobileTable = (typeof MOBILE_SCHEMA.tables)[number]["table_name"];
 export type CoverageClass =
-  | "directory"
-  | "scoped"
-  | "aggregate"
-  | "protected"
-  | "operational";
+  "directory" | "scoped" | "aggregate" | "protected" | "operational";
 export interface TablePolicy {
   classification: CoverageClass;
   description: string;
@@ -27,6 +23,8 @@ export interface DataPage {
   limit: number;
   scope: string;
   aggregate?: Record<string, number>;
+  /** Opaque signed keyset cursor for the next page, when the table supports it. */
+  nextCursor?: string | null;
   notice: string;
 }
 export interface SourceParityStatus {
