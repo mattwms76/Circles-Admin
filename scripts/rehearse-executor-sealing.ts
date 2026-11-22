@@ -225,9 +225,8 @@ try {
       COMMIT`);
       try {
         await expectGuard("foreign-schema owned helper must fail", 3);
-        const { nativeCapabilityIssues } = await import(
-          "../server/admin/parity-capabilities"
-        );
+        const { nativeCapabilityIssues } =
+          await import("../server/admin/parity-capabilities");
         assert.ok(
           (await nativeCapabilityIssues(runtime)).includes(
             "Native executor owns an unexpected callable helper"
