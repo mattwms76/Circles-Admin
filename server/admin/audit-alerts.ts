@@ -13,6 +13,10 @@ const SENSITIVE_ACTION_TYPES: ReadonlySet<AdminAction["type"]> = new Set([
   "settings.update",
 ]);
 
+export function isSensitiveAdminActionType(type: AdminAction["type"]): boolean {
+  return SENSITIVE_ACTION_TYPES.has(type);
+}
+
 export type SensitiveAuditAlert = {
   alert: "circles-admin-sensitive-action";
   action: AdminAction["type"];
@@ -21,6 +25,8 @@ export type SensitiveAuditAlert = {
   actorOperatorId: string;
   actorRole: string;
   requestId: string;
+  /** Present only when the request carried a verified fresh step-up bearer. */
+  stepUpVerified?: true;
   at: string;
 };
 
@@ -37,6 +43,7 @@ export function maybeEmitSensitiveActionAlert(
     actorOperatorId: string;
     actorRole: string;
     requestId: string;
+    stepUpVerified?: true;
   },
   emit: (line: string) => void = line => console.warn(line)
 ): void {
@@ -49,6 +56,7 @@ export function maybeEmitSensitiveActionAlert(
     actorOperatorId: context.actorOperatorId,
     actorRole: context.actorRole,
     requestId: context.requestId,
+    ...(context.stepUpVerified ? { stepUpVerified: true as const } : {}),
     at: new Date().toISOString(),
   };
   emit(JSON.stringify(alert));

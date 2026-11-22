@@ -1,4 +1,8 @@
-import { COOKIE_NAME } from "@shared/const";
+import {
+  COOKIE_NAME,
+  STEP_UP_HEADER,
+  STEP_UP_REQUIRED_ERROR,
+} from "@shared/const";
 import type { Express, Request, Response } from "express";
 import {
   adminDatabaseStatus,
@@ -9,10 +13,13 @@ import { isAdminEnforcementReady, isAllowedAdminOrigin } from "./config";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { withAuthAdmissionWork } from "../_core/rate-limit";
+import { admitAdminAction } from "./action-admission";
+import { isSensitiveAdminActionType } from "./audit-alerts";
 import {
   exchangeSupabaseAccessToken,
   getSupabaseBrowserConfiguration,
   SupabaseAdminAuthenticationError,
+  verifySupabaseStepUpToken,
 } from "./supabase-auth";
 import {
   AdminServiceError,
@@ -123,7 +130,7 @@ export function registerAdminRoutes(app: Express): void {
       }
       res.set(
         "Access-Control-Allow-Headers",
-        "Content-Type, Authorization, X-Circles-Admin, X-Request-Id"
+        "Content-Type, Authorization, X-Circles-Admin, X-Circles-Stepup, X-Request-Id"
       );
       res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
       res.status(204).end();
@@ -378,17 +385,47 @@ export function registerAdminRoutes(app: Express): void {
           retiredLiveAdminActionMessage(actionType)
         );
       const actor = await actorFor(req);
+      // Bounded per-operator budget before any parsing, verification, or
+      // provider work. Unauthenticated callers never reach this key.
+      const admission = admitAdminAction(actor.operatorId);
+      if (!admission.ok) {
+        noStore(res)
+          .status(429)
+          .set("Retry-After", String(admission.retryAfterSeconds))
+          .json({ error: "Administrative action limit reached" });
+        return;
+      }
       const parsed = parseActionRequest(
         req.body,
         req.get("x-request-id") ?? undefined
       );
+      // Sensitive actions demand a fresh provider re-verification on the
+      // request itself; the admin session cookie alone is not enough. Every
+      // step-up failure gets the same bounded message: missing, malformed,
+      // stale, provider-rejected, or belonging to another identity.
+      let stepUpVerified: true | undefined;
+      if (isSensitiveAdminActionType(parsed.action.type)) {
+        let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
+        try {
+          verification = await verifySupabaseStepUpToken(
+            req.get(STEP_UP_HEADER)
+          );
+        } catch {
+          throw new AdminServiceError(401, STEP_UP_REQUIRED_ERROR);
+        }
+        if (verification.authUserId !== actor.openId)
+          throw new AdminServiceError(401, STEP_UP_REQUIRED_ERROR);
+        stepUpVerified = true;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const result = await executeAdminAction(
         pool,
         actor,
         parsed.action,
-        parsed.requestId
+        parsed.requestId,
+        undefined,
+        { stepUpVerified }
       );
       noStore(res)
         .status(result.idempotent ? 200 : 201)
