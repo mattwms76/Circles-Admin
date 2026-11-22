@@ -19,8 +19,7 @@ export interface ActionAdmissionOptions {
 }
 
 export type ActionAdmission =
-  | { ok: true }
-  | { ok: false; retryAfterSeconds: number };
+  { ok: true } | { ok: false; retryAfterSeconds: number };
 
 function positiveInteger(value: number, name: string): number {
   if (!Number.isSafeInteger(value) || value < 1)

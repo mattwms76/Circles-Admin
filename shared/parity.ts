@@ -3,11 +3,7 @@ import { MOBILE_SCHEMA } from "./mobile-schema.generated";
 
 export type MobileTable = (typeof MOBILE_SCHEMA.tables)[number]["table_name"];
 export type CoverageClass =
-  | "directory"
-  | "scoped"
-  | "aggregate"
-  | "protected"
-  | "operational";
+  "directory" | "scoped" | "aggregate" | "protected" | "operational";
 export interface TablePolicy {
   classification: CoverageClass;
   description: string;

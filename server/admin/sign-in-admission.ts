@@ -14,8 +14,7 @@ export interface SignInAdmissionOptions {
 }
 
 export type SignInAdmission =
-  | { ok: true; release: () => void }
-  | { ok: false; retryAfterSeconds: number };
+  { ok: true; release: () => void } | { ok: false; retryAfterSeconds: number };
 
 /**
  * Bounds provider-token exchange before any outbound Auth request.
