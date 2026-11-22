@@ -602,3 +602,149 @@ describe("admin-local snapshot projection", () => {
 function requestId(): string {
   return "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260";
 }
+
+describe("sensitive administrative action alerting", () => {
+  const revokeAction = {
+    type: "operator.revoke" as const,
+    id: "8f1d2b3c-1111-4222-8333-444455556666",
+    note: "Offboarding",
+  };
+
+  it("alerts when an operator is revoked", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { pool } = poolFor(sql => {
+      if (sql.includes("status = 'active'")) return liveActor("owner");
+      if (sql.includes("role FROM circles_admin.operators WHERE id"))
+        return [{ role: "moderator" }];
+      if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
+      if (sql.includes("ROLLBACK")) return [];
+      return [];
+    });
+    const result = await executeAdminAction(
+      pool,
+      { ...actor, role: "owner" },
+      revokeAction,
+      requestId(),
+      false
+    );
+    expect(result.idempotent).toBe(false);
+    const call = warn.mock.calls.find(args =>
+      String(args[0]).includes("Circles admin sensitive action")
+    );
+    expect(call).toBeTruthy();
+    const event = JSON.parse(String(call?.[1]));
+    expect(event).toMatchObject({
+      kind: "operator.revoke",
+      actorOperatorId: actor.operatorId,
+      targetOperatorId: revokeAction.id,
+    });
+    warn.mockRestore();
+  });
+
+  it("alerts with both roles when an operator role changes", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { pool } = poolFor(sql => {
+      if (sql.includes("status = 'active'")) return liveActor("owner");
+      if (sql.includes("role, open_id FROM circles_admin.operators"))
+        return [{ role: "moderator", open_id: "operator-open-id" }];
+      if (sql.includes('FROM circles_app.users WHERE "openId"'))
+        return [{ id: "42" }];
+      if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
+      if (sql.includes("ROLLBACK")) return [];
+      return [];
+    });
+    await executeAdminAction(
+      pool,
+      { ...actor, role: "owner" },
+      {
+        type: "operator.save",
+        id: revokeAction.id,
+        value: {
+          name: "Moderator",
+          email: "moderator@example.test",
+          openId: "operator-open-id",
+          role: "analyst",
+        },
+        note: "Downgrade",
+      },
+      requestId(),
+      false
+    );
+    const event = JSON.parse(
+      String(
+        warn.mock.calls.find(args =>
+          String(args[0]).includes("Circles admin sensitive action")
+        )?.[1]
+      )
+    );
+    expect(event.kind).toBe("operator.role-change");
+    warn.mockRestore();
+  });
+
+  it("does not alert for a rename without a role change", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { pool } = poolFor(sql => {
+      if (sql.includes("status = 'active'")) return liveActor("owner");
+      if (sql.includes("role, open_id FROM circles_admin.operators"))
+        return [{ role: "moderator", open_id: "operator-open-id" }];
+      if (sql.includes('FROM circles_app.users WHERE "openId"'))
+        return [{ id: "42" }];
+      if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
+      if (sql.includes("ROLLBACK")) return [];
+      return [];
+    });
+    await executeAdminAction(
+      pool,
+      { ...actor, role: "owner" },
+      {
+        type: "operator.save",
+        id: revokeAction.id,
+        value: {
+          name: "Renamed Moderator",
+          email: "moderator@example.test",
+          openId: "operator-open-id",
+          role: "moderator",
+        },
+        note: "Rename",
+      },
+      requestId(),
+      false
+    );
+    expect(
+      warn.mock.calls.some(args =>
+        String(args[0]).includes("Circles admin sensitive action")
+      )
+    ).toBe(false);
+    warn.mockRestore();
+  });
+
+  it("does not alert when the transaction fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { pool } = poolFor(sql => {
+      if (sql.includes("status = 'active'")) return liveActor("owner");
+      if (sql.includes("role FROM circles_admin.operators WHERE id"))
+        return [{ role: "moderator" }];
+      if (sql.includes("BEGIN") || sql.includes("ROLLBACK")) return [];
+      if (sql.includes("INSERT INTO circles_admin.audit"))
+        throw Object.assign(new Error("connection terminated"), {
+          code: "57P01",
+        });
+      return [];
+    });
+    await expect(
+      executeAdminAction(
+        pool,
+        { ...actor, role: "owner" },
+        revokeAction,
+        requestId(),
+        false
+      )
+    ).rejects.toMatchObject({ code: "57P01" });
+    expect(
+      warn.mock.calls.some(args =>
+        String(args[0]).includes("Circles admin sensitive action")
+      )
+    ).toBe(false);
+    warn.mockRestore();
+  });
+});
