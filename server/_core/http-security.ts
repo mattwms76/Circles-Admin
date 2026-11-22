@@ -32,6 +32,13 @@ export function contentSecurityPolicy(nonce: string): string {
     // allowlisted to exactly those origins instead of any HTTPS host. MFA
     // enrollment intentionally uses a transient data URI SVG.
     "img-src 'self' https://files.manuscdn.com data:",
+    // Violation reports are the smoke alarm: a blocked directive means either
+    // an attempted bypass or a data-contract drift from the policy, and both
+    // deserve a durable log line. report-uri is deprecated but is the only
+    // channel Safari/WebKit implement; report-to covers Chromium. The
+    // reporting endpoint only logs and never mutates.
+    "report-uri /api/csp-report",
+    "report-to csp-endpoint",
     "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co",
     "object-src 'none'",
     "base-uri 'none'",
@@ -69,7 +76,18 @@ export function createHttpSecurityHeaders(
     if (production) {
       const requestNonce = nonce();
       res.locals.cspNonce = requestNonce;
-      res.set("Content-Security-Policy", contentSecurityPolicy(requestNonce));
+      const policy = contentSecurityPolicy(requestNonce);
+      res.set("Reporting-Endpoints", 'csp-endpoint="/api/csp-report"');
+      // Report-Only rollout: set CIRCLES_ADMIN_CSP_REPORT_ONLY=1 to observe
+      // violations for a bounded period without enforcing, then remove the
+      // flag. Enforcement is the default.
+      const reportOnly = env.CIRCLES_ADMIN_CSP_REPORT_ONLY === "1";
+      res.set(
+        reportOnly
+          ? "Content-Security-Policy-Report-Only"
+          : "Content-Security-Policy",
+        policy
+      );
     }
     if (trustedPublicHttps) res.set("Strict-Transport-Security", HSTS_VALUE);
     next();

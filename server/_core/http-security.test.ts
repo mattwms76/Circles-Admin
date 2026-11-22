@@ -118,6 +118,14 @@ describe("production HTTP response-security contract", () => {
       expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
       expect(csp).toContain("img-src 'self' https://files.manuscdn.com data:");
       expect(csp).not.toContain("img-src 'self' https: data:");
+      // Violation reporting is part of the shipped policy: both delivery
+      // channels (Chromium report-to, WebKit report-uri) point at the
+      // unauthenticated log-only endpoint.
+      expect(csp).toContain("report-uri /api/csp-report");
+      expect(csp).toContain("report-to csp-endpoint");
+      expect(response.headers.get("reporting-endpoints")).toBe(
+        'csp-endpoint="/api/csp-report"'
+      );
       expect(csp).toContain(
         "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co"
       );
@@ -142,6 +150,33 @@ describe("production HTTP response-security contract", () => {
       expect(response.headers.get("strict-transport-security")).toBeNull();
       expect(response.headers.get("content-security-policy")).toContain(
         "frame-ancestors *"
+      );
+    });
+  });
+
+  it("serves the policy as Report-Only while the rollout flag is set", async () => {
+    const env = {
+      NODE_ENV: "production",
+      CIRCLES_ADMIN_CSP_REPORT_ONLY: "1",
+    };
+    await withServer(testSecurityApp(env), async base => {
+      const response = await fetch(`${base}/`);
+      expect(
+        response.headers.get("content-security-policy-report-only")
+      ).toContain("report-uri /api/csp-report");
+      expect(response.headers.get("content-security-policy")).toBeNull();
+    });
+  });
+
+  it("enforces the policy by default without the rollout flag", async () => {
+    const env = { NODE_ENV: "production" };
+    await withServer(testSecurityApp(env), async base => {
+      const response = await fetch(`${base}/`);
+      expect(
+        response.headers.get("content-security-policy-report-only")
+      ).toBeNull();
+      expect(response.headers.get("content-security-policy")).toContain(
+        "report-to csp-endpoint"
       );
     });
   });

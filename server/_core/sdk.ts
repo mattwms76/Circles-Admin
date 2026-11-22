@@ -4,7 +4,7 @@ import axios, { type AxiosInstance } from "axios";
 import { parse as parseCookieHeader } from "cookie";
 import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
-import type { User } from "../../drizzle/schema";
+import type { LegacyUser } from "../legacy-user";
 import { operatorToLegacyUser } from "../db";
 import { ADMIN_SESSION_TTL_MS } from "../admin/config";
 import {
@@ -520,5 +520,8 @@ class SDKServer {
 }
 
 /** Retained so scheduled task callers continue to compile; admin auth never synthesizes a cron user. */
-export type AuthenticatedUser = User & { taskUid?: string; isCron?: boolean };
+export type AuthenticatedUser = LegacyUser & {
+  taskUid?: string;
+  isCron?: boolean;
+};
 export const sdk = new SDKServer();
