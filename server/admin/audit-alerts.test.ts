@@ -35,9 +35,12 @@ describe("sensitive admin action alerting", () => {
       {
         type: "operator.save",
         id: "op-1",
-        name: "Analyst Two",
-        email: "analyst-two@example.test",
-        role: "moderator",
+        value: {
+          name: "Analyst Two",
+          email: "analyst-two@example.test",
+          openId: "open-id-2",
+          role: "moderator",
+        },
         note: "promotion",
       },
       baseContext,
