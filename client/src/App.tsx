@@ -43,6 +43,7 @@ const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
 const Operations = lazy(() => import("@/pages/admin/Operations"));
 const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
 import { useAdmin } from "@/admin/useAdmin";
+import { SnapshotAge } from "@/admin/ui";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
@@ -513,6 +514,7 @@ export function Console() {
               ? "Sample data. Your changes stay here, not in the mobile app."
               : data.connection.message}
           </span>
+          {admin.snapshotAt && <SnapshotAge at={admin.snapshotAt} />}
           <button
             onClick={() => {
               setConnectionError("");
@@ -525,6 +527,23 @@ export function Console() {
             <ArrowUpRight size={13} />
           </button>
         </div>
+        {admin.staleView && (
+          <div className="page-note" role="status">
+            Your last action was recorded, but the workspace view could not be
+            refreshed: {admin.staleView.message}{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                admin.refreshSnapshot().catch(() => {
+                  /* The failure is already surfaced as a toast. */
+                });
+              }}
+            >
+              Refresh the workspace view
+            </button>
+          </div>
+        )}
         <main className="workspace-content" id="main-content" tabIndex={-1}>
           {recordSearch && (
             <div className="page-note" role="status">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { applyDemoAction, createDemo } from "./demo";
+import { errorMessage } from "./request-errors";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
 const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
@@ -76,6 +77,16 @@ export function authHeaders(): Record<string, string> {
   return {};
 }
 
+/** A failed request that keeps its HTTP status so callers can branch on it. */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {}
@@ -89,10 +100,16 @@ export async function api<T>(
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
   if (!res.ok)
-    throw new Error(
+    throw new ApiError(
+      res.status,
       result.error || result.message || `Request failed (${res.status}).`
     );
   return result;
+}
+
+/** Routine concurrent-edit rejection: the action lost a race at the source. */
+export function isConflictError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409;
 }
 
 export function useAdmin() {
@@ -102,6 +119,12 @@ export function useAdmin() {
   const epoch = useRef(0);
   const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
+  // Set when a recorded action could not be followed by a snapshot refresh:
+  // the change stands on the server, but this view may be behind.
+  const [staleView, setStaleView] = useState<{ message: string } | null>(null);
+  // When the current workspace snapshot was received, for the snapshot-age
+  // indicator. Live mode only; the demo workspace has no snapshot boundary.
+  const [snapshotAt, setSnapshotAt] = useState<number | null>(null);
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
@@ -183,6 +206,8 @@ export function useAdmin() {
       const activeEpoch = epoch.current;
       const controller = beginRequest();
       try {
+        // Phase 1: record the action. Once this resolves the server has
+        // accepted the change, whatever happens to the refresh below.
         await api("/api/admin/action", {
           method: "POST",
           signal: controller.signal,
@@ -193,16 +218,63 @@ export function useAdmin() {
           },
           body: JSON.stringify(action),
         });
-        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
-          signal: controller.signal,
-        });
-        if (activeEpoch === epoch.current) {
-          current.current = next;
-          setData(next);
-          toast.success("Administrator action recorded");
+        if (activeEpoch !== epoch.current || controller.signal.aborted) return;
+        toast.success("Administrator action recorded");
+        // Phase 2: refresh the workspace view separately. A failed refresh
+        // must not read as a failed action.
+        try {
+          const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+            signal: controller.signal,
+          });
+          if (activeEpoch === epoch.current) {
+            current.current = next;
+            setData(next);
+            setSnapshotAt(Date.now());
+            setStaleView(null);
+          }
+        } catch (refreshError) {
+          if (activeEpoch !== epoch.current || controller.signal.aborted)
+            return;
+          setStaleView({
+            message: errorMessage(
+              refreshError,
+              "The workspace view could not be refreshed."
+            ),
+          });
+          toast.warning(
+            "Administrator action recorded, but the workspace view could not be refreshed."
+          );
         }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
+        if (isConflictError(error)) {
+          // A 409 is a routine concurrent-edit conflict, not a failure of the
+          // operator: surface it neutrally and pull the current state in.
+          toast.warning(
+            "Another operator changed this record. Review the current state and retry."
+          );
+          try {
+            const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+              signal: controller.signal,
+            });
+            if (activeEpoch === epoch.current) {
+              current.current = next;
+              setData(next);
+              setSnapshotAt(Date.now());
+              setStaleView(null);
+            }
+          } catch (refreshError) {
+            if (activeEpoch !== epoch.current || controller.signal.aborted)
+              return;
+            setStaleView({
+              message: errorMessage(
+                refreshError,
+                "The workspace view could not be refreshed."
+              ),
+            });
+          }
+          return;
+        }
         toast.error((error as Error).message);
         throw error;
       } finally {
@@ -211,6 +283,31 @@ export function useAdmin() {
     },
     [beginRequest, finishRequest]
   );
+
+  // Retry after a stale view: re-fetches only the snapshot, never replays
+  // the action that was already recorded.
+  const refreshSnapshot = useCallback(async () => {
+    if (current.current.connection.mode !== "live") return;
+    const activeEpoch = epoch.current;
+    const controller = beginRequest();
+    try {
+      const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+        signal: controller.signal,
+      });
+      if (activeEpoch !== epoch.current || controller.signal.aborted) return;
+      current.current = next;
+      setData(next);
+      setSnapshotAt(Date.now());
+      setStaleView(null);
+      toast.success("Workspace view refreshed");
+    } catch (error) {
+      if (activeEpoch !== epoch.current || controller.signal.aborted) return;
+      toast.error((error as Error).message);
+      throw error;
+    } finally {
+      finishRequest(controller);
+    }
+  }, [beginRequest, finishRequest]);
 
   const connectLive = useCallback(async () => {
     const activeEpoch = ++epoch.current;
@@ -225,6 +322,8 @@ export function useAdmin() {
       if (activeEpoch === epoch.current) {
         current.current = next;
         setData(next);
+        setSnapshotAt(Date.now());
+        setStaleView(null);
         toast.success(
           next.source?.projection === "private-projection"
             ? "Connected to the control plane. Scoped source work remains in the Mobile data workspace."
@@ -244,6 +343,8 @@ export function useAdmin() {
     epoch.current++;
     abortPendingRequests();
     setBusy(false);
+    setStaleView(null);
+    setSnapshotAt(null);
     const next = loadDemo();
     current.current = next;
     setData(next);
@@ -252,6 +353,8 @@ export function useAdmin() {
   const resetDemo = useCallback(() => {
     epoch.current++;
     abortPendingRequests();
+    setStaleView(null);
+    setSnapshotAt(null);
     persist(createDemo());
     toast.success("Sample workspace reset");
   }, [abortPendingRequests]);
@@ -280,6 +383,8 @@ export function useAdmin() {
     const next = createDemo();
     current.current = next;
     setData(next);
+    setStaleView(null);
+    setSnapshotAt(null);
 
     const controller = new AbortController();
     const timeout = window.setTimeout(
@@ -320,5 +425,8 @@ export function useAdmin() {
     setDemoRole,
     refresh,
     logout,
+    staleView,
+    refreshSnapshot,
+    snapshotAt,
   };
 }
