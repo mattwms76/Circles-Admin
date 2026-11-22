@@ -353,7 +353,7 @@ describe("authentication admission controls", () => {
   });
 
   it("applies admission controls to all sign-in routes including POST /api/auth/session", async () => {
-    const { createConfiguredApp } = await import("./index");
+    const { createConfiguredApp } = await import("./app");
     const routes = [
       { path: "/api/admin/supabase/session", method: "POST" as const },
       { path: "/api/oauth/callback", method: "GET" as const },
