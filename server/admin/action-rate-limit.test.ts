@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createActionRateLimiter } from "./action-rate-limit";
 import { COOKIE_NAME } from "../../shared/const";
 
 const adminOrigin = "https://admin.example.test";
@@ -86,7 +85,7 @@ async function withServer(run: (base: string) => Promise<void>) {
     await run(`http://127.0.0.1:${address.port}`);
   } finally {
     server.closeAllConnections();
-    await new Promise<void>(resolve => server!.close(e => resolve()));
+    await new Promise<void>(resolve => server!.close(() => resolve()));
     server = null;
   }
 }
