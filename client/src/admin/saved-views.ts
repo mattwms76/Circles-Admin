@@ -14,8 +14,7 @@ export interface SavedViewsRead {
 }
 
 export type SavedViewsWrite =
-  | { ok: true; views: SavedView[] }
-  | { ok: false; error: string };
+  { ok: true; views: SavedView[] } | { ok: false; error: string };
 
 export function createSavedViewId(): string {
   if (
