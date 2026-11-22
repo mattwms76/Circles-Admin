@@ -88,11 +88,21 @@ export async function api<T>(
   const result = await res
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
-  if (!res.ok)
-    throw new Error(
-      result.error || result.message || `Request failed (${res.status}).`
-    );
+  if (!res.ok) {
+    const message =
+      result.error || result.message || `Request failed (${res.status}).`;
+    if (res.status === 409) throw new ActionConflictError(message);
+    throw new Error(message);
+  }
   return result;
+}
+
+/** A 409 means a concurrent-edit conflict: the action is safe to review and retry. */
+export class ActionConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ActionConflictError";
+  }
 }
 
 export function useAdmin() {
@@ -193,17 +203,35 @@ export function useAdmin() {
           },
           body: JSON.stringify(action),
         });
-        const next = await api<AdminSnapshot>("/api/admin/snapshot", {
-          signal: controller.signal,
-        });
-        if (activeEpoch === epoch.current) {
-          current.current = next;
-          setData(next);
+        // The action itself is committed by the time POST resolves; the
+        // snapshot refresh is a separate phase so a network blip on the GET
+        // cannot show "failed" for a change the server recorded.
+        try {
+          const next = await api<AdminSnapshot>("/api/admin/snapshot", {
+            signal: controller.signal,
+          });
+          if (activeEpoch === epoch.current) {
+            current.current = next;
+            setData(next);
+            toast.success("Administrator action recorded");
+          }
+        } catch (refreshError) {
+          if (activeEpoch !== epoch.current || controller.signal.aborted)
+            return;
           toast.success("Administrator action recorded");
+          toast.error(
+            "Action applied, but the workspace could not refresh. Refresh to see it."
+          );
         }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
-        toast.error((error as Error).message);
+        if (error instanceof ActionConflictError) {
+          toast.info(
+            "Someone else changed this record. Review the current state and retry."
+          );
+        } else {
+          toast.error((error as Error).message);
+        }
         throw error;
       } finally {
         finishRequest(controller);
