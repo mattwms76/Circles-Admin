@@ -9,6 +9,18 @@ export const NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
 // victim's browser.
 export const OAUTH_STATE_COOKIE = "__Host-oauth_state";
 
+// Step-up re-verification for sensitive admin actions (operator.save,
+// operator.revoke, settings.update). Both 401 messages are shared so the
+// server requirement and the client's re-verification retry flow never drift.
+export const STEP_UP_REQUIRED_MESSAGE =
+  "This administrative action requires fresh verification. Provide a current Supabase access token in the x-admin-step-up header.";
+export const STEP_UP_REJECTED_MESSAGE =
+  "Fresh verification was not accepted for this administrative action";
+export const STEP_UP_MESSAGES = [
+  STEP_UP_REQUIRED_MESSAGE,
+  STEP_UP_REJECTED_MESSAGE,
+] as const;
+
 // `state` carries the callback redirect URI (used at token exchange) plus the
 // CSRF nonce. Defined here so the client encoder and server decoder never drift.
 export type OAuthState = { redirectUri: string; nonce?: string };
