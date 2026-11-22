@@ -116,7 +116,8 @@ describe("production HTTP response-security contract", () => {
       );
       expect(csp).not.toContain("unsafe-eval");
       expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
-      expect(csp).toContain("img-src 'self' https: data: blob:");
+      expect(csp).toContain("img-src 'self' https://files.manuscdn.com data:");
+      expect(csp).not.toContain("img-src 'self' https: data:");
       expect(csp).toContain(
         "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co"
       );
