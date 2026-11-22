@@ -33,6 +33,8 @@ export type SensitiveAuditAlert = {
   actorOperatorId: string;
   actorRole: string;
   requestId: string;
+  /** Present only when the request carried a verified fresh step-up bearer. */
+  stepUpVerified?: true;
   at: string;
 };
 
@@ -49,6 +51,7 @@ export function maybeEmitSensitiveActionAlert(
     actorOperatorId: string;
     actorRole: string;
     requestId: string;
+    stepUpVerified?: true;
   },
   emit: (line: string) => void = line => console.warn(line)
 ): void {
@@ -61,6 +64,7 @@ export function maybeEmitSensitiveActionAlert(
     actorOperatorId: context.actorOperatorId,
     actorRole: context.actorRole,
     requestId: context.requestId,
+    ...(context.stepUpVerified ? { stepUpVerified: true as const } : {}),
     at: new Date().toISOString(),
   };
   emit(JSON.stringify(alert));
