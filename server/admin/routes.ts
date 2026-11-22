@@ -37,6 +37,12 @@ import {
   retiredLiveAdminActionMessage,
 } from "./retired-actions";
 import { admitSignIn, clientAddress } from "./sign-in-admission";
+import {
+  actionRequiresStepUp,
+  presentedStepUpToken,
+  STEP_UP_HEADER,
+} from "./step-up";
+import { verifySupabaseAccessToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
@@ -123,7 +129,7 @@ export function registerAdminRoutes(app: Express): void {
       }
       res.set(
         "Access-Control-Allow-Headers",
-        "Content-Type, Authorization, X-Circles-Admin, X-Request-Id"
+        "Content-Type, Authorization, X-Circles-Admin, X-Request-Id, X-Admin-Step-Up"
       );
       res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
       res.status(204).end();
@@ -377,6 +383,28 @@ export function registerAdminRoutes(app: Express): void {
           410,
           retiredLiveAdminActionMessage(actionType)
         );
+      // Step-up: sensitive actions require a fresh MFA-proven provider token
+      // on the request itself, not just a valid session cookie.
+      if (
+        actionRequiresStepUp(
+          typeof actionType === "string" ? actionType : undefined
+        )
+      ) {
+        const stepUpToken = presentedStepUpToken(req);
+        if (!stepUpToken)
+          throw new AdminServiceError(
+            401,
+            `This administrative action requires fresh verification. Provide a current Supabase access token in the ${STEP_UP_HEADER} header.`
+          );
+        try {
+          await verifySupabaseAccessToken(stepUpToken);
+        } catch {
+          throw new AdminServiceError(
+            401,
+            "Fresh verification was not accepted for this administrative action"
+          );
+        }
+      }
       const actor = await actorFor(req);
       const parsed = parseActionRequest(
         req.body,
