@@ -28,6 +28,8 @@ export interface DataPage {
   scope: string;
   aggregate?: Record<string, number>;
   notice: string;
+  /** Present only for cursor-paginated requests; null means no further page. */
+  nextCursor?: string | null;
 }
 export interface SourceParityStatus {
   schema: "circles_app";
