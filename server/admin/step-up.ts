@@ -35,3 +35,10 @@ export function presentedStepUpToken(req: Request): string | undefined {
   const bearer = /^Bearer\s+(\S+)$/i.exec(header);
   return bearer ? bearer[1] : header;
 }
+
+/**
+ * A step-up token must be fresher than the session it accompanies: it proves
+ * the operator re-verified with the provider (including aal2) moments ago,
+ * not merely holds an unexpired token captured up to an hour earlier.
+ */
+export const STEP_UP_MAX_AGE_SECONDS = 300;

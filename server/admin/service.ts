@@ -345,7 +345,8 @@ export async function executeAdminAction(
   actor: AdminIdentity,
   action: AdminAction,
   requestId: string,
-  enforcementReady = isAdminEnforcementReady()
+  enforcementReady = isAdminEnforcementReady(),
+  options: { stepUpVerified?: true } = {}
 ): Promise<AdminActionResult> {
   if (isRetiredLiveAdminActionType(action.type)) {
     throw new AdminServiceError(
@@ -601,6 +602,7 @@ export async function executeAdminAction(
       actorOperatorId: actor.operatorId,
       actorRole: liveRole,
       requestId,
+      ...(options.stepUpVerified ? { stepUpVerified: true as const } : {}),
     });
     const needsMobile = requiresMobileEnforcement(action);
     return {

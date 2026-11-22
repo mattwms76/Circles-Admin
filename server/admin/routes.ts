@@ -1,4 +1,8 @@
-import { COOKIE_NAME } from "@shared/const";
+import {
+  COOKIE_NAME,
+  STEP_UP_REJECTED_MESSAGE,
+  STEP_UP_REQUIRED_MESSAGE,
+} from "@shared/const";
 import type { Express, Request, Response } from "express";
 import {
   adminDatabaseStatus,
@@ -38,12 +42,8 @@ import {
 } from "./retired-actions";
 import { admitSignIn, clientAddress } from "./sign-in-admission";
 import { createActionRateLimiter } from "./action-rate-limit";
-import {
-  actionRequiresStepUp,
-  presentedStepUpToken,
-  STEP_UP_HEADER,
-} from "./step-up";
-import { verifySupabaseAccessToken } from "./supabase-auth";
+import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
+import { verifySupabaseStepUpToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
@@ -388,8 +388,15 @@ export function registerAdminRoutes(app: Express): void {
           410,
           retiredLiveAdminActionMessage(actionType)
         );
+      // Recorded only when the request carried a verified fresh step-up
+      // bearer; the sensitive-action alert then shows whether re-verification
+      // accompanied the change.
+      let stepUpVerified: true | undefined;
       // Step-up: sensitive actions require a fresh MFA-proven provider token
-      // on the request itself, not just a valid session cookie.
+      // on the request itself, not just a valid session cookie. Verification
+      // happens after authentication so the bearer can be bound to the acting
+      // operator's provider identity, not merely accepted as valid for anyone.
+      const actor = await actorFor(req);
       if (
         actionRequiresStepUp(
           typeof actionType === "string" ? actionType : undefined
@@ -397,20 +404,23 @@ export function registerAdminRoutes(app: Express): void {
       ) {
         const stepUpToken = presentedStepUpToken(req);
         if (!stepUpToken)
-          throw new AdminServiceError(
-            401,
-            `This administrative action requires fresh verification. Provide a current Supabase access token in the ${STEP_UP_HEADER} header.`
-          );
+          throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+        let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
         try {
-          await verifySupabaseAccessToken(stepUpToken);
+          verification = await verifySupabaseStepUpToken(stepUpToken);
         } catch {
-          throw new AdminServiceError(
-            401,
-            "Fresh verification was not accepted for this administrative action"
-          );
+          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
         }
+        // Anything short of a verified bearer for this operator's provider
+        // identity is a rejection, including a malformed verification result.
+        if (
+          !verification ||
+          typeof verification.authUserId !== "string" ||
+          verification.authUserId !== actor.openId
+        )
+          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+        stepUpVerified = true;
       }
-      const actor = await actorFor(req);
       const parsed = parseActionRequest(
         req.body,
         req.get("x-request-id") ?? undefined
@@ -421,7 +431,9 @@ export function registerAdminRoutes(app: Express): void {
         pool,
         actor,
         parsed.action,
-        parsed.requestId
+        parsed.requestId,
+        undefined,
+        { stepUpVerified }
       );
       noStore(res)
         .status(result.idempotent ? 200 : 201)
