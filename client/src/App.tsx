@@ -220,6 +220,42 @@ export function Console() {
   const [help, setHelp] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [connectionError, setConnectionError] = useState("");
+  // Snapshot-age indicator: operators should know when they are acting on
+  // stale data. Recomputes every 30s while the workspace is mounted.
+  const [snapshotFetchedAt, setSnapshotFetchedAt] = useState<number>(0);
+  const [snapshotAge, setSnapshotAge] = useState<string>("");
+  useEffect(() => {
+    if (data.connection.mode !== "demo") {
+      // data identity changes on every successful snapshot application.
+      setSnapshotFetchedAt(Date.now());
+    }
+  }, [data]);
+  useEffect(() => {
+    if (data.connection.mode === "demo") {
+      setSnapshotAge("");
+      return;
+    }
+    const tick = () => {
+      if (!snapshotFetchedAt) {
+        setSnapshotAge("");
+        return;
+      }
+      const seconds = Math.max(
+        0,
+        Math.round((Date.now() - snapshotFetchedAt) / 1000)
+      );
+      setSnapshotAge(
+        seconds < 60
+          ? "snapshot: just now"
+          : seconds < 3600
+            ? `snapshot: ${Math.floor(seconds / 60)} min ago`
+            : `snapshot: ${Math.floor(seconds / 3600)} h ago`
+      );
+    };
+    tick();
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, [data.connection.mode, snapshotFetchedAt]);
   const [resetConfirm, setResetConfirm] = useState(false);
   const mobileNavigationTrigger = useRef<HTMLButtonElement>(null);
   const pending = data.reports.filter(r =>
@@ -334,6 +370,16 @@ export function Console() {
           <Brand />
         </Link>
         <span className="workspace-label">ADMIN WORKSPACE</span>
+        {snapshotAge ? (
+          <span
+            className="workspace-label snapshot-age"
+            role="status"
+            aria-label="Snapshot age"
+            title="How long ago this workspace's data was fetched. Refresh to update."
+          >
+            {snapshotAge}
+          </span>
+        ) : null}
         <div className="nav-section-label">Workspace</div>
         <nav aria-label="Main navigation">
           {navigation.slice(0, 7).map(([p, Icon]) => (
