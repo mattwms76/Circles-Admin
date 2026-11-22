@@ -354,6 +354,74 @@ describe("admin action transactions", () => {
       )
     ).toBe(false);
   });
+
+  it("maps PostgreSQL serialization and unique conflicts to 409 instead of an outage", async () => {
+    const responder = (sql: string): Record<string, unknown>[] => {
+      if (/^BEGIN/i.test(sql.trim())) return [];
+      if (/ROLLBACK/i.test(sql)) return [];
+      throw Object.assign(
+        new Error("could not serialize access due to concurrent update"),
+        {
+          code: "40001",
+        }
+      );
+    };
+    const { pool, client } = poolFor(responder);
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        { type: "settings.update", value: settings, note: "Policy" },
+        requestId(),
+        false
+      )
+    ).rejects.toMatchObject({ status: 409 });
+    expect(client.calls.some(call => /ROLLBACK/i.test(call.sql))).toBe(true);
+    expect(client.released).toBe(true);
+  });
+
+  it("maps a unique-constraint violation (23505) to 409", async () => {
+    const responder = (sql: string): Record<string, unknown>[] => {
+      if (/^BEGIN/i.test(sql.trim())) return [];
+      if (/ROLLBACK/i.test(sql)) return [];
+      throw Object.assign(
+        new Error("duplicate key value violates unique constraint"),
+        {
+          code: "23505",
+        }
+      );
+    };
+    const { pool } = poolFor(responder);
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        { type: "settings.update", value: settings, note: "Policy" },
+        requestId(),
+        false
+      )
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("still propagates unrelated database errors untouched", async () => {
+    const responder = (sql: string): Record<string, unknown>[] => {
+      if (/^BEGIN/i.test(sql.trim())) return [];
+      if (/ROLLBACK/i.test(sql)) return [];
+      throw Object.assign(new Error("connection terminated"), {
+        code: "57P01",
+      });
+    };
+    const { pool } = poolFor(responder);
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        { type: "settings.update", value: settings, note: "Policy" },
+        requestId(),
+        false
+      )
+    ).rejects.toMatchObject({ code: "57P01" });
+  });
 });
 
 describe("admin-local snapshot projection", () => {
