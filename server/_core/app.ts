@@ -11,6 +11,7 @@ import { getAdminPool } from "../db";
 import { getAdminConfigurationStatus } from "../admin/config";
 import { createAuthAdmissionGate } from "./rate-limit";
 import { createHttpSecurityHeaders } from "./http-security";
+import { registerCspReportRoute } from "./csp-report";
 
 export type ConfigureAppOptions = {
   authAdmissionGate?: ReturnType<typeof createAuthAdmissionGate>;
@@ -40,6 +41,7 @@ export function createConfiguredApp(
   app.get("/api/health", (_req, res) =>
     res.json({ status: "ok", service: "circles-admin" })
   );
+  registerCspReportRoute(app);
   registerDeploymentReadinessRoute(
     app,
     createDeploymentReadinessProbe({

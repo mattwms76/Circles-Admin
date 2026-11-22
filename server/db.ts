@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from "pg";
-import type { User } from "../drizzle/schema";
+import type { LegacyUser } from "./legacy-user";
 import {
   getAdminConfigurationStatus,
   getAdminPoolConfig,
@@ -58,12 +58,12 @@ export async function getAdminClient(): Promise<PoolClient> {
   }
 }
 
-/** Maps only a provisioned active admin identity to the legacy tRPC User shape. */
+/** Maps only a provisioned active admin identity to the legacy tRPC LegacyUser shape. */
 export function operatorToLegacyUser(
   operator: Pick<AdminOperatorRecord, "openId" | "name" | "email" | "role"> & {
     lastActiveAt?: Date | string | null;
   }
-): User {
+): LegacyUser {
   const now = new Date();
   return {
     // The standalone admin plane deliberately has no mobile-user integer ID.
@@ -78,7 +78,7 @@ export function operatorToLegacyUser(
     createdAt: now,
     updatedAt: now,
     lastSignedIn: operator.lastActiveAt ? new Date(operator.lastActiveAt) : now,
-  } as User;
+  } as LegacyUser;
 }
 
 /**
@@ -87,7 +87,7 @@ export function operatorToLegacyUser(
  */
 export async function getUserByOpenId(
   openId: string
-): Promise<User | undefined> {
+): Promise<LegacyUser | undefined> {
   const active = getAdminPool();
   if (!active) return undefined;
   try {
