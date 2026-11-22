@@ -116,7 +116,11 @@ describe("production HTTP response-security contract", () => {
       );
       expect(csp).not.toContain("unsafe-eval");
       expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
-      expect(csp).toContain("img-src 'self' https: data: blob:");
+      expect(csp).toContain("img-src 'self' https://files.manuscdn.com data: blob:");
+      // Arbitrary HTTPS image hosts stay rejected even though media fields are
+      // strings: only managed relative URLs and the explicit starter assets are
+      // ever persisted, so the policy never needs the wildcard https: source.
+      expect(csp).not.toMatch(/img-src[^;]*\bhttps:\b/);
       expect(csp).toContain(
         "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co"
       );
