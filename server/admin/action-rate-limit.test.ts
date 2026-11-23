@@ -175,15 +175,16 @@ describe("per-actor action rate limiting", () => {
         openId: "open-id-2",
         sessionFingerprint: "fp-2",
       };
-      spies.authenticate.mockImplementation(async (req: {
-        headers: { cookie?: string };
-      }) => (req.headers.cookie?.endsWith("=a") ? actor : secondActor));
+      spies.authenticate.mockImplementation(
+        async (req: { headers: { cookie?: string } }) =>
+          req.headers.cookie?.endsWith("=a") ? actor : secondActor
+      );
       spies.verifySupabaseStepUpToken.mockImplementation(
         async (token: string) => ({
           authUserId: token === "fresh-a" ? "open-id" : "open-id-2",
           providerSessionId: "22222222-2222-4222-8222-222222222222",
           issuedAt: new Date("2099-01-01T00:00:00.000Z"),
-        }),
+        })
       );
 
       const post = async (suffix: string) =>

@@ -32,8 +32,7 @@ export type ActionRateLimitOptions = {
 type Window = { count: number; expiresAt: number };
 
 export type ActionBudgetOutcome =
-  | { ok: true }
-  | { ok: false; retryAfterSeconds: number };
+  { ok: true } | { ok: false; retryAfterSeconds: number };
 
 export type ActionRateLimiter = {
   consume: (actorKey: string) => ActionBudgetOutcome;
