@@ -41,7 +41,10 @@ import {
   retiredLiveAdminActionMessage,
 } from "./retired-actions";
 import { admitSignIn, clientAddress } from "./sign-in-admission";
-import { createActionRateLimiter } from "./action-rate-limit";
+import {
+  createActionRateLimiter,
+  rejectActionBudget,
+} from "./action-rate-limit";
 import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
 
@@ -106,9 +109,12 @@ function rawActionType(body: unknown): unknown {
 /** Registers only the standalone REST surface. Parent server startup owns mounting this function. */
 export function registerAdminRoutes(app: Express): void {
   // Per-actor budget on the write paths: a compromised session or runaway
-  // client cannot issue unbounded control-plane changes. Mounted per-route
-  // (not app-wide) so reads and health probes are never throttled.
-  const actionLimiter = createActionRateLimiter().middleware;
+  // client cannot issue unbounded control-plane changes. Consumed inside each
+  // write handler AFTER authentication succeeds (keyed on the operator account
+  // id), so a failed-auth request never spends budget and unauthenticated
+  // traffic sharing an egress address cannot lock operators out. Reads and
+  // health probes are never throttled.
+  const actionLimiter = createActionRateLimiter();
   app.get("/api/admin/status", (_req, res) => {
     const status = adminDatabaseStatus();
     noStore(res).json({
@@ -349,7 +355,7 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/admin/native-action", actionLimiter, async (req, res) => {
+  app.post("/api/admin/native-action", async (req, res) => {
     if (!actionRequestIsSafe(req, res)) {
       noStore(res)
         .status(403)
@@ -358,6 +364,11 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const result = await executeNativeAction(
@@ -374,7 +385,7 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/admin/action", actionLimiter, async (req, res) => {
+  app.post("/api/admin/action", async (req, res) => {
     if (!actionRequestIsSafe(req, res)) {
       noStore(res)
         .status(403)
@@ -397,6 +408,11 @@ export function registerAdminRoutes(app: Express): void {
       // happens after authentication so the bearer can be bound to the acting
       // operator's provider identity, not merely accepted as valid for anyone.
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       if (
         actionRequiresStepUp(
           typeof actionType === "string" ? actionType : undefined
