@@ -24,6 +24,24 @@ describe("sign-in admission", () => {
     ).toBe("198.51.100.4");
   });
 
+  it("trusts only the rightmost forwarding entry under a trusted appending proxy", () => {
+    const trusted = { CIRCLES_ADMIN_TRUSTED_PROXY: "true" };
+    // An appending proxy (X-Forwarded-For $proxy_add_x_forwarded_for) leaves
+    // client-supplied entries on the left; the rightmost entry is the one the
+    // trusted proxy itself recorded for the immediate peer.
+    expect(
+      clientAddress(request("198.51.100.4, 203.0.113.50"), trusted)
+    ).toBe("203.0.113.50");
+    // A single entry (overwriting proxy) keeps working.
+    expect(clientAddress(request("198.51.100.4"), trusted)).toBe(
+      "198.51.100.4"
+    );
+    // A malformed rightmost entry falls back to the socket address.
+    expect(clientAddress(request("203.0.113.50, not-an-ip"), trusted)).toBe(
+      "203.0.113.8"
+    );
+  });
+
   it("returns 429 capacity before a provider call and releases it afterwards", () => {
     let clock = 1_000;
     const admit = createSignInAdmission({
