@@ -165,15 +165,75 @@ describe("per-actor action rate limiting", () => {
     });
   });
 
-  it("budget is per-address, not global", async () => {
+  it("budget is per-operator, not global", async () => {
     await withServer(async base => {
-      const response = await fetch(`${base}/api/admin/action`, {
+      const secondActor = {
+        ...actor,
+        id: "src-user-2",
+        operatorId: "5e7319ef-5d5b-5775-c275-ff3d80794d9d",
+        email: "b@example.test",
+        openId: "open-id-2",
+        sessionFingerprint: "fp-2",
+      };
+      spies.authenticate.mockImplementation(
+        async (req: { headers: { cookie?: string } }) =>
+          req.headers.cookie?.endsWith("=a") ? actor : secondActor
+      );
+      spies.verifySupabaseStepUpToken.mockImplementation(
+        async (token: string) => ({
+          authUserId: token === "fresh-a" ? "open-id" : "open-id-2",
+          providerSessionId: "22222222-2222-4222-8222-222222222222",
+          issuedAt: new Date("2099-01-01T00:00:00.000Z"),
+        })
+      );
+
+      const post = async (suffix: string) =>
+        (
+          await fetch(`${base}/api/admin/action`, {
+            method: "POST",
+            headers: {
+              ...headers(),
+              cookie: `${COOKIE_NAME}=${suffix}`,
+              "x-admin-step-up": `fresh-${suffix}`,
+            },
+            body: JSON.stringify(actionBody),
+          })
+        ).status;
+
+      // Operator a burns its whole budget from the shared address.
+      for (let i = 0; i < 30; i++) expect(await post("a")).toBe(201);
+      expect(await post("a")).toBe(429);
+
+      // Operator b, from the SAME address, still has its own budget: the
+      // exhausted budget is per-operator, not global or per-address.
+      expect(await post("b")).toBe(201);
+    });
+  });
+
+  it("a request that fails authentication never consumes budget", async () => {
+    const { AdminAuthenticationError } = await import("../_core/sdk");
+    await withServer(async base => {
+      spies.authenticate.mockRejectedValue(
+        new AdminAuthenticationError("session rejected")
+      );
+      // Far more than the 30-action budget, all rejected before any budget
+      // is spent.
+      for (let i = 0; i < 35; i++) {
+        const response = await fetch(`${base}/api/admin/action`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(actionBody),
+        });
+        expect(response.status).toBe(401);
+      }
+
+      spies.authenticate.mockResolvedValue(actor);
+      const firstAuthenticated = await fetch(`${base}/api/admin/action`, {
         method: "POST",
         headers: headers(),
         body: JSON.stringify(actionBody),
       });
-      // First request from this test process is always within budget.
-      expect([201, 429]).toContain(response.status);
+      expect(firstAuthenticated.status).toBe(201);
     });
   });
 });
