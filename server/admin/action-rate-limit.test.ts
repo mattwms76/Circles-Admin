@@ -23,6 +23,9 @@ const spies = vi.hoisted(() => ({
   pool: vi.fn(),
   verifySupabaseAccessToken: vi.fn(),
   verifySupabaseStepUpToken: vi.fn(),
+  exportAudit: vi.fn(),
+  revokeOthers: vi.fn(),
+  updateHandoff: vi.fn(),
 }));
 
 vi.mock("../_core/sdk", () => ({
@@ -63,6 +66,20 @@ vi.mock("./service", () => ({
 vi.mock("./validation", () => ({
   parseActionRequest: spies.parse,
   AdminValidationError: class AdminValidationError extends Error {},
+}));
+
+vi.mock("./audit-export", () => ({
+  loadAuditExport: spies.exportAudit,
+}));
+
+vi.mock("./session-controls", () => ({
+  loadSessionPosture: vi.fn(),
+  revokeOtherSessions: spies.revokeOthers,
+}));
+
+vi.mock("./review-handoffs", () => ({
+  loadReviewHandoffs: vi.fn(),
+  updateReviewHandoff: spies.updateHandoff,
 }));
 
 import { registerAdminRoutes } from "./routes";
@@ -111,11 +128,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", adminOrigin);
   spies.authenticate.mockResolvedValue(actor);
-  spies.verifySupabaseAccessToken.mockResolvedValue({
-    authUserId: "11111111-1111-4111-8111-111111111111",
-    providerSessionId: "22222222-2222-4222-8222-222222222222",
-    tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
-  });
   spies.verifySupabaseStepUpToken.mockResolvedValue({
     authUserId: "33333333-3333-4333-8333-333333333333",
     providerSessionId: "22222222-2222-4222-8222-222222222222",
@@ -137,6 +149,9 @@ beforeEach(() => {
   spies.pool.mockReturnValue({
     query: vi.fn().mockResolvedValue({ rows: [{ id: actor.operatorId }] }),
   });
+  spies.exportAudit.mockResolvedValue({ rows: [] });
+  spies.revokeOthers.mockResolvedValue({ revoked: 0 });
+  spies.updateHandoff.mockResolvedValue({ handoff: null });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -258,6 +273,85 @@ describe("per-actor action rate limiting", () => {
         body: JSON.stringify(actionBody),
       });
       expect(firstAuthenticated.status).toBe(201);
+    });
+  });
+});
+
+describe("per-actor rate limiting on sibling write routes", () => {
+  type SiblingRoute = { path: string; body: unknown };
+
+  const siblingRoutes: SiblingRoute[] = [
+    { path: "/api/admin/audit/export", body: {} },
+    { path: "/api/admin/sessions/revoke-others", body: {} },
+    { path: "/api/admin/review-handoffs", body: { id: "h1", status: "open" } },
+  ];
+
+  it.each(siblingRoutes)(
+    "$path exhausts the shared action budget and returns 429 with Retry-After",
+    async ({ path, body }) => {
+      await withServer(async base => {
+        // Issue the default 30 allowed, expect the 31st to be rejected.
+        let last = 0;
+        for (let i = 0; i < 31; i++) {
+          last = (
+            await fetch(`${base}${path}`, {
+              method: "POST",
+              headers: headers(),
+              body: JSON.stringify(body),
+            })
+          ).status;
+        }
+        expect(last).toBe(429);
+      });
+    }
+  );
+
+  it.each(siblingRoutes)(
+    "$path consumes from the same per-operator budget as /api/admin/action",
+    async ({ path, body }) => {
+      await withServer(async base => {
+        // Burn the budget on the action route, then confirm the sibling
+        // route draws from the SAME budget (shared limiter, per-operator key).
+        for (let i = 0; i < 30; i++) {
+          const response = await fetch(`${base}/api/admin/action`, {
+            method: "POST",
+            headers: headers(),
+            body: JSON.stringify(actionBody),
+          });
+          expect(response.status).toBe(201);
+        }
+        const response = await fetch(`${base}${path}`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(body),
+        });
+        expect(response.status).toBe(429);
+        expect(response.headers.get("retry-after")).toBeTruthy();
+      });
+    }
+  );
+
+  it("a request that fails authentication never consumes a sibling route's budget", async () => {
+    const { AdminAuthenticationError } = await import("../_core/sdk");
+    await withServer(async base => {
+      spies.authenticate.mockRejectedValue(
+        new AdminAuthenticationError("session rejected")
+      );
+      for (let i = 0; i < 35; i++) {
+        const response = await fetch(`${base}/api/admin/audit/export`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify({}),
+        });
+        expect(response.status).toBe(401);
+      }
+      spies.authenticate.mockResolvedValue(actor);
+      const firstAuthenticated = await fetch(`${base}/api/admin/audit/export`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({}),
+      });
+      expect(firstAuthenticated.status).toBe(200);
     });
   });
 });
