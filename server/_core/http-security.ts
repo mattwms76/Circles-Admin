@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
-import { trustedAdminPublicHttpsOrigin } from "../admin/config";
+import {
+  configuredFrameAncestors,
+  trustedAdminPublicHttpsOrigin,
+} from "../admin/config";
 
 export const HTTP_SECURITY_POLICY_VERSION = "2026-11-22.1";
 const HSTS_VALUE = "max-age=31536000";
@@ -10,7 +13,10 @@ export type HttpSecurityHeaderOptions = {
   nonce?: () => string;
 };
 
-export function contentSecurityPolicy(nonce: string): string {
+export function contentSecurityPolicy(
+  nonce: string,
+  frameAncestors: string[] = ["'self'"]
+): string {
   return [
     "default-src 'self'",
     // The application bootstrap and compiled application scripts are same-origin;
@@ -43,9 +49,13 @@ export function contentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    // Preview is deliberately embedded cross-site. Do not replace this with
-    // X-Frame-Options or a self/none frame-ancestors directive.
-    "frame-ancestors *",
+    // The console holds live administrative authority, so framing is
+    // deny-by-default. Cross-site Preview embedding must be opted into per
+    // deployment through CIRCLES_ADMIN_FRAME_ANCESTORS; any site can frame the
+    // console under a `*` policy, which permits clickjacking of revoke-others,
+    // handoff claims and native actions even though CSRF tokens and custom
+    // headers stop forged requests.
+    `frame-ancestors ${frameAncestors.join(" ")}`,
   ].join("; ");
 }
 
@@ -76,7 +86,10 @@ export function createHttpSecurityHeaders(
     if (production) {
       const requestNonce = nonce();
       res.locals.cspNonce = requestNonce;
-      const policy = contentSecurityPolicy(requestNonce);
+      const policy = contentSecurityPolicy(
+        requestNonce,
+        configuredFrameAncestors(env)
+      );
       res.set("Reporting-Endpoints", 'csp-endpoint="/api/csp-report"');
       // Report-Only rollout: set CIRCLES_ADMIN_CSP_REPORT_ONLY=1 to observe
       // violations for a bounded period without enforcing, then remove the
