@@ -40,5 +40,11 @@ export function presentedStepUpToken(req: Request): string | undefined {
  * A step-up token must be fresher than the session it accompanies: it proves
  * the operator re-verified with the provider (including aal2) moments ago,
  * not merely holds an unexpired token captured up to an hour earlier.
+ * Freshness is measured against a genuine re-authentication signal — the
+ * token's `auth_time` claim, or the latest MFA `amr` entry timestamp — and
+ * NOT the token's `iat`: Supabase re-issues access tokens with a fresh `iat`
+ * on refresh without re-running MFA, so `iat` alone cannot prove a recent
+ * re-verification. Only when a payload carries neither signal does the
+ * verification fall back to the weaker `iat` check.
  */
 export const STEP_UP_MAX_AGE_SECONDS = 300;
