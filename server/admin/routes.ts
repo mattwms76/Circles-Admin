@@ -32,6 +32,7 @@ import {
 } from "./parity-service";
 
 import { loadAuditExport } from "./audit-export";
+import { loadSystemPosture } from "./posture";
 import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
 import { isEmptySessionRevocationRequest } from "@shared/enhancements/sessions";
 import { loadReviewHandoffs, updateReviewHandoff } from "./review-handoffs";
@@ -526,6 +527,17 @@ export function registerAdminRoutes(app: Express): void {
     try {
       await sdk.revokeRequestSessions(req);
       noStore(res).json({ success: true });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/posture", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadSystemPosture(pool, actor));
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
