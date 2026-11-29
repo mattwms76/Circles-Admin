@@ -590,6 +590,42 @@ strong {
 .text-link:hover {
   color: var(--coral);
 }
+.hotkey-hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.hotkey-hint-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+.hotkey-hint-list kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  text-align: center;
+}
+.table-wrap:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+tr.row-focused {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
 .bulk-bar {
   display: flex;
   flex-wrap: wrap;
