@@ -17,7 +17,13 @@ import {
 } from "./shared";
 
 const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
-  const [query, setQuery] = React.useState("");
+  // A deep link from the audit log names one record; filter to it rather than
+  // opening the destructive end-stream confirmation on arrival.
+  const [query, setQuery] = React.useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : (new URLSearchParams(window.location.search).get("record") ?? "")
+  );
   const [standing, setStanding] = React.useState("all");
   const [page, setPage] = React.useState(1);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
@@ -38,7 +44,8 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
             stream.title,
             stream.host,
             stream.circle,
-            stream.status
+            stream.status,
+            String(stream.id)
           )
       ),
     [data.streams, query, search, standing]
