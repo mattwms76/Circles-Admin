@@ -37,6 +37,7 @@ import { AdminDataError, useDataWorkspace } from "@/admin/useData";
 import { SchemaTableSummary } from "./data-workspace/schema-summary";
 import { RowDetailDialog } from "./data-workspace/row-detail-dialog";
 import { NativeActionEditor } from "./data-workspace/native-action-editor";
+import { TableSelector } from "./data-workspace/table-selector";
 
 export interface DataWorkspaceProps {
   data: AdminSnapshot;
@@ -543,47 +544,12 @@ export function DataWorkspace({
       <div
         className={`parity-workspace-grid ${title ? "domain-workspace" : ""}`}
       >
-        <aside
+        <TableSelector
+          schema={schema}
+          selectedTable={selectedTable}
+          onSelect={selectTable}
           hidden={Boolean(title)}
-          className="panel parity-table-selector"
-          aria-label="Mobile source tables"
-        >
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">CAPTURED TABLES</p>
-              <h2>All {TABLES.length} tables</h2>
-              <p>Classification is policy-controlled.</p>
-            </div>
-          </div>
-          <div className="parity-table-list" role="list">
-            {TABLES.map(table => {
-              const name = table.table_name as MobileTable;
-              const itemPolicy = policyFor(schema, name);
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  className={`parity-table-option ${selectedTable === name ? "active" : ""}`}
-                  onClick={() => selectTable(name)}
-                  aria-pressed={selectedTable === name}
-                >
-                  <span>
-                    <strong>{name}</strong>
-                    <small>
-                      {table.columns.length} fields ·{" "}
-                      {table.rls_enabled ? "RLS" : "No RLS"}
-                    </small>
-                  </span>
-                  <Badge
-                    tone={toneForClassification(itemPolicy.classification)}
-                  >
-                    {itemPolicy.classification}
-                  </Badge>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+        />
 
         <div className="parity-main-column">
           <section className="panel" aria-labelledby="source-explorer-title">
