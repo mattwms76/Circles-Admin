@@ -45,7 +45,11 @@ import {
   createActionRateLimiter,
   rejectActionBudget,
 } from "./action-rate-limit";
-import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
+import {
+  actionRequiresStepUp,
+  presentedStepUpToken,
+  stepUpOperatorId,
+} from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
@@ -427,13 +431,26 @@ export function registerAdminRoutes(app: Express): void {
         } catch {
           throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
         }
-        // Anything short of a verified bearer for this operator's provider
-        // identity is a rejection, including a malformed verification result.
         if (
           !verification ||
           typeof verification.authUserId !== "string" ||
-          verification.authUserId !== actor.openId
+          typeof verification.providerSessionId !== "string" ||
+          !(verification.tokenExpiresAt instanceof Date)
         )
+          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+        // Bind the bearer to THIS operator through the provisioned subject
+        // mapping, never by comparing the Supabase UUID with actor.openId: the
+        // operator's open_id is the Circles app identity and is a different
+        // string by design, so a direct comparison rejected every operator.
+        const stepUpPool = getAdminPool();
+        if (!stepUpPool) throw new AdminDatabaseUnavailableError();
+        let boundOperatorId: string | null;
+        try {
+          boundOperatorId = await stepUpOperatorId(stepUpPool, verification);
+        } catch {
+          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+        }
+        if (!actor.operatorId || boundOperatorId !== actor.operatorId)
           throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
         stepUpVerified = true;
       }

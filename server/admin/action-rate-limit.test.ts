@@ -117,9 +117,10 @@ beforeEach(() => {
     tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
   });
   spies.verifySupabaseStepUpToken.mockResolvedValue({
-    authUserId: actor.openId,
+    authUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     providerSessionId: "22222222-2222-4222-8222-222222222222",
     issuedAt: new Date("2099-01-01T00:00:00.000Z"),
+    tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
   });
   spies.parse.mockReturnValue({
     action: actionBody.action,
@@ -131,7 +132,18 @@ beforeEach(() => {
     idempotent: false,
     enforcement: "not-applicable",
   });
-  spies.pool.mockReturnValue({});
+  spies.pool.mockReturnValue({
+    query: async (_sql: string, values: unknown[]) => ({
+      rows: [
+        {
+          id:
+            values[0] === "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+              ? "5e7319ef-5d5b-5775-c275-ff3d80794d9d"
+              : actor.operatorId,
+        },
+      ],
+    }),
+  });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -181,7 +193,11 @@ describe("per-actor action rate limiting", () => {
       );
       spies.verifySupabaseStepUpToken.mockImplementation(
         async (token: string) => ({
-          authUserId: token === "fresh-a" ? "open-id" : "open-id-2",
+          authUserId:
+            token === "fresh-a"
+              ? "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+              : "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
           providerSessionId: "22222222-2222-4222-8222-222222222222",
           issuedAt: new Date("2099-01-01T00:00:00.000Z"),
         })
