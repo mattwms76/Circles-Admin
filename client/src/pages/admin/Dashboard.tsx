@@ -27,6 +27,9 @@ import {
   Clock3,
   Eye,
 } from "lucide-react";
+import { SystemPostureStrip } from "./SystemPostureStrip";
+import { api, AdminApiError } from "@/admin/useAdmin";
+import type { SystemPosture } from "@shared/posture";
 import type { AdminReport, AdminSnapshot, AnalyticsPoint } from "@shared/admin";
 import { downloadCsv } from "@/admin/demo";
 import { ChartDataDisclosure } from "@/admin/ChartDataDisclosure";
@@ -213,6 +216,41 @@ export default function Dashboard({
     const age = reportAgeDays(report);
     return age !== null && age >= 3;
   }).length;
+  const [posture, setPosture] = React.useState<SystemPosture | null>(null);
+  const [postureError, setPostureError] = React.useState("");
+  const [postureLoading, setPostureLoading] = React.useState(false);
+  const isLiveWorkspace = data.connection.mode === "live";
+  React.useEffect(() => {
+    // Posture is a live-deployment concern. Demo has no real database, so asking
+    // would produce a permanent "unknown" that trains operators to ignore it.
+    if (!isLiveWorkspace) return;
+    let cancelled = false;
+    setPostureLoading(true);
+    void api<SystemPosture>("/api/admin/posture")
+      .then(next => {
+        if (!cancelled) setPosture(next);
+      })
+      .catch(error => {
+        if (cancelled) return;
+        // A 401 is handled centrally by the session-expiry path.
+        if (error instanceof AdminApiError && error.status === 401) return;
+        setPostureError(
+          error instanceof Error ? error.message : "Posture could not be read."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setPostureLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isLiveWorkspace,
+    data.connection.mode,
+    data.actor.operatorId,
+    data.actor.role,
+  ]);
+
   const live = data.streams.filter(stream => stream.liveNow === true);
   const dateLabel = new Date().toLocaleDateString("en-GB", {
     day: "numeric",
@@ -297,6 +335,13 @@ export default function Dashboard({
           </button>
         </div>
       </div>
+      {isLiveWorkspace ? (
+        <SystemPostureStrip
+          posture={posture}
+          loading={postureLoading}
+          error={postureError}
+        />
+      ) : null}
       <div className="metric-grid">
         <Metric
           label={analyticsOnly ? "Member records" : "Total users"}
