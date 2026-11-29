@@ -29,6 +29,7 @@ import {
 import type { AdminRole, AdminSnapshot } from "@shared/admin";
 import {
   MOBILE_SCHEMA,
+  canNativeAct,
   type DataPage,
   type MobileTable,
   type NativeAction,
@@ -254,16 +255,7 @@ function requiresScope(policy: TablePolicy) {
 }
 
 function actionRoleAllowed(role: AdminRole, action: NativeActionType) {
-  if (role === "owner" || role === "admin") return true;
-  if (role === "analyst") return false;
-  return [
-    "circle.home",
-    "circle.pin",
-    "membership.approve",
-    "membership.role",
-    "membership.remove",
-    "moderation.resolve",
-  ].includes(action);
+  return canNativeAct(role, action);
 }
 
 function actionLabel(action: NativeActionType) {

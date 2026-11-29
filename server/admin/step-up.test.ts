@@ -9,6 +9,7 @@ const spies = vi.hoisted(() => ({
   execute: vi.fn(),
   parse: vi.fn(),
   pool: vi.fn(),
+  lookup: vi.fn(),
 }));
 
 vi.mock("../_core/sdk", () => ({
@@ -72,10 +73,12 @@ const actor = {
   isPlatformAdmin: true,
   name: "Admin",
   role: "owner" as const,
-  openId: "open-id",
+  openId: "supabase:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   sessionFingerprint: "fp",
   expiresAt: new Date("2099-01-01T00:00:00.000Z"),
 };
+
+const providerUserId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 let server: ReturnType<typeof createServer> | null = null;
 
@@ -114,10 +117,14 @@ beforeEach(() => {
   vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", adminOrigin);
   spies.authenticate.mockResolvedValue(actor);
   spies.verify.mockResolvedValue({
-    authUserId: actor.openId,
+    // The bare Supabase auth.users UUID: deliberately NOT equal to actor.openId.
+    authUserId: providerUserId,
     providerSessionId: "22222222-2222-4222-8222-222222222222",
+    issuedAt: new Date(),
     tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
   });
+  // lookup_supabase_operator resolves this provider user to the acting operator.
+  spies.lookup.mockResolvedValue({ rows: [{ id: actor.operatorId }] });
   spies.parse.mockReturnValue({
     action: actionBody.action,
     requestId: "req-1",
@@ -128,7 +135,7 @@ beforeEach(() => {
     idempotent: false,
     enforcement: "not-applicable",
   });
-  spies.pool.mockReturnValue({});
+  spies.pool.mockReturnValue({ query: spies.lookup });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -233,12 +240,14 @@ describe("step-up authentication on sensitive admin actions", () => {
     });
   });
 
-  it("rejects a fresh token that belongs to a different provider identity", async () => {
+  it("rejects a fresh token that maps to no authorized operator", async () => {
     spies.verify.mockResolvedValue({
       authUserId: "33333333-3333-4333-8333-333333333333",
       providerSessionId: "22222222-2222-4222-8222-222222222222",
       issuedAt: new Date(),
+      tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
     });
+    spies.lookup.mockResolvedValue({ rows: [] });
     await withServer(async base => {
       const response = await fetch(`${base}/api/admin/action`, {
         method: "POST",
@@ -249,6 +258,57 @@ describe("step-up authentication on sensitive admin actions", () => {
       await expect(response.json()).resolves.toMatchObject({
         error: STEP_UP_REJECTED_MESSAGE,
       });
+      expect(spies.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rejects a fresh token bound to a DIFFERENT operator", async () => {
+    // Another operator's own valid MFA token must not authorize this operator.
+    spies.lookup.mockResolvedValue({
+      rows: [{ id: "99999999-9999-4999-8999-999999999999" }],
+    });
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "other-operator-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(401);
+      expect(spies.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it("binds through lookup_supabase_operator using the bearer's own session, not actor.openId", async () => {
+    // Regression for the always-reject bug: authUserId is a bare UUID and
+    // actor.openId is "supabase:<uuid>". They differ as strings, and step-up
+    // must still succeed via the provisioned subject binding.
+    expect(providerUserId).not.toBe(actor.openId);
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(201);
+    });
+    const [sql, values] = spies.lookup.mock.calls[0]!;
+    expect(sql).toContain("circles_admin.lookup_supabase_operator");
+    expect(values).toEqual([
+      providerUserId,
+      "22222222-2222-4222-8222-222222222222",
+      new Date("2099-01-01T00:00:00.000Z"),
+    ]);
+  });
+
+  it("fails closed when the binding lookup errors", async () => {
+    spies.lookup.mockRejectedValue(new Error("database down"));
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(401);
       expect(spies.execute).not.toHaveBeenCalled();
     });
   });

@@ -263,6 +263,7 @@ export type SupabaseStepUpVerification = {
   authUserId: string;
   providerSessionId: string;
   issuedAt: Date;
+  tokenExpiresAt: Date;
 };
 
 /**
@@ -294,6 +295,7 @@ export async function verifySupabaseStepUpToken(
     authUserId: providerSession.authUserId,
     providerSessionId: providerSession.providerSessionId,
     issuedAt,
+    tokenExpiresAt: providerSession.tokenExpiresAt,
   };
 }
 
