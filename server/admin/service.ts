@@ -139,6 +139,14 @@ async function rows(
   return (await client.query(sql, values)).rows;
 }
 
+/** Application id the durable session was issued for, bound on every actor check. */
+function currentAppId(): string {
+  const appId = ENV.appId;
+  if (!appId)
+    throw new AdminServiceError(503, "Administrative service is unavailable");
+  return appId;
+}
+
 function snapshotApplicationId(): string {
   const appId = ENV.appId;
   if (!appId)
@@ -340,13 +348,13 @@ async function requireTarget(
   }
 }
 
-export async function executeAdminAction(
+async function executeAdminActionOnce(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
   action: AdminAction,
   requestId: string,
-  enforcementReady = isAdminEnforcementReady(),
-  options: { stepUpVerified?: true } = {}
+  enforcementReady: boolean,
+  options: { stepUpVerified?: true }
 ): Promise<AdminActionResult> {
   if (isRetiredLiveAdminActionType(action.type)) {
     throw new AdminServiceError(
@@ -360,9 +368,9 @@ export async function executeAdminAction(
     const liveActor = await rows(
       client,
       `SELECT id::text, name, email, open_id, role, status, last_active_at FROM circles_admin.operators WHERE id = $1::uuid AND open_id = $2 AND status = 'active'
-       AND EXISTS (SELECT 1 FROM circles_admin.sessions s WHERE s.operator_id = $1::uuid AND s.fingerprint = $3 AND s.revoked_at IS NULL AND s.expires_at > now())
+       AND EXISTS (SELECT 1 FROM circles_admin.sessions s WHERE s.operator_id = $1::uuid AND s.fingerprint = $3 AND s.app_id = $4::text AND s.revoked_at IS NULL AND s.expires_at > now())
        FOR UPDATE`,
-      [actor.operatorId, actor.openId, actor.sessionFingerprint]
+      [actor.operatorId, actor.openId, actor.sessionFingerprint, currentAppId()]
     );
     const row = liveActor[0];
     if (!row)
@@ -621,14 +629,95 @@ export async function executeAdminAction(
     } catch {
       /* transaction is already closed */
     }
-    const code = (error as { code?: unknown } | null)?.code;
-    if (code === "40001" || code === "23505")
-      throw new AdminServiceError(
-        409,
-        "Action conflicts with current source state"
-      );
     throw error;
   } finally {
     client.release();
   }
+}
+
+/** Serialization failures are expected under concurrent admin writes; retry a bounded number of times. */
+const ADMIN_ACTION_SERIALIZATION_RETRIES = 3;
+
+/**
+ * Re-reads the audit row for an already-used request id. A duplicate-key error
+ * on (actor_operator_id, request_id) means a concurrent delivery of the same
+ * request committed first, so the correct answer is the recorded result rather
+ * than a 409 that reads to the operator as "your action conflicted".
+ */
+async function replayRecordedAction(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  action: AdminAction,
+  requestId: string
+): Promise<AdminActionResult | null> {
+  const client = await pool.connect();
+  try {
+    const prior = await rows(
+      client,
+      `SELECT action, target_id FROM circles_admin.audit
+        WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
+        LIMIT 1`,
+      [actor.operatorId, requestId]
+    );
+    const row = prior[0];
+    if (!row || text(row.action) !== action.type) return null;
+    return {
+      action: text(row.action) as AdminAction["type"],
+      targetId: text(row.target_id),
+      idempotent: true,
+      enforcement: "not-applicable",
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function executeAdminAction(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  action: AdminAction,
+  requestId: string,
+  enforcementReady = isAdminEnforcementReady(),
+  options: { stepUpVerified?: true } = {}
+): Promise<AdminActionResult> {
+  for (
+    let attempt = 1;
+    attempt <= ADMIN_ACTION_SERIALIZATION_RETRIES;
+    attempt += 1
+  ) {
+    try {
+      return await executeAdminActionOnce(
+        pool,
+        actor,
+        action,
+        requestId,
+        enforcementReady,
+        options
+      );
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === "40001" && attempt < ADMIN_ACTION_SERIALIZATION_RETRIES) {
+        continue;
+      }
+      if (code === "23505") {
+        const replay = await replayRecordedAction(
+          pool,
+          actor,
+          action,
+          requestId
+        );
+        if (replay) return replay;
+      }
+      if (code === "40001" || code === "23505")
+        throw new AdminServiceError(
+          409,
+          "Action conflicts with current source state"
+        );
+      throw error;
+    }
+  }
+  throw new AdminServiceError(
+    409,
+    "Action conflicts with current source state"
+  );
 }

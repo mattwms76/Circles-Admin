@@ -4,6 +4,7 @@ import {
   loadReviewHandoffs,
   parseReviewHandoffListInput,
   parseReviewHandoffUpdateInput,
+  REVIEW_HANDOFF_MAX_OPEN_CLAIMS,
   updateReviewHandoff,
 } from "./review-handoffs";
 import { AdminServiceError } from "./service";
@@ -94,6 +95,7 @@ function standardResponder(
     existing?: Row[];
     inserted?: Row[];
     throwOnInsert?: Error;
+    openClaims?: number;
   } = {}
 ) {
   return (sql: string): Row[] => {
@@ -124,6 +126,12 @@ function standardResponder(
       sql.includes("assignee_operator_id::text")
     ) {
       return options.existing ?? [];
+    }
+    if (
+      sql.includes("FROM circles_admin.review_handoffs") &&
+      sql.includes("count(*)::int AS total")
+    ) {
+      return [{ total: options.openClaims ?? 0 }];
     }
     if (sql.includes("INSERT INTO circles_admin.review_handoffs")) {
       if (options.throwOnInsert) throw options.throwOnInsert;
@@ -573,5 +581,93 @@ describe("review handoff claim and release", () => {
         action: "claim",
       })
     ).rejects.toBeInstanceOf(AdminServiceError);
+  });
+});
+
+describe("review handoff audit and claim caps", () => {
+  it("records an audit row for a claim and a release", async () => {
+    const { pool, client } = poolFor(standardResponder());
+    await updateReviewHandoff(
+      pool,
+      actor,
+      { circleId: "10", caseId: "101", action: "claim" },
+      "9f0f2a52-1f7b-4a2f-9c1a-6a2a5b3c4d5e"
+    );
+    const claimAudit = client.calls.find(call =>
+      call.sql.includes("INSERT INTO circles_admin.audit")
+    );
+    expect(claimAudit?.values).toEqual([
+      expect.any(String),
+      actor.operatorId,
+      expect.any(String),
+      expect.any(String),
+      "9f0f2a52-1f7b-4a2f-9c1a-6a2a5b3c4d5e",
+      "review_handoff.claim",
+      "moderation_case",
+      "101",
+      "Circle 10",
+    ]);
+
+    const release = poolFor(
+      standardResponder({
+        existing: [
+          {
+            assignee_operator_id: actor.operatorId,
+            claimed_at: "2026-10-26T12:00:00.000Z",
+          },
+        ],
+      })
+    );
+    await updateReviewHandoff(release.pool, actor, {
+      circleId: "10",
+      caseId: "101",
+      action: "release",
+    });
+    expect(
+      release.client.calls.some(
+        call =>
+          call.sql.includes("INSERT INTO circles_admin.audit") &&
+          call.values?.[5] === "review_handoff.release"
+      )
+    ).toBe(true);
+  });
+
+  it("refuses a new claim once the operator holds the open-claim cap", async () => {
+    const { pool } = poolFor(
+      standardResponder({ openClaims: REVIEW_HANDOFF_MAX_OPEN_CLAIMS })
+    );
+    await expect(
+      updateReviewHandoff(pool, actor, {
+        circleId: "10",
+        caseId: "101",
+        action: "claim",
+      })
+    ).rejects.toMatchObject({
+      status: 429,
+      message: "Release some claimed review cases before claiming more",
+    });
+  });
+
+  it("lets an operator re-claim their own case even at the cap", async () => {
+    // Claiming the same case again is idempotent and must never be blocked by
+    // the cap, or an operator at the cap could not refresh their own workset.
+    const { pool } = poolFor(
+      standardResponder({
+        openClaims: REVIEW_HANDOFF_MAX_OPEN_CLAIMS,
+        existing: [
+          {
+            assignee_operator_id: actor.operatorId,
+            claimed_at: "2026-10-26T12:00:00.000Z",
+          },
+        ],
+      })
+    );
+    await expect(
+      updateReviewHandoff(pool, actor, {
+        circleId: "10",
+        caseId: "101",
+        action: "claim",
+      })
+    ).resolves.toMatchObject({ idempotent: true });
   });
 });
