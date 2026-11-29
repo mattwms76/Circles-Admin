@@ -590,6 +590,29 @@ strong {
 .text-link:hover {
   color: var(--coral);
 }
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.bulk-bar .muted {
+  flex: 1 1 240px;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+.select-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+tr.row-selected {
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
 .saved-views-team {
   margin-top: 18px;
   padding-top: 14px;
