@@ -22,6 +22,11 @@ import {
 } from "./shared";
 import { api } from "@/admin/useAdmin";
 import { toast } from "sonner";
+import {
+  REPORT_HOTKEY_HELP,
+  nextFocusedIndex,
+  reportHotkeyFor,
+} from "./reports-hotkeys";
 
 export function ReportsPage({
   data,
@@ -48,6 +53,8 @@ export function ReportsPage({
   // decisions; the bar names what was skipped so nobody believes all rows moved.
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = React.useState(false);
+  const [focusedIndex, setFocusedIndex] = React.useState(-1);
+  const [showHotkeys, setShowHotkeys] = React.useState(false);
   const [bulkOutcome, setBulkOutcome] = React.useState<{
     applied: number;
     skipped: number;
@@ -108,6 +115,51 @@ export function ReportsPage({
       setBulkBusy(false);
     }
   }
+  /**
+   * One keystroke handler for the queue. Every branch delegates to the same
+   * state the buttons drive, so a shortcut can never bypass a permission check
+   * or open a path a click could not.
+   */
+  function onQueueKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const intent = reportHotkeyFor(event);
+    if (!intent) return;
+    const rows = pageData.items;
+    if (intent.kind === "help") {
+      event.preventDefault();
+      setShowHotkeys(current => !current);
+      return;
+    }
+    if (intent.kind === "escape") {
+      setFocusedIndex(-1);
+      return;
+    }
+    if (intent.kind === "focus") {
+      event.preventDefault();
+      setFocusedIndex(current =>
+        nextFocusedIndex(current, intent.delta, rows.length)
+      );
+      return;
+    }
+    const focused = focusedIndex >= 0 ? rows[focusedIndex] : undefined;
+    if (!focused) return;
+    if (intent.kind === "open") {
+      event.preventDefault();
+      setDetailId(focused.id);
+      return;
+    }
+    if (intent.kind === "select") {
+      event.preventDefault();
+      if (bulkEligible(focused)) toggleSelected(focused.id);
+      return;
+    }
+    // A decision still goes through the confirmation dialog: the shortcut opens
+    // it, it does not apply the change.
+    event.preventDefault();
+    if (!canActOn(focused)) return;
+    setDetailId(focused.id);
+    setDecision(intent.decision);
+  }
+
   const [decision, setDecision] = React.useState<
     "resolved" | "dismissed" | "remove" | null
   >(null);
@@ -149,6 +201,12 @@ export function ReportsPage({
   const cannotReviewSelf = detail?.subjectUserId === data.actor.id;
   const canResolve = can("report.resolve");
   const canRemove = can("post.status");
+  /** Mirrors the enabled-state of the decision buttons for a given row. */
+  const canActOn = (report: AdminReport) =>
+    canResolve &&
+    report.status !== "resolved" &&
+    report.status !== "dismissed" &&
+    report.subjectUserId !== data.actor.id;
   React.useEffect(() => setPage(1), [query, search, status, priority]);
   React.useEffect(() => {
     if (detailId && !detail) setDetailId(null);
@@ -275,7 +333,32 @@ export function ReportsPage({
                 : ""}
             </p>
           ) : null}
-          <div className="table-wrap">
+          <div className="hotkey-hint-row">
+            <button
+              className="btn btn-ghost"
+              type="button"
+              aria-expanded={showHotkeys}
+              onClick={() => setShowHotkeys(current => !current)}
+            >
+              Keyboard shortcuts (?)
+            </button>
+            {showHotkeys ? (
+              <ul className="hotkey-hint-list">
+                {REPORT_HOTKEY_HELP.map(item => (
+                  <li key={item.keys}>
+                    <kbd>{item.keys}</kbd> {item.action}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="group"
+            aria-label="Reports queue. Press ? for keyboard shortcuts."
+            onKeyDown={onQueueKeyDown}
+          >
             <table className="data-table">
               <thead>
                 <tr>
