@@ -54,7 +54,13 @@ export function TeamPage({
   busy,
   error,
 }: PageProps) {
-  const [query, setQuery] = React.useState("");
+  // A deep link from the audit log names one operator; filter to it rather
+  // than opening an editor on arrival.
+  const [query, setQuery] = React.useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : (new URLSearchParams(window.location.search).get("record") ?? "")
+  );
   const [role, setRole] = React.useState<"all" | AdminOperator["role"]>("all");
   const [draft, setDraft] = React.useState<OperatorDraft>(EMPTY_OPERATOR);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -97,7 +103,8 @@ export function TeamPage({
             operator.email,
             operator.openId,
             operator.role,
-            operator.status
+            operator.status,
+            operator.id
           )
       ),
     [controlQuery, data.team, role]
