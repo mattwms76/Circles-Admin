@@ -13,6 +13,7 @@ import {
   requireEnhancementActor,
 } from "./enhancement-auth";
 import { AdminServiceError } from "./service";
+import { deriveCursorKey } from "./cursor-key";
 import type {
   AdminIdentity,
   AdminQueryClient,
@@ -153,7 +154,12 @@ export function parseAuditExportInput(raw: unknown): ParsedAuditExportInput {
 }
 
 function cursorSignature(payload: string, actor: AdminIdentity): string {
-  return createHmac("sha256", actor.sessionFingerprint)
+  // The fingerprint alone is sha256(jti), which the holder can read from their
+  // own JWT and use to forge a cursor carrying `remaining` past the row cap.
+  return createHmac(
+    "sha256",
+    deriveCursorKey("audit-export", actor.sessionFingerprint)
+  )
     .update(`circles-admin:audit-export:${payload}`)
     .digest("base64url");
 }

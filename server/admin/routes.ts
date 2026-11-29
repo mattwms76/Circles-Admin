@@ -72,7 +72,39 @@ function actionRequestIsSafe(req: Request, res: Response): boolean {
   return true;
 }
 
-function errorResponse(res: Response, error: unknown): void {
+/**
+ * SQLSTATEs that are useful for diagnosis without quoting a driver message,
+ * which can carry SQL text, hostnames, or parameter values.
+ */
+function sqlStateOf(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
+    ? code
+    : undefined;
+}
+
+/**
+ * Logs one sanitized line for an unexpected failure. The response body stays
+ * generic, but an operator must be able to see that something failed and why
+ * its class looked like: an unlogged 503 is invisible in production and
+ * impossible to correlate with a request id from the client.
+ */
+function logUnexpectedAdminError(req: Request, error: unknown): void {
+  const route = (req.originalUrl || req.url || "").split("?")[0];
+  console.error(
+    "Circles admin request failed:",
+    JSON.stringify({
+      route,
+      method: req.method,
+      errorClass:
+        error instanceof Error ? error.constructor.name : typeof error,
+      ...(sqlStateOf(error) ? { sqlState: sqlStateOf(error) } : {}),
+      requestId: req.get("x-request-id") ?? null,
+    })
+  );
+}
+
+function errorResponse(req: Request, res: Response, error: unknown): void {
   noStore(res);
   if (error instanceof AdminValidationError) {
     res.status(400).json({ error: error.message });
@@ -90,6 +122,7 @@ function errorResponse(res: Response, error: unknown): void {
       .status(503)
       .json({ error: "Administrative service is temporarily unavailable" });
   } else {
+    logUnexpectedAdminError(req, error);
     res
       .status(503)
       .json({ error: "Administrative service is temporarily unavailable" });
@@ -191,7 +224,7 @@ export function registerAdminRoutes(app: Express): void {
         expiresAt: exchange.actor.expiresAt.toISOString(),
       });
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     } finally {
       admission.release();
     }
@@ -211,7 +244,7 @@ export function registerAdminRoutes(app: Express): void {
         expiresAt: actor.expiresAt.toISOString(),
       });
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -231,7 +264,7 @@ export function registerAdminRoutes(app: Express): void {
       });
       noStore(res).json(snapshot);
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -244,7 +277,7 @@ export function registerAdminRoutes(app: Express): void {
         decorateSourceParity(await sourceParityStatus(pool, actor))
       );
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -255,7 +288,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadDataPage(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -266,7 +299,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadTeamControlPage(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -277,7 +310,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadAuditControlPage(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -288,7 +321,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadSessionPosture(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -299,7 +332,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadReviewHandoffs(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -316,7 +349,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadAuditExport(pool, actor, req.body));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -338,7 +371,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await revokeOtherSessions(pool, actor));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -353,9 +386,16 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      noStore(res).json(await updateReviewHandoff(pool, actor, req.body));
+      noStore(res).json(
+        await updateReviewHandoff(
+          pool,
+          actor,
+          req.body,
+          req.get("x-request-id") ?? undefined
+        )
+      );
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -385,7 +425,7 @@ export function registerAdminRoutes(app: Express): void {
         .status(result.idempotent ? 200 : 201)
         .json(result);
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -472,7 +512,7 @@ export function registerAdminRoutes(app: Express): void {
         .status(result.idempotent ? 200 : 201)
         .json({ requestId: parsed.requestId, result });
     } catch (error) {
-      errorResponse(noStore(res), error);
+      errorResponse(req, noStore(res), error);
     }
   });
 
@@ -487,7 +527,7 @@ export function registerAdminRoutes(app: Express): void {
       await sdk.revokeRequestSessions(req);
       noStore(res).json({ success: true });
     } catch (error) {
-      errorResponse(noStore(res), error);
+      errorResponse(req, noStore(res), error);
     }
   });
 
@@ -501,7 +541,7 @@ export function registerAdminRoutes(app: Express): void {
         .status(readiness.ready ? 200 : 503)
         .json(decorateSourceParity(readiness));
     } catch (error) {
-      errorResponse(noStore(res), error);
+      errorResponse(req, noStore(res), error);
     }
   });
 }
