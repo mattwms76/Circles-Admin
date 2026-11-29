@@ -590,6 +590,18 @@ strong {
 .text-link:hover {
   color: var(--coral);
 }
+.saved-views-team {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.saved-views-subhead {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
 .posture-strip {
   margin-bottom: 24px;
   padding: 14px 18px;

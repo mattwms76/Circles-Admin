@@ -33,6 +33,12 @@ import {
 
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
+import {
+  createSavedView,
+  deleteSavedView,
+  listSavedViews,
+  viewsVisibleTo,
+} from "./saved-views";
 import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
 import { isEmptySessionRevocationRequest } from "@shared/enhancements/sessions";
 import { loadReviewHandoffs, updateReviewHandoff } from "./review-handoffs";
@@ -527,6 +533,57 @@ export function registerAdminRoutes(app: Express): void {
     try {
       await sdk.revokeRequestSessions(req);
       noStore(res).json({ success: true });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/saved-views", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json({
+        views: viewsVisibleTo(await listSavedViews(pool, actor), actor),
+      });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/saved-views", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res)
+        .status(201)
+        .json(await createSavedView(pool, actor, req.body));
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/saved-views/delete", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const body = req.body as { id?: unknown };
+      await deleteSavedView(pool, actor, body?.id);
+      noStore(res).json({ ok: true });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
