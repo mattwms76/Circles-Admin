@@ -26,17 +26,13 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import type { AdminRole, AdminSnapshot } from "@shared/admin";
+import type { AdminSnapshot } from "@shared/admin";
 import {
   MOBILE_SCHEMA,
-  canNativeAct,
-  type DataPage,
   type MobileTable,
   type NativeAction,
-  type SourceParityStatus,
   type TablePolicy,
 } from "@shared/parity";
-import { TABLE_POLICIES } from "@shared/parity-policy";
 import { Badge, ConfirmDialog, EmptyState, ExportCsvButton } from "@/admin/ui";
 import {
   Dialog,
@@ -47,6 +43,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AdminDataError, useDataWorkspace } from "@/admin/useData";
+import { SchemaTableSummary } from "./data-workspace/schema-summary";
 
 export interface DataWorkspaceProps {
   data: AdminSnapshot;
@@ -55,474 +52,47 @@ export interface DataWorkspaceProps {
   title?: string;
 }
 
-type CapturedTable = (typeof MOBILE_SCHEMA.tables)[number];
-type NativeActionType = NativeAction["type"];
-type Row = Record<string, unknown>;
-const readableField = (name: string) =>
-  name
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/_/g, " ")
-    .replace(/^./, c => c.toUpperCase());
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  NATIVE_TABLES,
+  NEVER_BROWSE_TABLES,
+  TABLES,
+  actionAvailableForRow,
+  actionDescription,
+  actionLabel,
+  actionRoleAllowed,
+  asciiCaseFold,
+  codePointLength,
+  enumValues,
+  formatValue,
+  isBrowsable,
+  isPrivateColumn,
+  isReadableByActor,
+  mediaSafeExportRows,
+  pageRequestKey,
+  policyFor,
+  positiveInteger,
+  readableField,
+  requiresScope,
+  safeAggregateRows,
+  safeFields,
+  safeRows,
+  savedLoadContextError,
+  scopeLabel,
+  stringValue,
+  tableFor,
+  titleCase,
+  toneForClassification,
+  type CapturedTable,
+  type NativeActionType,
+  type PendingSavedLoad,
+  type Row,
+} from "./data-workspace/model";
 
-interface PendingSavedLoad {
-  view: SavedView;
-  identity: string;
-  resolve: () => void;
-  reject: (reason: unknown) => void;
-}
-
-const MAX_PAGE_SIZE = 50;
-const DEFAULT_PAGE_SIZE = 25;
-const TABLES = MOBILE_SCHEMA.tables as readonly CapturedTable[];
-const STATIC_POLICIES = TABLE_POLICIES as Record<MobileTable, TablePolicy>;
-
-/*
- * Client redaction is deliberate defense in depth. The backend also projects
- * allowed fields; the UI will neither request nor render sensitive source data.
- */
-const NEVER_BROWSE_TABLES = new Set<MobileTable>([
-  "applicationSessions",
-  "conversations",
-  "conversationParticipants",
-  "liveSignals",
-  "messages",
-  "socialUploads",
-]);
-const PRIVATE_FIELD_NAMES = new Set([
-  "avatar",
-  "cover",
-  "interests",
-  "onboardingStep",
-  "onboardingCompletedAt",
-  "sessionFingerprint",
-  "userOpenId",
-  "appId",
-  "media",
-  "thumbnail",
-  "image",
-]);
-const PRIVATE_FIELD_PATTERN =
-  /(?:fingerprint|webrtc|payload|candidate|offer|answer|sdp|ice|upload|objectkey|storagekey|signedurl|token|secret|password|private.*(?:message|detail)|onboarding)/i;
-
-const FALLBACK_POLICY: TablePolicy = {
-  classification: "protected",
-  description:
-    "No captured table policy is available. Source row browsing is disabled until the authorized policy is returned.",
-  readRoles: [],
-  fields: [],
-  nativeActions: [],
-};
-
-const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
-  _dataMigrations: [],
-  activeHostLeases: [],
-  activityCirclePreferences: [],
-  activityItems: [],
-  activityPreferences: [],
-  applicationSessions: [],
-  bookmarks: [],
-  circles: ["circle.home", "circle.pin"],
-  comments: [],
-  conversationParticipants: [],
-  conversations: [],
-  follows: [],
-  liveChat: [],
-  liveSignals: [],
-  liveViewers: [],
-  memberships: ["membership.approve", "membership.role", "membership.remove"],
-  messages: [],
-  moderationActions: [],
-  moderationCases: ["moderation.resolve"],
-  posts: [],
-  profiles: ["profile.correct"],
-  reactions: [],
-  reports: [],
-  socialSeedMarkers: [],
-  socialUploads: [],
-  streams: ["stream.forceEnd"],
-  users: [],
-};
-
-function toneForClassification(classification: TablePolicy["classification"]) {
-  if (classification === "directory") return "green" as const;
-  if (classification === "scoped") return "amber" as const;
-  if (classification === "protected") return "coral" as const;
-  return "neutral" as const;
-}
-
-function titleCase(value: string) {
-  return value
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/^./, letter => letter.toUpperCase());
-}
-
-function tableFor(name: MobileTable) {
-  return TABLES.find(table => table.table_name === name) as CapturedTable;
-}
-
-function policyFor(
-  status: SourceParityStatus,
-  table: MobileTable
-): TablePolicy {
-  return status.policies?.[table] ?? STATIC_POLICIES[table] ?? FALLBACK_POLICY;
-}
-
-function enumValues(udtName: string) {
-  const found = MOBILE_SCHEMA.enums.find(entry => entry.type_name === udtName);
-  return found?.values ?? [];
-}
-
-export function isPrivateColumn(
-  table: MobileTable,
-  name: string,
-  policy: TablePolicy
-) {
-  if (policy.classification === "protected") return true;
-  if (NEVER_BROWSE_TABLES.has(table)) return true;
-  if (table === "profiles" && (name === "avatar" || name === "cover"))
-    return false;
-  if (PRIVATE_FIELD_NAMES.has(name)) return true;
-  return PRIVATE_FIELD_PATTERN.test(name);
-}
-
-function formatValue(value: unknown) {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean")
-    return String(value);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "[Unavailable value]";
-  }
-}
-
-function csvValue(value: unknown) {
-  if (value === null || value === undefined || typeof value === "string")
-    return value;
-  if (typeof value === "number" || typeof value === "boolean") return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "";
-  }
-}
-
-function stringValue(row: Row, key: string) {
-  const value = row[key];
-  return value === null || value === undefined ? "" : String(value);
-}
-
-function positiveInteger(value: unknown) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? String(parsed) : "";
-}
-
-function codePointLength(value: string) {
-  return Array.from(value).length;
-}
-
-/** Fold only portable ASCII letters; do not transform or discard Unicode text. */
-function asciiCaseFold(value: string) {
-  return value.replace(/[A-Z]/g, letter => letter.toLowerCase());
-}
-
-function scopeLabel(scope: TablePolicy["scope"]) {
-  if (scope === "circleId") return "Circle ID";
-  if (scope === "postId") return "Post ID";
-  if (scope === "caseId") return "Case ID";
-  if (scope === "streamId") return "Stream ID";
-  return "Scope";
-}
-
-function isReadableByActor(policy: TablePolicy, role: AdminRole) {
-  return policy.readRoles.includes(role);
-}
-
-function isBrowsable(policy: TablePolicy, table: MobileTable) {
-  return (
-    !NEVER_BROWSE_TABLES.has(table) &&
-    policy.classification !== "aggregate" &&
-    policy.classification !== "protected"
-  );
-}
-
-function requiresScope(policy: TablePolicy) {
-  return (
-    policy.classification === "scoped" ||
-    (policy.classification === "aggregate" && Boolean(policy.scope))
-  );
-}
-
-function actionRoleAllowed(role: AdminRole, action: NativeActionType) {
-  return canNativeAct(role, action);
-}
-
-function actionLabel(action: NativeActionType) {
-  const labels: Record<NativeActionType, string> = {
-    "profile.correct": "Correct profile",
-    "circle.home": "Edit circle home",
-    "circle.pin": "Set pinned post",
-    "membership.approve": "Approve membership",
-    "membership.role": "Set member role",
-    "membership.remove": "Remove member",
-    "moderation.resolve": "Resolve case",
-    "stream.forceEnd": "Force end stream",
-  };
-  return labels[action];
-}
-
-function actionDescription(action: NativeActionType) {
-  const descriptions: Record<NativeActionType, string> = {
-    "profile.correct":
-      "Only the mobile profile public name, handle, and bio can be corrected. Avatar, cover, interests, and onboarding details are never changed here.",
-    "circle.home":
-      "Update only this circle’s welcome text and rules. Rules retain Unicode text, must be single-line, and are unique using ASCII A–Z case folding; the source enforces the final contract again.",
-    "circle.pin":
-      "Set or clear a pinned post for this circle. The source verifies the post exists in this same circle.",
-    "membership.approve":
-      "Approve this pending membership for the displayed circle. The source verifies the operator’s native circle authority.",
-    "membership.role":
-      "Change this membership between member and moderator. A global console moderator is not automatically a native circle moderator; the source verifies scope.",
-    "membership.remove":
-      "Remove this membership from the displayed circle. The source verifies scope and may reject an owner or an invalid transition.",
-    "moderation.resolve":
-      "Resolve the displayed source case from open to kept or removed. Removing is irreversible, cascades source content deletion, and has no restore action.",
-    "stream.forceEnd":
-      "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked.",
-  };
-  return descriptions[action];
-}
-
-function actionAvailableForRow(action: NativeActionType, row: Row) {
-  if (action === "circle.home")
-    return Object.hasOwn(row, "welcomeMessage") && Object.hasOwn(row, "rules");
-  if (action === "circle.pin") return Object.hasOwn(row, "pinnedPostId");
-  if (action === "membership.approve")
-    return stringValue(row, "role") === "pending";
-  if (action === "membership.role")
-    return ["member", "moderator"].includes(stringValue(row, "role"));
-  if (action === "moderation.resolve")
-    return stringValue(row, "status") === "open";
-  if (action === "stream.forceEnd")
-    return stringValue(row, "status") === "live";
-  return true;
-}
-
-function safeFields(
-  table: MobileTable,
-  policy: TablePolicy,
-  page: DataPage | null
-) {
-  const returned = page?.fields.length ? page.fields : policy.fields;
-  // Never broaden the policy projection merely because a malformed response
-  // names an extra field. Rendering uses this intersection; CSV additionally
-  // excludes even public media locators.
-  return returned.filter(
-    field =>
-      (policy.fields.includes(field) ||
-        (Boolean(page?.scope) && policy.scopedFields?.includes(field))) &&
-      !isPrivateColumn(table, field, policy)
-  );
-}
-
-export function mediaSafeExportRows(rows: Record<string, unknown>[]) {
-  return rows.map(row =>
-    Object.fromEntries(
-      Object.entries(row).filter(
-        ([field]) =>
-          !["avatar", "cover", "image", "thumbnail", "media"].includes(field)
-      )
-    )
-  );
-}
-
-function safeRows(
-  table: MobileTable,
-  policy: TablePolicy,
-  page: DataPage | null
-) {
-  const fields = safeFields(table, policy, page);
-  return (page?.rows ?? []).map(row =>
-    Object.fromEntries(fields.map(field => [field, csvValue(row[field])]))
-  );
-}
-
-function safeAggregateRows(
-  table: MobileTable,
-  policy: TablePolicy,
-  page: DataPage | null
-) {
-  if (!page) return [];
-  const fields = safeFields(table, policy, page);
-  if (page.aggregate) {
-    return [
-      Object.fromEntries(
-        fields
-          .filter(field => Object.hasOwn(page.aggregate!, field))
-          .map(field => [field, page.aggregate![field]])
-      ),
-    ];
-  }
-  // Grouped aggregate responses are still de-identified policy projections.
-  // Render them as summary values, never as generic browsable records.
-  return page.rows.map(row =>
-    Object.fromEntries(fields.map(field => [field, row[field]]))
-  );
-}
-
-function pageRequestKey({
-  table,
-  q,
-  offset,
-  limit,
-  scope,
-}: {
-  table: MobileTable;
-  q: string;
-  offset: number;
-  limit: number;
-  scope: string;
-}) {
-  return JSON.stringify({ table, q, offset, limit, scope });
-}
-
-function savedLoadContextError() {
-  return new AdminDataError(
-    "The saved view could not be loaded because the active operator, role, or connection changed."
-  );
-}
-
-function SchemaField({
-  table,
-  column,
-  policy,
-}: {
-  table: MobileTable;
-  column: CapturedTable["columns"][number];
-  policy: TablePolicy;
-}) {
-  const values = enumValues(column.udt_name);
-  const protectedColumn = isPrivateColumn(table, column.name, policy);
-  return (
-    <div className="parity-schema-field">
-      <div>
-        <code>{column.name}</code>{" "}
-        {protectedColumn ? <Badge tone="coral">Protected</Badge> : null}
-      </div>
-      <p>
-        <strong>{column.type}</strong> ·{" "}
-        {column.nullable === "YES" ? "nullable" : "required"}
-        {column.identity ? ` · identity ${column.identity}` : ""}
-        {column.maxLength ? ` · max ${column.maxLength}` : ""}
-      </p>
-      <p className="muted">
-        Default: <code>{column.default ?? "none"}</code>
-        {values.length ? ` · Enum: ${values.join(" | ")}` : ""}
-      </p>
-    </div>
-  );
-}
-
-function SchemaTableSummary({
-  table,
-  policy,
-  initiallyOpen,
-}: {
-  table: CapturedTable;
-  policy: TablePolicy;
-  initiallyOpen: boolean;
-}) {
-  const mobileTable = table.table_name as MobileTable;
-  return (
-    <details className="parity-schema-item" open={initiallyOpen}>
-      <summary>
-        <span>
-          <strong>{table.table_name}</strong>
-          <small>
-            {table.columns.length} fields · RLS{" "}
-            {table.rls_enabled ? "enabled" : "disabled"}
-            {table.rls_forced ? " (forced)" : ""}
-          </small>
-        </span>
-        <Badge tone={toneForClassification(policy.classification)}>
-          {policy.classification}
-        </Badge>
-      </summary>
-      <div className="parity-schema-body">
-        <p className="page-note">{policy.description}</p>
-        <div
-          className="parity-schema-fields"
-          aria-label={`${table.table_name} fields`}
-        >
-          {table.columns.map(column => (
-            <SchemaField
-              key={column.name}
-              table={mobileTable}
-              column={column}
-              policy={policy}
-            />
-          ))}
-        </div>
-        <section className="parity-schema-section">
-          <h3>Constraints</h3>
-          {table.constraints.length ? (
-            <ul>
-              {table.constraints.map(constraint => (
-                <li key={constraint.constraint_name}>
-                  <strong>{constraint.constraint_name}</strong> (
-                  {constraint.constraint_type}
-                  {constraint.validated ? ", validated" : ", not validated"})
-                  <code>{constraint.definition}</code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No captured constraints.</p>
-          )}
-        </section>
-        <section className="parity-schema-section">
-          <h3>Indexes</h3>
-          {table.indexes.length ? (
-            <ul>
-              {table.indexes.map(index => (
-                <li key={index.index_name}>
-                  <strong>{index.index_name}</strong>
-                  {index.is_unique ? " · unique" : ""}
-                  {index.constraint_backed ? " · constraint-backed" : ""}
-                  <code>{index.definition}</code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No captured indexes.</p>
-          )}
-        </section>
-        <section className="parity-schema-section">
-          <h3>Row-level security</h3>
-          <p>
-            RLS is <strong>{table.rls_enabled ? "enabled" : "disabled"}</strong>
-            {table.rls_forced ? " and forced." : "."}
-          </p>
-          {table.policies.length ? (
-            <ul>
-              {table.policies.map(rls => (
-                <li key={rls.policyname}>
-                  <strong>{rls.policyname}</strong> · {rls.cmd} · {rls.roles}
-                  <code>
-                    USING {rls.qual ?? "—"}; WITH CHECK {rls.with_check ?? "—"}
-                  </code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">No captured RLS policies.</p>
-          )}
-        </section>
-      </div>
-    </details>
-  );
-}
+// Re-exported: both are part of this screen's public surface and are imported
+// directly by the parity and redaction tests.
+export { isPrivateColumn, mediaSafeExportRows };
 
 function RowDetailDialog({
   open,
