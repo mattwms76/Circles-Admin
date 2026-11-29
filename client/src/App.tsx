@@ -223,6 +223,14 @@ export function Console() {
   // Snapshot-age indicator: operators should know when they are acting on
   // stale data. Recomputes every 30s while the workspace is mounted.
   const [snapshotFetchedAt, setSnapshotFetchedAt] = useState<number>(0);
+  // A central 401 signal: the durable session is gone, so the trusted workspace
+  // is cleared and sign-in reopens instead of leaving stale panels on screen.
+  const { sessionExpired, clearSessionExpired } = admin;
+  useEffect(() => {
+    if (!sessionExpired) return;
+    setConnection(true);
+    setConnectionError("Your session expired. Sign in again to continue.");
+  }, [sessionExpired]);
   const [snapshotAge, setSnapshotAge] = useState<string>("");
   useEffect(() => {
     if (data.connection.mode !== "demo") {
@@ -769,6 +777,8 @@ export function Console() {
               >
                 <SupabaseLogin
                   onSuccess={async () => {
+                    clearSessionExpired();
+                    setConnectionError("");
                     await admin.connectLive();
                     setConnection(false);
                   }}
