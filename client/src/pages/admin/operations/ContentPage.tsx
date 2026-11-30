@@ -25,6 +25,9 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useResetPageOnChange,
+  useCloseStaleDetail,
 } from "./shared";
 
 const ContentPage = ({
@@ -40,11 +43,7 @@ const ContentPage = ({
     React.useState<StatusFilter<AdminPost["status"]>>("all");
   const [kind, setKind] = React.useState<"all" | AdminPost["kind"]>("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("record")
-  );
+  const [detailId, setDetailId] = React.useState<string | null>(recordParam);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const reset = React.useCallback(() => {
     setQuery("");
@@ -76,10 +75,8 @@ const ContentPage = ({
   const pageData = pageItems(filtered, page);
   const detail = data.posts.find(post => post.id === detailId) ?? null;
   const confirmPost = data.posts.find(post => post.id === confirmId) ?? null;
-  React.useEffect(() => setPage(1), [query, search, status, kind]);
-  React.useEffect(() => {
-    if (detailId && !detail) setDetailId(null);
-  }, [detail, detailId]);
+  useResetPageOnChange(setPage, [query, search, status, kind]);
+  useCloseStaleDetail(detailId, detail, setDetailId);
   const canChange = can("post.status");
 
   return (

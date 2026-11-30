@@ -19,6 +19,9 @@ import {
   toneForPriority,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useResetPageOnChange,
+  useCloseStaleDetail,
 } from "./shared";
 import { api } from "@/admin/useAdmin";
 import { toast } from "sonner";
@@ -44,11 +47,7 @@ export function ReportsPage({
     "all" | AdminReport["priority"]
   >("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("record")
-  );
+  const [detailId, setDetailId] = React.useState<string | null>(recordParam);
   const [reviewNote, setReviewNote] = React.useState("");
   // Bulk selection is limited to rows the operator can act on and to reversible
   // decisions; the bar names what was skipped so nobody believes all rows moved.
@@ -208,10 +207,8 @@ export function ReportsPage({
     report.status !== "resolved" &&
     report.status !== "dismissed" &&
     report.subjectUserId !== data.actor.id;
-  React.useEffect(() => setPage(1), [query, search, status, priority]);
-  React.useEffect(() => {
-    if (detailId && !detail) setDetailId(null);
-  }, [detail, detailId]);
+  useResetPageOnChange(setPage, [query, search, status, priority]);
+  useCloseStaleDetail(detailId, detail, setDetailId);
   React.useEffect(() => {
     if (detail) setReviewNote(detail.note || "");
   }, [detailId]);
