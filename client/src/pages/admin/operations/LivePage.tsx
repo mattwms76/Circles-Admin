@@ -14,16 +14,14 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useResetPageOnChange,
 } from "./shared";
 
 const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
   // A deep link from the audit log names one record; filter to it rather than
   // opening the destructive end-stream confirmation on arrival.
-  const [query, setQuery] = React.useState(() =>
-    typeof window === "undefined"
-      ? ""
-      : (new URLSearchParams(window.location.search).get("record") ?? "")
-  );
+  const [query, setQuery] = React.useState(() => recordParam() ?? "");
   const [standing, setStanding] = React.useState("all");
   const [page, setPage] = React.useState(1);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
@@ -53,7 +51,7 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
   const pageData = pageItems(filtered, page);
   const stream = data.streams.find(item => item.id === confirmId) ?? null;
   const canEnd = can("stream.end");
-  React.useEffect(() => setPage(1), [query, search, standing]);
+  useResetPageOnChange(setPage, [query, search, standing]);
 
   return (
     <section className="panel operations-page">

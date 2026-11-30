@@ -18,6 +18,9 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useResetPageOnChange,
+  useCloseStaleDetail,
 } from "./shared";
 import { RecordHistory } from "@/admin/RecordHistory";
 
@@ -35,11 +38,7 @@ const CirclesPage = ({
     React.useState<StatusFilter<AdminCircle["privacy"]>>("all");
   const [category, setCategory] = React.useState("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("record")
-  );
+  const [detailId, setDetailId] = React.useState<string | null>(recordParam);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const reset = React.useCallback(() => {
     setQuery("");
@@ -80,13 +79,8 @@ const CirclesPage = ({
   const detail = data.circles.find(circle => circle.id === detailId) ?? null;
   const confirmCircle =
     data.circles.find(circle => circle.id === confirmId) ?? null;
-  React.useEffect(
-    () => setPage(1),
-    [query, search, privacy, category, standing]
-  );
-  React.useEffect(() => {
-    if (detailId && !detail) setDetailId(null);
-  }, [detail, detailId]);
+  useResetPageOnChange(setPage, [query, search, privacy, category, standing]);
+  useCloseStaleDetail(detailId, detail, setDetailId);
 
   const canChange = can("circle.status");
   const queueStatus = (circle: AdminCircle) => setConfirmId(circle.id);

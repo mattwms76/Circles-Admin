@@ -29,6 +29,7 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
 } from "./shared";
 
 type OperatorDraft = {
@@ -56,11 +57,7 @@ export function TeamPage({
 }: PageProps) {
   // A deep link from the audit log names one operator; filter to it rather
   // than opening an editor on arrival.
-  const [query, setQuery] = React.useState(() =>
-    typeof window === "undefined"
-      ? ""
-      : (new URLSearchParams(window.location.search).get("record") ?? "")
-  );
+  const [query, setQuery] = React.useState(() => recordParam() ?? "");
   const [role, setRole] = React.useState<"all" | AdminOperator["role"]>("all");
   const [draft, setDraft] = React.useState<OperatorDraft>(EMPTY_OPERATOR);
   const [editingId, setEditingId] = React.useState<string | null>(null);

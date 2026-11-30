@@ -18,6 +18,8 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useCloseStaleDetail,
 } from "./shared";
 import { RecordHistory } from "@/admin/RecordHistory";
 
@@ -34,11 +36,7 @@ export function UsersPage({
     React.useState<StatusFilter<AdminUser["status"]>>("all");
   const [page, setPage] = React.useState(1);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
-  const [detailId, setDetailId] = React.useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("record")
-  );
+  const [detailId, setDetailId] = React.useState<string | null>(recordParam);
   const [confirm, setConfirm] = React.useState<{
     ids: string[];
     activate: boolean;
@@ -87,9 +85,7 @@ export function UsersPage({
     setPage(1);
     setSelectedIds([]);
   }, [query, search, status]);
-  React.useEffect(() => {
-    if (detailId && !detail) setDetailId(null);
-  }, [detail, detailId]);
+  useCloseStaleDetail(detailId, detail, setDetailId);
 
   function toggleSelection(id: string) {
     setSelectedIds(current =>
