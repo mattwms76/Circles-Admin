@@ -22,6 +22,7 @@ import {
 } from "./shared";
 import { api } from "@/admin/useAdmin";
 import { toast } from "sonner";
+import { RecordHistory } from "@/admin/RecordHistory";
 import {
   REPORT_HOTKEY_HELP,
   nextFocusedIndex,
@@ -614,6 +615,8 @@ export function ReportsPage({
                 available for audit.
               </p>
             )}
+            <div className="divider" />
+            <RecordHistory targetKind="report" targetId={detail.id} />
           </>
         ) : null}
       </DetailDialog>

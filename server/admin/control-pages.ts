@@ -400,3 +400,62 @@ export async function loadAuditControlPage(
     };
   });
 }
+
+/**
+ * The audit trail for one record.
+ *
+ * An operator deciding a case needs what already happened to it: earlier review
+ * decisions, who touched it, whether the subject was suspended. That context is
+ * already in the audit table; it was simply never shown next to the record.
+ *
+ * The same role rules as the audit log apply, because this is the same data:
+ * analysts see nothing, and moderators get the redacted projection (no actor
+ * name, no note) rather than the full row.
+ */
+export async function loadRecordHistory(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  rawInput: unknown
+): Promise<AuditEntry[]> {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput))
+    throw new AdminServiceError(400, "Invalid history request");
+  const input = rawInput as Record<string, unknown>;
+  if (Object.keys(input).some(key => key !== "kind" && key !== "id"))
+    throw new AdminServiceError(400, "Invalid history request");
+
+  const kind = typeof input.kind === "string" ? input.kind : "";
+  const id = typeof input.id === "string" ? input.id : "";
+  // Both halves must be present and bounded: this is a lookup, not a scan.
+  if (!/^[a-z_]{1,32}$/.test(kind))
+    throw new AdminServiceError(400, "Invalid history target kind");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+    throw new AdminServiceError(400, "Invalid history target identifier");
+
+  return withCurrentControlProjection(pool, actor, async (client, current) => {
+    if (current.role === "analyst") {
+      throw new AdminServiceError(
+        403,
+        "Record history is not available to analysts"
+      );
+    }
+    const summaryOnly = current.role === "moderator";
+    const rows_ = await rows(
+      client,
+      `SELECT a.id::text,
+          ${summaryOnly ? "''::text" : "a.actor_name"} AS actor_name,
+          a.actor_role,
+          a.action,
+          a.target_kind,
+          ${summaryOnly ? "''::text" : "a.target_id"} AS target_id,
+          ${summaryOnly ? "'Audit details are redacted'::text" : "a.note"} AS note,
+          a.created_at
+         FROM circles_admin.audit a
+        WHERE a.target_kind = $1
+          AND a.target_id = $2
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT 50`,
+      [kind, id]
+    );
+    return rows_.map(auditItem);
+  });
+}

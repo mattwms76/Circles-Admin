@@ -590,6 +590,44 @@ strong {
 .text-link:hover {
   color: var(--coral);
 }
+.record-history {
+  margin-top: 4px;
+}
+.record-history h3 {
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  margin: 0 0 8px;
+}
+.record-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.record-history-list li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+.record-history-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.record-history-when {
+  color: var(--muted-foreground);
+  font-size: 0.74rem;
+}
+.record-history-note {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
 .hotkey-hint-row {
   display: flex;
   flex-wrap: wrap;

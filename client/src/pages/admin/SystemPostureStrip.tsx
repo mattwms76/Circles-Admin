@@ -58,7 +58,11 @@ export function SystemPostureStrip({
     >
       <div className="posture-grid">
         {ORDER.map(key => {
-          const signal = posture[key];
+          // A malformed payload must degrade the strip, never crash the overview.
+          const signal = posture[key] ?? {
+            state: "unknown" as const,
+            detail: "This signal was not returned.",
+          };
           const body = (
             <>
               <span
