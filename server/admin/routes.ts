@@ -562,28 +562,30 @@ export function registerAdminRoutes(app: Express): void {
           stepUpWindow = true;
         }
         if (stepUpToken) {
-        let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
-        try {
-          verification = await verifySupabaseStepUpToken(stepUpToken);
-        } catch {
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
-        }
-        // The bearer must belong to the acting operator. `authUserId` is the
-        // Supabase auth UUID, which is NOT the operator's source openId, so the
-        // two cannot be compared directly: resolve the provider session to the
-        // provisioned operator through the same owner-checked lookup sign-in
-        // uses, then require that operator to be the one making this request.
-        const bound =
-          !verification ||
-          typeof verification.authUserId !== "string" ||
-          typeof verification.providerSessionId !== "string" ||
-          !(verification.tokenExpiresAt instanceof Date) ||
-          Number.isNaN(verification.tokenExpiresAt.getTime())
-            ? null
-            : await lookupStepUpOperator(pool, verification);
-        if (!bound || bound.operatorId !== actor.operatorId)
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
-        stepUpVerified = true;
+          let verification: Awaited<
+            ReturnType<typeof verifySupabaseStepUpToken>
+          >;
+          try {
+            verification = await verifySupabaseStepUpToken(stepUpToken);
+          } catch {
+            throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+          }
+          // The bearer must belong to the acting operator. `authUserId` is the
+          // Supabase auth UUID, which is NOT the operator's source openId, so the
+          // two cannot be compared directly: resolve the provider session to the
+          // provisioned operator through the same owner-checked lookup sign-in
+          // uses, then require that operator to be the one making this request.
+          const bound =
+            !verification ||
+            typeof verification.authUserId !== "string" ||
+            typeof verification.providerSessionId !== "string" ||
+            !(verification.tokenExpiresAt instanceof Date) ||
+            Number.isNaN(verification.tokenExpiresAt.getTime())
+              ? null
+              : await lookupStepUpOperator(pool, verification);
+          if (!bound || bound.operatorId !== actor.operatorId)
+            throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+          stepUpVerified = true;
         }
       }
       const parsed = parseActionRequest(
@@ -601,7 +603,11 @@ export function registerAdminRoutes(app: Express): void {
       // A fresh verification on a windowable action opens the window for the related
       // actions that follow. A window-covered request never extends it.
       if (stepUpVerified && actionMayUseStepUpWindow(stepUpAction)) {
-        await grantStepUpWindow(pool, actor.operatorId, actor.sessionFingerprint);
+        await grantStepUpWindow(
+          pool,
+          actor.operatorId,
+          actor.sessionFingerprint
+        );
       }
       noStore(res)
         .status(result.idempotent ? 200 : 201)
