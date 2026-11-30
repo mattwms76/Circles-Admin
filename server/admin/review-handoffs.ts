@@ -11,6 +11,7 @@ import {
   enhancementTransaction,
   requireEnhancementActor,
 } from "./enhancement-auth";
+import { randomUUID } from "node:crypto";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -249,7 +250,9 @@ async function requireReviewActor(
   actor: AdminIdentity,
   circleId: number,
   lock = false
-): Promise<CircleAuthority & { operatorId: string; name: string }> {
+): Promise<
+  CircleAuthority & { operatorId: string; name: string; role: string }
+> {
   const live = await requireEnhancementActor(client, actor, lock);
   if (live.role === "analyst") {
     throw new AdminServiceError(
@@ -258,7 +261,12 @@ async function requireReviewActor(
     );
   }
   const authority = await requireCircleAuthority(client, live.openId, circleId);
-  return { ...authority, operatorId: live.operatorId, name: live.name };
+  return {
+    ...authority,
+    operatorId: live.operatorId,
+    name: live.name,
+    role: live.role,
+  };
 }
 
 /** Remove advisory rows whose source case is gone, outside the open workset, or moved. */
@@ -391,10 +399,53 @@ export async function loadReviewHandoffs(
  * case key serializes concurrent claims while the source row, exact circle,
  * live session, operator role, and source membership are rechecked.
  */
+/**
+ * Open claims one operator may hold at once. Claiming is an advisory workset,
+ * not a source mutation, but without a cap a single operator can sweep every
+ * open case in every circle, leaving nothing for anyone else to pick up.
+ */
+export const REVIEW_HANDOFF_MAX_OPEN_CLAIMS = 25;
+
+/**
+ * Writes the audit row for a handoff claim or release. This was the only
+ * operator-initiated write with no audit trail, which made the audit log an
+ * incomplete account of who touched the review queue.
+ */
+async function recordHandoffAudit(
+  client: AdminQueryClient,
+  authority: CircleAuthority & {
+    operatorId: string;
+    name: string;
+    role: string;
+  },
+  requestId: string | undefined,
+  action: "review_handoff.claim" | "review_handoff.release",
+  parsed: { caseId: number; circleId: number }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO circles_admin.audit
+       (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)
+     ON CONFLICT (actor_operator_id, request_id) DO NOTHING`,
+    [
+      randomUUID(),
+      authority.operatorId,
+      authority.name,
+      authority.role,
+      requestId ?? randomUUID(),
+      action,
+      "moderation_case",
+      String(parsed.caseId),
+      `Circle ${parsed.circleId}`,
+    ]
+  );
+}
+
 export async function updateReviewHandoff(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
-  input: ReviewHandoffUpdateInput | unknown
+  input: ReviewHandoffUpdateInput | unknown,
+  requestId?: string
 ): Promise<ReviewHandoffUpdateResponse> {
   const parsed = parseReviewHandoffUpdateInput(input);
   try {
@@ -406,9 +457,12 @@ export async function updateReviewHandoff(
         parsed.circleId,
         true
       );
-      await client.query(`SELECT pg_advisory_xact_lock($1::bigint)`, [
-        parsed.caseId,
-      ]);
+      // Namespaced like every other control-plane lock, so a case id can never
+      // collide with an unrelated advisory-lock key held by another writer.
+      await client.query(
+        `SELECT pg_advisory_xact_lock(pg_catalog.hashtextextended('circles_admin.review_handoff:' || $1::text, 0))`,
+        [parsed.caseId]
+      );
       await cleanupClosedHandoffs(client, parsed.circleId);
       const target = await client.query(
         `SELECT id AS case_id, "circleId" AS circle_id,
@@ -470,11 +524,33 @@ export async function updateReviewHandoff(
             },
           };
         }
+        const openClaims = await client.query(
+          `SELECT count(*)::int AS total
+             FROM circles_admin.review_handoffs
+            WHERE assignee_operator_id = $1::uuid`,
+          [authority.operatorId]
+        );
+        if (
+          Number(openClaims.rows[0]?.total ?? 0) >=
+          REVIEW_HANDOFF_MAX_OPEN_CLAIMS
+        ) {
+          throw new AdminServiceError(
+            429,
+            "Release some claimed review cases before claiming more"
+          );
+        }
         const inserted = await client.query(
           `INSERT INTO circles_admin.review_handoffs (case_id, circle_id, assignee_operator_id)
            VALUES ($1::int, $2::int, $3::uuid)
            RETURNING claimed_at`,
           [parsed.caseId, parsed.circleId, authority.operatorId]
+        );
+        await recordHandoffAudit(
+          client,
+          authority,
+          requestId,
+          "review_handoff.claim",
+          parsed
         );
         return {
           action: "claim",
@@ -507,6 +583,13 @@ export async function updateReviewHandoff(
             AND circle_id = $2::int
             AND assignee_operator_id = $3::uuid`,
         [parsed.caseId, parsed.circleId, authority.operatorId]
+      );
+      await recordHandoffAudit(
+        client,
+        authority,
+        requestId,
+        "review_handoff.release",
+        parsed
       );
       return {
         action: "release",

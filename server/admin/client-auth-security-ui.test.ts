@@ -495,3 +495,125 @@ describe("client auth security regressions", () => {
     setStepUpToken(null);
   });
 });
+
+describe("central session-expiry handling", () => {
+  function statusResponse(payload: unknown, status: number): Response {
+    return {
+      ok: false,
+      status,
+      json: async () => payload,
+    } as Response;
+  }
+
+  it("clears the trusted workspace once when a panel request returns 401", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("expiry-operator")));
+      if (path === "/api/admin/action")
+        return Promise.resolve(
+          statusResponse(
+            { error: "Administrative authentication is required" },
+            401
+          )
+        );
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await connectLive(result);
+    expect(result.current.sessionExpired).toBe(false);
+
+    await act(async () => {
+      await result.current
+        .onAction({ type: "settings.update", value: {}, note: "n" } as never)
+        .catch(() => undefined);
+    });
+
+    // The live data is gone: stale panels must not survive an expired session.
+    expect(result.current.sessionExpired).toBe(true);
+    expect(result.current.data.connection.mode).toBe("demo");
+
+    await act(async () => result.current.clearSessionExpired());
+    expect(result.current.sessionExpired).toBe(false);
+  });
+
+  it("does not tear down the workspace when a sign-in attempt is rejected", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("signin-operator")));
+      if (path === "/api/admin/supabase/session")
+        return Promise.resolve(
+          statusResponse({ error: "Invalid provider bearer" }, 401)
+        );
+      void init;
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await connectLive(result);
+
+    await act(async () => {
+      await api("/api/admin/supabase/session", {
+        method: "POST",
+        body: "{}",
+      }).catch(() => undefined);
+    });
+
+    expect(result.current.sessionExpired).toBe(false);
+    expect(result.current.data.connection.mode).toBe("live");
+  });
+
+  it("reuses one request id while the same action is retried", async () => {
+    const ids: string[] = [];
+    let attempts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("retry-operator")));
+      if (path === "/api/admin/action") {
+        attempts++;
+        ids.push(
+          (init?.headers as Record<string, string>)["x-request-id"] ?? ""
+        );
+        // First attempt fails at the network edge; the retry must replay the
+        // SAME id so the server can recognise it as one action.
+        if (attempts === 1) return Promise.reject(new Error("edge timeout"));
+        return Promise.resolve(response({ requestId: "x" }));
+      }
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await connectLive(result);
+    const action = {
+      type: "settings.update",
+      value: {},
+      note: "n",
+    } as never;
+
+    await act(async () => {
+      await result.current.onAction(action).catch(() => undefined);
+    });
+    await act(async () => {
+      await result.current.onAction(action).catch(() => undefined);
+    });
+
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});

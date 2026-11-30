@@ -420,7 +420,10 @@ describe("admin-local snapshot projection", () => {
       call.sql.includes("JOIN circles_admin.sessions s")
     );
     expect(authority?.sql).toContain("s.app_id = $4");
-    expect(authority?.sql).toContain("FOR UPDATE OF o, s");
+    // Read projections take a shared lock: they must exclude a concurrent
+    // revoke or role change, but not each other.
+    expect(authority?.sql).toContain("FOR SHARE OF o, s");
+    expect(authority?.sql).not.toContain("FOR UPDATE OF o, s");
     expect(authority?.values).toEqual([
       actor.operatorId,
       actor.openId,
@@ -746,5 +749,90 @@ describe("sensitive administrative action alerting", () => {
       )
     ).toBe(false);
     warn.mockRestore();
+  });
+});
+
+describe("admin action serialization retry and idempotent replay", () => {
+  const action = {
+    type: "settings.update" as const,
+    value: { ...settings, appName: "Renamed" },
+    note: "Rename",
+  };
+
+  it("retries a serialization failure instead of surfacing a 409", async () => {
+    let attempts = 0;
+    const { pool } = poolFor(sql => {
+      if (sql.includes("BEGIN")) {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(new Error("could not serialize"), {
+            code: "40001",
+          });
+        }
+        return [];
+      }
+      if (sql.includes("status = 'active'")) return liveActor("admin");
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("SELECT value FROM circles_admin.settings"))
+        return [{ value: settings }];
+      return [];
+    });
+    const result = await executeAdminAction(
+      pool,
+      actor,
+      action,
+      requestId(),
+      true
+    );
+    expect(result.action).toBe("settings.update");
+    expect(attempts).toBe(2);
+  });
+
+  it("returns the recorded result when a concurrent duplicate commits first", async () => {
+    const { pool } = poolFor(sql => {
+      if (sql.includes("BEGIN")) return [];
+      if (sql.includes("status = 'active'")) return liveActor("admin");
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("SELECT value FROM circles_admin.settings"))
+        return [{ value: settings }];
+      if (sql.includes("INSERT INTO circles_admin.audit")) {
+        throw Object.assign(new Error("duplicate key"), { code: "23505" });
+      }
+      return [];
+    });
+    // The wrapper re-reads the audit row after the duplicate-key error.
+    const replayPool: AdminTransactionalPool = {
+      connect: async () => {
+        const client = await pool.connect();
+        return {
+          ...client,
+          query: async (sql: string, values?: readonly unknown[]) => {
+            if (
+              sql.includes("FROM circles_admin.audit") &&
+              sql.includes("LIMIT 1")
+            ) {
+              return {
+                rows: [{ action: "settings.update", target_id: "settings" }],
+              } as never;
+            }
+            return client.query(sql, values);
+          },
+          release: client.release,
+        } as AdminTransactionClient;
+      },
+      query: (...args) => pool.query(...args),
+    } as AdminTransactionalPool;
+
+    const result = await executeAdminAction(
+      replayPool,
+      actor,
+      action,
+      requestId(),
+      true
+    );
+    expect(result).toMatchObject({
+      idempotent: true,
+      action: "settings.update",
+    });
   });
 });

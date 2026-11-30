@@ -182,6 +182,8 @@ function sourceThen(
 
 beforeEach(() => {
   vi.stubEnv("MANUS_PROJECT_ID", "current-admin-app");
+  // Data-page cursors are keyed on a derivation of the server signing secret.
+  vi.stubEnv("MANUS_JWT_SECRET", "cursor-test-secret-0123456789abcdef");
   capabilityMocks.nativeCapabilityIssues.mockResolvedValue([]);
 });
 

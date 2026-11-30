@@ -137,3 +137,27 @@ describe("scoped control page behavior", () => {
     );
   });
 });
+
+describe("report queue staleness", () => {
+  it("flags reports that have been open for three days or more", () => {
+    const data = createDemo();
+    const now = Date.now();
+    const openReport = data.reports.find(report =>
+      ["open", "reviewing"].includes(report.status)
+    );
+    expect(openReport).toBeTruthy();
+    openReport!.createdAt = new Date(now - 6 * 86_400_000).toISOString();
+
+    vi.stubGlobal("location", new URL("https://admin.example.test/"));
+    try {
+      const html = renderToStaticMarkup(createElement(Dashboard, { data }));
+      // The queue itself carries the age, and the panel summary calls it out so
+      // a rotting queue cannot hide behind a healthy-looking count.
+      expect(html).toContain("6 days");
+      expect(html).toContain("needs attention");
+      expect(html).toContain("been waiting three days or more");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

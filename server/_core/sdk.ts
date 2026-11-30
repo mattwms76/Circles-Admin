@@ -399,7 +399,9 @@ class SDKServer {
         throw new AdminAuthenticationError(
           "Administrative account is not linked to Circles"
         );
-      await markOperatorActive(pool, session.id);
+      // Best-effort and internally throttled: this writer must never be able to
+      // turn a valid session into an authentication failure.
+      await markOperatorActive(pool, session.id).catch(() => undefined);
       return {
         // Client-side self guards compare AdminActor.id with Circles user IDs.
         // Database authorization always uses operatorId below, never this value.
