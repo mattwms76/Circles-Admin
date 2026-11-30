@@ -130,6 +130,7 @@ export function TrendChart({
             axisLine={false}
             tickLine={false}
             minTickGap={50}
+            padding={{ left: 8, right: 18 }}
             tick={{ fontSize: 12, fill: "#666b5e" }}
             tickFormatter={d =>
               new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
