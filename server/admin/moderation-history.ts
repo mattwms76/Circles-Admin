@@ -33,17 +33,58 @@ export type ModerationDay = {
   reports: number;
 };
 
+export type ModerationTotals = {
+  resolved: number;
+  dismissed: number;
+  reviewing: number;
+  reports: number;
+};
+
+export type ModerationTrendDirection = "up" | "down" | "flat" | "new";
+
+export type ModerationComparison = {
+  previous: ModerationTotals;
+  /** Change in distinct reports touched, current window against the one before. */
+  reportsChange: number;
+  /** Percentage change, or null when the previous window had no reports. */
+  reportsChangePercent: number | null;
+  direction: ModerationTrendDirection;
+};
+
 export type ModerationHistory = {
   days: ModerationDay[];
   bucket: ModerationBucket;
   windowDays: number;
-  totals: {
-    resolved: number;
-    dismissed: number;
-    reviewing: number;
-    reports: number;
-  };
+  totals: ModerationTotals;
+  comparison: ModerationComparison;
 };
+
+/**
+ * Compares the current window with the same-length window before it. A backlog that
+ * is growing shows as "up" even when the bars look similar in height.
+ */
+export function compareWindows(
+  current: ModerationTotals,
+  previous: ModerationTotals
+): ModerationComparison {
+  const change = current.reports - previous.reports;
+  const percent =
+    previous.reports === 0
+      ? null
+      : Math.round((change / previous.reports) * 1000) / 10;
+  let direction: ModerationTrendDirection;
+  if (previous.reports === 0 && current.reports === 0) direction = "flat";
+  else if (previous.reports === 0) direction = "new";
+  else if (change > 0) direction = "up";
+  else if (change < 0) direction = "down";
+  else direction = "flat";
+  return {
+    previous,
+    reportsChange: change,
+    reportsChangePercent: percent,
+    direction,
+  };
+}
 
 export type ModerationDecision = {
   reportId: string;
@@ -152,6 +193,8 @@ export async function loadModerationHistory(
 
   const client: AdminTransactionClient = await pool.connect();
   try {
+    // Both windows are read in one statement, so the comparison is taken from a
+    // single snapshot rather than two reads that can straddle a new decision.
     const result = await client.query(
       `SELECT to_char(date_trunc('${unit}', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
               count(*) FILTER (WHERE status = 'resolved')::int   AS resolved,
@@ -164,6 +207,16 @@ export async function loadModerationHistory(
         ORDER BY 1 ASC`,
       [windowDays]
     );
+    const previousResult = await client.query(
+      `SELECT count(*) FILTER (WHERE status = 'resolved')::int   AS resolved,
+              count(*) FILTER (WHERE status = 'dismissed')::int  AS dismissed,
+              count(*) FILTER (WHERE status = 'reviewing')::int  AS reviewing,
+              count(DISTINCT report_id)::int                     AS reports
+         FROM circles_admin.report_reviews
+        WHERE created_at >= pg_catalog.now() - ($1::int * 2 || ' days')::interval
+          AND created_at <  pg_catalog.now() - ($1::int || ' days')::interval`,
+      [windowDays]
+    );
     const days: ModerationDay[] = result.rows.map(row => ({
       day: text(row.day),
       resolved: count(row.resolved),
@@ -171,19 +224,28 @@ export async function loadModerationHistory(
       reviewing: count(row.reviewing),
       reports: count(row.reports),
     }));
+    const totals = days.reduce(
+      (sum, day) => ({
+        resolved: sum.resolved + day.resolved,
+        dismissed: sum.dismissed + day.dismissed,
+        reviewing: sum.reviewing + day.reviewing,
+        reports: sum.reports + day.reports,
+      }),
+      { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 }
+    );
+    const prior = previousResult.rows[0] ?? {};
+    const previous: ModerationTotals = {
+      resolved: count(prior.resolved),
+      dismissed: count(prior.dismissed),
+      reviewing: count(prior.reviewing),
+      reports: count(prior.reports),
+    };
     return {
       days,
       bucket,
       windowDays,
-      totals: days.reduce(
-        (sum, day) => ({
-          resolved: sum.resolved + day.resolved,
-          dismissed: sum.dismissed + day.dismissed,
-          reviewing: sum.reviewing + day.reviewing,
-          reports: sum.reports + day.reports,
-        }),
-        { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 }
-      ),
+      totals,
+      comparison: compareWindows(totals, previous),
     };
   } finally {
     client.release();
