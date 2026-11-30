@@ -16,8 +16,11 @@ CREATE TABLE IF NOT EXISTS circles_admin.step_up_windows (
   uses_remaining integer NOT NULL CHECK (uses_remaining BETWEEN 0 AND 3),
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS circles_admin_step_up_windows_lookup_idx
-  ON circles_admin.step_up_windows (operator_id, session_fingerprint, expires_at);
+-- One window per operator and session. Granting a window is a single upsert on
+-- this key, so two racing verifications cannot leave two windows (and two sets
+-- of uses) behind.
+CREATE UNIQUE INDEX IF NOT EXISTS circles_admin_step_up_windows_session_uniq
+  ON circles_admin.step_up_windows (operator_id, session_fingerprint);
 
 REVOKE ALL ON TABLE circles_admin.step_up_windows
   FROM PUBLIC, anon, authenticated, service_role, circles_admin_native_executor;

@@ -254,11 +254,15 @@ export async function loadModerationDecisions(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
   rawDay: unknown,
-  rawBucket: unknown
+  rawBucket: unknown,
+  rawDays?: unknown
 ): Promise<ModerationDecisionsForBucket> {
   requireHistoryRole(actor);
   const day = parseBucketDay(rawDay);
-  const bucket = parseBucket(rawBucket, MODERATION_HISTORY_DEFAULT_DAYS);
+  // The same window the chart was drawn with. A partly visible bucket at the
+  // edge must not list decisions the chart's totals do not count.
+  const windowDays = parseHistoryDays(rawDays);
+  const bucket = parseBucket(rawBucket, windowDays);
   const unit = BUCKET_SQL[bucket];
 
   const client: AdminTransactionClient = await pool.connect();
@@ -269,9 +273,10 @@ export async function loadModerationDecisions(
          LEFT JOIN circles_admin.operators o ON o.id = r.reviewer_operator_id
         WHERE date_trunc('${unit}', r.created_at AT TIME ZONE 'UTC')
               = $1::date::timestamp
+          AND r.created_at >= pg_catalog.now() - ($3::int || ' days')::interval
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT $2::int`,
-      [day, MODERATION_DRILL_LIMIT + 1]
+      [day, MODERATION_DRILL_LIMIT + 1, windowDays]
     );
     const rows = result.rows.slice(0, MODERATION_DRILL_LIMIT);
     return {

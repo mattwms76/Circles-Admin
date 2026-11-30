@@ -141,7 +141,7 @@ export function ModerationTrend() {
     setDrillError("");
     setDrill(null);
     void api<DecisionsResponse>(
-      `/api/admin/moderation-history/decisions?day=${picked}&bucket=${bucket}`
+      `/api/admin/moderation-history/decisions?day=${picked}&bucket=${bucket}&days=${range.days}`
     )
       .then(next => {
         if (!cancelled) setDrill(next);
@@ -157,7 +157,7 @@ export function ModerationTrend() {
     return () => {
       cancelled = true;
     };
-  }, [picked, bucket]);
+  }, [picked, bucket, range.days]);
 
   const controls = (
     <div className="trend-controls">

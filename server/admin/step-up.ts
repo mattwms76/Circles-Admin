@@ -85,16 +85,17 @@ export async function grantStepUpWindow(
   operatorId: string,
   sessionFingerprint: string
 ): Promise<void> {
-  await db.query(
-    `DELETE FROM circles_admin.step_up_windows
-      WHERE operator_id = $1::uuid AND session_fingerprint = $2`,
-    [operatorId, sessionFingerprint]
-  );
+  // A single upsert on (operator_id, session_fingerprint). Two racing grants
+  // resolve to one row: the later one replaces the earlier window's clock and
+  // uses, never adds to them.
   await db.query(
     `INSERT INTO circles_admin.step_up_windows
        (id, operator_id, session_fingerprint, expires_at, uses_remaining)
      VALUES (gen_random_uuid(), $1::uuid, $2,
-             now() + ($3::int * interval '1 second'), $4::int)`,
+             now() + ($3::int * interval '1 second'), $4::int)
+     ON CONFLICT (operator_id, session_fingerprint) DO UPDATE
+       SET expires_at = EXCLUDED.expires_at,
+           uses_remaining = EXCLUDED.uses_remaining`,
     [
       operatorId,
       sessionFingerprint,

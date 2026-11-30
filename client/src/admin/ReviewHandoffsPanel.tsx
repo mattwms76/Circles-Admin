@@ -313,6 +313,13 @@ export function ReviewHandoffsPanel({
               <span className="muted">
                 Claiming is advisory and reversible; release a claim any time.
               </span>
+              {teammates.length === 0 ? (
+                <span className="muted">
+                  {data.actor.role === "owner" || data.actor.role === "admin"
+                    ? "No other active reviewers in this console."
+                    : "Assigning to a teammate needs an owner or admin. You can still claim these cases yourself."}
+                </span>
+              ) : null}
               {teammates.length > 0 ? (
                 <label className="bulk-assign">
                   <span className="sr-only">Assign selected cases to</span>
