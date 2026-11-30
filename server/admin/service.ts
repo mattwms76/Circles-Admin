@@ -190,7 +190,11 @@ async function requireCurrentSnapshotOperator(
         AND s.revoked_at IS NULL
         AND s.expires_at > now()
       LIMIT 1
-      FOR UPDATE OF o, s`,
+      -- A read projection only needs to prevent a concurrent revoke or role
+      -- change from committing mid-read. FOR SHARE gives that while letting
+      -- parallel tabs read concurrently; FOR UPDATE serialised every panel
+      -- behind every other panel.
+      FOR SHARE OF o, s`,
     [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const row = current[0];
