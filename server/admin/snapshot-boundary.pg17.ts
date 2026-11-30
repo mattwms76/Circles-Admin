@@ -27,7 +27,7 @@ if (!socket?.startsWith("/tmp/circles-admin-rehearsal.")) {
 
 const APP_ID = "circles-admin-snapshot-boundary-pg17";
 const FOREIGN_APP_ID = "circles-admin-snapshot-boundary-foreign";
-process.env.MANUS_PROJECT_ID = APP_ID;
+process.env.CIRCLES_ADMIN_APP_ID = APP_ID;
 
 const options = {
   host: socket,

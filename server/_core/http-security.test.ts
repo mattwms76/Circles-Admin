@@ -116,7 +116,8 @@ describe("production HTTP response-security contract", () => {
       );
       expect(csp).not.toContain("unsafe-eval");
       expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
-      expect(csp).toContain("img-src 'self' https://files.manuscdn.com data:");
+      // Only same-origin managed media and in-repo starter images are served.
+      expect(csp).toContain("img-src 'self' data:");
       expect(csp).not.toContain("img-src 'self' https: data:");
       // Violation reporting is part of the shipped policy: both delivery
       // channels (Chromium report-to, WebKit report-uri) point at the

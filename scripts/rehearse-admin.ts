@@ -20,7 +20,7 @@ import type { AdminIdentity } from "../server/admin/types";
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only an isolated rehearsal Unix socket is accepted.");
-const appId = process.env.MANUS_PROJECT_ID;
+const appId = process.env.CIRCLES_ADMIN_APP_ID;
 if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
   throw new Error(
     "The current admin rehearsal requires the app-bound PostgreSQL 17 fixture."

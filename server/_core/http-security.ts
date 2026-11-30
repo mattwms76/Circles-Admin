@@ -32,12 +32,12 @@ export function contentSecurityPolicy(
     // untrusted and never widen script-src with unsafe-inline or unsafe-eval.
     "style-src-attr 'unsafe-inline'",
     "font-src 'self' https://fonts.gstatic.com",
-    // Source media is written only as same-origin /manus-storage/ keys or one
-    // of the fixed starter images on files.manuscdn.com (the source app
+    // Source media is written only as same-origin /media/ keys or one of the
+    // fixed in-repo starter images (
     // rejects user-provided absolute URLs at write time), so image loading is
     // allowlisted to exactly those origins instead of any HTTPS host. MFA
     // enrollment intentionally uses a transient data URI SVG.
-    "img-src 'self' https://files.manuscdn.com data:",
+    "img-src 'self' data:",
     // Violation reports are the smoke alarm: a blocked directive means either
     // an attempted bypass or a data-contract drift from the policy, and both
     // deserve a durable log line. report-uri is deprecated but is the only

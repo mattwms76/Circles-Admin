@@ -14,8 +14,8 @@ if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
 
 const APP_ID = "circles-admin-session-boundary-rehearsal";
 const FOREIGN_APP_ID = "foreign-session-boundary-rehearsal";
-process.env.MANUS_PROJECT_ID = APP_ID;
-process.env.MANUS_JWT_SECRET =
+process.env.CIRCLES_ADMIN_APP_ID = APP_ID;
+process.env.CIRCLES_ADMIN_SESSION_SECRET =
   "session-app-boundary-rehearsal-secret-no-provider-or-production-access";
 
 const options = {

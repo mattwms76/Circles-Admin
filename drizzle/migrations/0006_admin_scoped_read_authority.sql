@@ -117,7 +117,7 @@ BEGIN
 
   -- Re-evaluate authority while the parent lock is held. For a provider-tagged
   -- session, the fixed predicate additionally requires the live mapping,
-  -- provider user/session, AAL2, and expiry; for a Manus session it preserves
+  -- provider user/session, AAL2, and expiry; for an operator session it preserves
   -- the existing durable-session result. app_id is always current-app bound.
   SELECT o.role::text, u.id, u.role::text
     INTO v_operator_role, v_source_user_id, v_source_role

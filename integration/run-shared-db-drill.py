@@ -175,7 +175,7 @@ def main() -> None:
         parser.error('Set CIRCLES_ADMIN_LOCAL_INTEROP=1 to explicitly opt in')
     if any(value and key != 'CIRCLES_ADMIN_LOCAL_INTEROP' and (
             key in ('DATABASE_URL', 'DB_URL', 'OWNER_DSN', 'APP_DSN',
-                    'MANUS_JWT_SECRET', 'MANUS_OAUTH_API_URL') or
+                    'CIRCLES_ADMIN_SESSION_SECRET', 'CIRCLES_ADMIN_OAUTH_API_URL') or
             key.startswith(('SUPABASE_', 'CIRCLES_', 'VITE_', 'OAUTH_',
                             'JWT_', 'PG', 'INTEROP_')))
            for key, value in os.environ.items()):
@@ -216,8 +216,8 @@ def main() -> None:
                         'INTEROP_PROVIDER_PORT': str(providerport), 'INTEROP_PROVIDER_SECRET': secrets.token_hex(32),
                         'INTEROP_PROVIDER_PASSWORD': secrets.token_hex(24), 'INTEROP_TOTP_SECRET': secrets.token_hex(20),
                         'INTEROP_SUBJECTS': json.dumps(subjects)})
-            env.update({'MANUS_PROJECT_ID': 'interop-synthetic-app', 'MANUS_JWT_SECRET': secrets.token_hex(32),
-                        'MANUS_OAUTH_API_URL': 'https://offline.invalid', 'PORT': str(appport),
+            env.update({'CIRCLES_ADMIN_APP_ID': 'interop-synthetic-app', 'CIRCLES_ADMIN_SESSION_SECRET': secrets.token_hex(32),
+                        'CIRCLES_ADMIN_OAUTH_API_URL': 'https://offline.invalid', 'PORT': str(appport),
                         'CIRCLES_PLATFORM_SETTINGS_ENABLED': 'true', 'INTEROP_APP_TOKEN_FILE': str(home / 'app-token')})
             run(['node', str(ROOT / 'integration/shared-db-app.mjs'), str(app), str(home / 'app.mjs')], env, home, evidence / 'app-build.log')
             (home / 'node_modules').symlink_to(app / 'node_modules', target_is_directory=True)
@@ -232,7 +232,7 @@ def main() -> None:
             adminenv = dict(env)
             # Admin has separate application identity and signing secret.
             adminenv.update({'NODE_ENV': 'production', 'PORT': str(adminport),
-                'MANUS_PROJECT_ID': 'interop-synthetic-admin', 'MANUS_JWT_SECRET': secrets.token_hex(32),
+                'CIRCLES_ADMIN_APP_ID': 'interop-synthetic-admin', 'CIRCLES_ADMIN_SESSION_SECRET': secrets.token_hex(32),
                 'CIRCLES_ADMIN_DATABASE_URL': f'postgresql://circles_admin_runtime:{password}@127.0.0.1:{pgport}/postgres',
                 'CIRCLES_ADMIN_CA_PATH': str(home / 'server.crt'),
                 'CIRCLES_ADMIN_CA_SHA256': hashlib.sha256(__import__('ssl').PEM_cert_to_DER_cert((home / 'server.crt').read_text())).hexdigest(),

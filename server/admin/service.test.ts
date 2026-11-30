@@ -35,7 +35,7 @@ const settings: PlatformSettings = {
 const SNAPSHOT_APP_ID = "circles-admin-snapshot-unit";
 
 beforeEach(() => {
-  vi.stubEnv("MANUS_PROJECT_ID", SNAPSHOT_APP_ID);
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", SNAPSHOT_APP_ID);
 });
 
 afterEach(() => {

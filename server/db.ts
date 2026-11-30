@@ -62,7 +62,7 @@ export function operatorToLegacyUser(
     openId: operator.openId,
     name: operator.name,
     email: operator.email,
-    loginMethod: "manus-admin",
+    loginMethod: "circles-admin",
     role:
       operator.role === "owner" || operator.role === "admin" ? "admin" : "user",
     createdAt: now,

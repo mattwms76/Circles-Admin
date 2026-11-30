@@ -4,9 +4,9 @@ The original audit and targeted reproductions reviewed clean source `9bb9ae17ae0
 
 ## Session restoration cannot renew authority
 
-The old route accepted a still-valid signed token after durable logout, minted a new session and omitted the former provider binding. The fixed bootstrap delegates to the normal durable-session authenticator and returns the original token only. It cannot insert a session, extend expiry or turn a Supabase-bound session into Manus authority. Restore requires exact Origin plus the custom administrator header; rejected restores emit no cookie and cannot clear a separate valid cookie. Successful cookies are capped by the validated durable expiry.
+The old route accepted a still-valid signed token after durable logout, minted a new session and omitted the former provider binding. The fixed bootstrap delegates to the normal durable-session authenticator and returns the original token only. It cannot insert a session, extend expiry or turn a Supabase-bound session into operator authority. Restore requires exact Origin plus the custom administrator header; rejected restores emit no cookie and cannot clear a separate valid cookie. Successful cookies are capped by the validated durable expiry.
 
-Six focused real-SDK/HTTP regressions pass using synthetic JWTs and mocked database calls. They cover revoked, missing and expired durable state; header/origin rejection; active Manus restoration with the same token; and provider-bound restoration without new binding/session issuance. A genuine platform identity assertion has no independently verified distinct verifier contract here, so it cannot create authority through bootstrap. Fresh sign-in continues through the existing OAuth callback or Supabase MFA exchange.
+Six focused real-SDK/HTTP regressions pass using synthetic JWTs and mocked database calls. They cover revoked, missing and expired durable state; header/origin rejection; active operator restoration with the same token; and provider-bound restoration without new binding/session issuance. A genuine platform identity assertion has no independently verified distinct verifier contract here, so it cannot create authority through bootstrap. Fresh sign-in continues through the existing OAuth callback or Supabase MFA exchange.
 
 ## Sealed executor installation
 

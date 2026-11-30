@@ -24,7 +24,7 @@ import type {
   GetUserInfoResponse,
   GetUserInfoWithJwtRequest,
   GetUserInfoWithJwtResponse,
-} from "./types/manusTypes";
+} from "./types/circlesAdminTypes";
 
 const EXCHANGE_TOKEN_PATH = "/webdev.v1.WebDevAuthPublicService/ExchangeToken";
 const GET_USER_INFO_PATH = "/webdev.v1.WebDevAuthPublicService/GetUserInfo";
@@ -277,7 +277,7 @@ class SDKServer {
       const operator = supabase
         ? await this.lookupSupabaseOperator(client, supabase)
         : await findActiveOperator(client, openId!);
-      // Supabase mappings never overwrite a Manus openId. A caller that already
+      // Supabase mappings never overwrite an operator openId. A caller that already
       // has one may request only that exact provisioned operator; the exchange
       // path passes null and receives the helper's database-authoritative value.
       if (!operator || (openId !== null && operator.openId !== openId))

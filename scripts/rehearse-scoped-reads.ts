@@ -27,7 +27,7 @@ type ScopedPage = {
 };
 
 const socket = process.env.REHEARSAL_SOCKET;
-const appId = process.env.MANUS_PROJECT_ID ?? "";
+const appId = process.env.CIRCLES_ADMIN_APP_ID ?? "";
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal.")) {
   throw new Error(
     "Only a disposable scoped-read rehearsal socket is accepted."
@@ -35,7 +35,7 @@ if (!socket?.startsWith("/tmp/circles-admin-rehearsal.")) {
 }
 if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
   throw new Error(
-    "The app-bound PostgreSQL 17 fixture and MANUS_PROJECT_ID are required for scoped-read rehearsal."
+    "The app-bound PostgreSQL 17 fixture and CIRCLES_ADMIN_APP_ID are required for scoped-read rehearsal."
   );
 }
 

@@ -4,8 +4,6 @@ import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./useAdmin";
 import { setStepUpToken } from "./step-up";
 
-const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
-
 export const MEMORY_AUTH_OPTIONS = {
   persistSession: false,
   autoRefreshToken: false,
@@ -22,7 +20,6 @@ type Factor = { id: string; label: string };
 
 function removeLegacyAuthStorage() {
   try {
-    sessionStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
   } catch {
     /* The cookie-backed session remains authoritative. */
   }

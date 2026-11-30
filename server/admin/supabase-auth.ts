@@ -308,7 +308,7 @@ export type SupabaseSessionExchange = {
 /**
  * Exchanges a provider bearer only for the existing application cookie. The
  * provider bearer is never returned, persisted by this module, or accepted by
- * the Manus/admin bearer authentication path.
+ * the Circles Admin bearer authentication path.
  */
 /**
  * Verifies a provider bearer without exchanging it for a durable session.
