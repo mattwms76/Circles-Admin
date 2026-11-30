@@ -70,6 +70,34 @@
     "reason": "Consumer connect requires both the current durable actor and provider-verified credentials; no operator-selected provider-link or identity-rebinding operation is approved."
   },
   {
+    "id": "rest:POST:/api/auth/email/password-reset/complete",
+    "domain": "identity",
+    "disposition": "separate-auth-lifecycle",
+    "counterpart": "Ordinary-email coverage declaration",
+    "reason": "Completes an ordinary-user recovery token exchange. Admin operator credentials are provisioned and verified separately, with no shared token path."
+  },
+  {
+    "id": "rest:POST:/api/auth/email/password-reset/request",
+    "domain": "identity",
+    "disposition": "separate-auth-lifecycle",
+    "counterpart": "Ordinary-email coverage declaration",
+    "reason": "Provider-verified ordinary-user recovery. The console has its own operator provider plus MFA path and never resets or inspects a consumer credential."
+  },
+  {
+    "id": "rest:POST:/api/auth/email/password/change",
+    "domain": "identity",
+    "disposition": "separate-auth-lifecycle",
+    "counterpart": "Ordinary-email coverage declaration",
+    "reason": "Consumer self-service password change against the provider. The console cannot change another identity's credential."
+  },
+  {
+    "id": "rest:POST:/api/auth/email/resend-confirmation",
+    "domain": "identity",
+    "disposition": "separate-auth-lifecycle",
+    "counterpart": "Ordinary-email coverage declaration",
+    "reason": "Consumer confirmation delivery only. It grants no admin visibility into provider delivery state."
+  },
+  {
     "id": "rest:POST:/api/auth/email/sign-in",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
@@ -96,6 +124,20 @@
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session lifecycle",
     "reason": "Consumer app-session creation is private authentication material; the admin durable session is independently bound to its current operator, application, and provider claims."
+  },
+  {
+    "id": "trpc:account.delete",
+    "domain": "identity",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin account deletion",
+    "reason": "Consumer self-service erasure. The console has no erase or impersonate path, and must not delete a person's account on their behalf."
+  },
+  {
+    "id": "trpc:account.exportData",
+    "domain": "identity",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin account export",
+    "reason": "Consumer data export of their own records. Admin reads use narrow bounded projections, never a person's full export."
   },
   {
     "id": "trpc:activity.list",
@@ -161,11 +203,25 @@
     "reason": "This consumer session logout does not authorize a panel control over ordinary sessions; admin controls revoke only the caller's other admin sessions."
   },
   {
+    "id": "trpc:auth.logoutAll",
+    "domain": "identity",
+    "disposition": "separate-auth-lifecycle",
+    "counterpart": "Separate self-only admin session control",
+    "reason": "Revokes every session for the acting consumer. Operator revocation is a separate self-only control over admin sessions only."
+  },
+  {
     "id": "trpc:auth.me",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session identity",
     "reason": "The consumer current-user query is not an administrative directory or session browser; admin identity is independently derived from its durable operator session."
+  },
+  {
+    "id": "trpc:auth.security",
+    "domain": "identity",
+    "disposition": "separate-auth-lifecycle",
+    "counterpart": "Separate operator security posture",
+    "reason": "Returns the caller's own consumer security status. Admin MFA and provider posture are tracked on the operator plane and are not consumer identity details."
   },
   {
     "id": "trpc:circleHome.get",
@@ -180,6 +236,20 @@
     "disposition": "native-operation",
     "counterpart": "circle.pin",
     "reason": "The approved named native operation requires current source Circle owner/moderator authority and a same-Circle post target; it is not generic Circle/post CRUD."
+  },
+  {
+    "id": "trpc:circleHome.prompt",
+    "domain": "circles",
+    "disposition": "source-projection",
+    "counterpart": "Exact-circle Home projection",
+    "reason": "Current-circle Home prompt, readable only with exact current membership. Never a global or foreign-circle projection."
+  },
+  {
+    "id": "trpc:circleHome.setPrompt",
+    "domain": "circles",
+    "disposition": "native-operation",
+    "counterpart": "circle.home",
+    "reason": "Current owner/moderator Home prompt edit, mapped to the same reviewed Home native operation as the other Home fields."
   },
   {
     "id": "trpc:circleHome.update",
@@ -238,6 +308,13 @@
     "reason": "The panel may browse the narrowed stream directory and exact authorized stream details without cloning consumer ready-only discovery, host identity, generation, or heartbeat telemetry."
   },
   {
+    "id": "trpc:live.peerAuthority",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Protected peer authority snapshot",
+    "reason": "Exact-stream host peer authority metadata used to reconcile viewers. Grants no admin viewer identity or transport control."
+  },
+  {
     "id": "trpc:live.react",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
@@ -250,6 +327,13 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No relay credential projection",
     "reason": "Relay material is private transport configuration bound to consumer media setup and cannot be exposed through an admin data page or operation."
+  },
+  {
+    "id": "trpc:live.removeChat",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin chat removal",
+    "reason": "Exact-stream moderator chat message removal. Live chat content stays a consumer boundary with no admin browse or delete."
   },
   {
     "id": "trpc:live.sendChat",
@@ -273,6 +357,13 @@
     "reason": "Current-generation signal retrieval is participant-bound and is never an administrative projection, including for moderators or platform administrators."
   },
   {
+    "id": "trpc:moderation.decideAppeal",
+    "domain": "moderation",
+    "disposition": "native-operation",
+    "counterpart": "moderation.resolve",
+    "reason": "Exact-circle moderator decides an appeal, using the same reviewed exact-circle moderation authority as a decision. No broader operator overlay."
+  },
+  {
     "id": "trpc:moderation.detail",
     "domain": "moderation",
     "disposition": "source-projection",
@@ -292,6 +383,27 @@
     "disposition": "native-operation",
     "counterpart": "moderation.resolve",
     "reason": "The named native resolver is exact Circle/case scoped, current owner/moderator authorized, self-review denying, auditable, and not a global delete power. MOD-NOTE-OPTIONALITY remains a tracked semantic repair."
+  },
+  {
+    "id": "trpc:moderation.submitAppeal",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin appeal submission",
+    "reason": "A moderated member files their own appeal. The console has no appeal-on-behalf operation."
+  },
+  {
+    "id": "trpc:onboarding.ageStatus",
+    "domain": "onboarding",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No onboarding status projection",
+    "reason": "The caller's own age/onboarding readiness. Admin never reads an individual's onboarding state."
+  },
+  {
+    "id": "trpc:onboarding.confirmAge",
+    "domain": "onboarding",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin onboarding mutation",
+    "reason": "Self-declared age confirmation for the caller. The console cannot set or correct onboarding state."
   },
   {
     "id": "trpc:onboarding.finish",
@@ -336,11 +448,88 @@
     "reason": "The public bounded feature DTO has no admin configuration mutation; feature-reader installation and opt-in remain separate prepared/unverified operational facts."
   },
   {
+    "id": "trpc:push.register",
+    "domain": "operations",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin push token control",
+    "reason": "Registers the caller's own device token. Admin has no push-token inventory, targeting, or deregistration."
+  },
+  {
+    "id": "trpc:push.unregister",
+    "domain": "operations",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin push token control",
+    "reason": "Removes the caller's own device token. No admin counterpart exists for another person's device."
+  },
+  {
+    "id": "trpc:safety.adminQueue",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin safety-report queue",
+    "reason": "App-side administrator report queue. Console report resolvers are retired with HTTP 410, so no admin queue counterpart is claimed."
+  },
+  {
+    "id": "trpc:safety.adminResolve",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin report decision",
+    "reason": "App-side administrator resolves a safety report. The console's report.resolve overlay is retired, so this is deliberately unmirrored."
+  },
+  {
+    "id": "trpc:safety.adminRestore",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin restore overlay",
+    "reason": "App-side administrator restore. Console status overlays are retired, so there is no restore-on-behalf operation."
+  },
+  {
+    "id": "trpc:safety.adminSuspend",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin account suspension",
+    "reason": "App-side administrator suspension. Console user.status is retired with HTTP 410, so no suspension counterpart is claimed."
+  },
+  {
+    "id": "trpc:safety.adminTakedown",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin takedown overlay",
+    "reason": "App-side administrator takedown. Console user/post/circle status overlays are retired with HTTP 410; no takedown counterpart is claimed."
+  },
+  {
+    "id": "trpc:safety.adminUnsuspend",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin account reinstatement",
+    "reason": "App-side administrator reinstatement. Console user.status is retired, so no reinstatement path exists."
+  },
+  {
+    "id": "trpc:safety.report",
+    "domain": "moderation",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin report submission",
+    "reason": "A member files a safety report. Admin never files reports as a person; the retired report overlays remain 410."
+  },
+  {
     "id": "trpc:social.approveMember",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.approve",
     "reason": "The named native operation is only pending-to-member in a selected Circle for a current source owner/moderator, while preserving private preference/mute behavior internally."
+  },
+  {
+    "id": "trpc:social.block",
+    "domain": "profiles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin block list",
+    "reason": "The caller blocks someone for their own safety. Blocks are personal and never admin-managed or audited as content."
+  },
+  {
+    "id": "trpc:social.blockedUsers",
+    "domain": "profiles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin block list",
+    "reason": "The caller's own block list. Not projected to the console."
   },
   {
     "id": "trpc:social.circle",
@@ -371,11 +560,11 @@
     "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation."
   },
   {
-    "id": "trpc:social.comments",
+    "id": "trpc:social.commentsPage",
     "domain": "content",
     "disposition": "source-projection",
     "counterpart": "Exact-post comment projection",
-    "reason": "Comments are readable only under the exact authorized parent-post scope and reduced fields; comment author identity and viewer-specific following state are excluded."
+    "reason": "Bounded cursor page of an exact post's comments, replacing the previous unbounded reader. Same exact-post scope, no admin comment browsing."
   },
   {
     "id": "trpc:social.conversations",
@@ -383,6 +572,13 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected conversation metadata",
     "reason": "Conversation topology, per-user participation, and latest-message state are private; no admin conversation browser, aggregate, or open operation is approved."
+  },
+  {
+    "id": "trpc:social.conversationsPage",
+    "domain": "private-messaging",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Protected conversation metadata",
+    "reason": "Bounded cursor page of the caller's conversations, replacing the unbounded reader. No admin conversation browsing."
   },
   {
     "id": "trpc:social.createCircle",
@@ -399,6 +595,27 @@
     "reason": "Post creation is a current-user authoring and media-ownership operation; no generic post insert or operator impersonation is an approved counterpart."
   },
   {
+    "id": "trpc:social.deleteCircle",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin Circle deletion",
+    "reason": "Owner-initiated Circle deletion. Admin Circle actions are retired; there is no delete-on-behalf path."
+  },
+  {
+    "id": "trpc:social.deleteComment",
+    "domain": "content",
+    "disposition": "native-operation",
+    "counterpart": "moderation.resolve remove",
+    "reason": "Exact-circle moderator comment removal, mapped to the reviewed removal decision rather than a raw delete overlay."
+  },
+  {
+    "id": "trpc:social.deleteMessage",
+    "domain": "private-messaging",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin message deletion",
+    "reason": "The sender removes their own message. Admin has no read, edit, or delete path into direct messages."
+  },
+  {
     "id": "trpc:social.deletePost",
     "domain": "content",
     "disposition": "native-operation",
@@ -411,13 +628,6 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin upload discard",
     "reason": "Unused-upload revocation is owner-, canonical-reference-, and claim-bound consumer storage authorization; policy permits aggregate health only, never destructive provenance control."
-  },
-  {
-    "id": "trpc:social.feed",
-    "domain": "content",
-    "disposition": "source-projection",
-    "counterpart": "Bounded post directory projection",
-    "reason": "The operator counterpart exposes only approved public/exact-scope post fields and safe counts; viewer liked/saved state, embedded profiles, and media locators are excluded."
   },
   {
     "id": "trpc:social.feedPage",
@@ -462,13 +672,6 @@
     "reason": "Conversation receipt watermarks are participant-private and cannot be browsed, exported, or changed by operators."
   },
   {
-    "id": "trpc:social.members",
-    "domain": "circles",
-    "disposition": "source-projection",
-    "counterpart": "Exact-circle membership projection",
-    "reason": "The panel has a narrower selected-Circle owner/moderator projection with current source authority; it is not a broad member/social graph browser."
-  },
-  {
     "id": "trpc:social.membersPage",
     "domain": "circles",
     "disposition": "source-projection",
@@ -476,11 +679,32 @@
     "reason": "Member rows are exposed only under exact selected-Circle operator scope with bounded paging; pending and public discovery semantics remain source-specific."
   },
   {
+    "id": "trpc:social.messageRequests",
+    "domain": "private-messaging",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Protected message-request metadata",
+    "reason": "The caller's own pending message requests. Not admin-readable."
+  },
+  {
     "id": "trpc:social.messages",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected message metadata",
     "reason": "Message bodies, attachments, author identity, nonce, and receipts are participant-private with no operator read, search, export, or mutation counterpart."
+  },
+  {
+    "id": "trpc:social.mute",
+    "domain": "profiles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Protected mute metadata",
+    "reason": "The caller mutes an account for their own feed. Personal preference, not admin-visible state."
+  },
+  {
+    "id": "trpc:social.mutedUsers",
+    "domain": "profiles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin mute list",
+    "reason": "The caller's own mute list. Not projected to the console."
   },
   {
     "id": "trpc:social.openCircleChat",
@@ -504,13 +728,6 @@
     "reason": "The owner/admin directory exposes an allowed public-profile subset only; consumer follower counts and viewer-specific isFollowing state are not admin fields."
   },
   {
-    "id": "trpc:social.profiles",
-    "domain": "profiles",
-    "disposition": "source-projection",
-    "counterpart": "Bounded public-profile directory",
-    "reason": "Admin reads are owner/admin-only, bounded, and omit onboarding, contact, OpenID, follows, and private behavior joins rather than copying consumer discovery."
-  },
-  {
     "id": "trpc:social.profilesPage",
     "domain": "profiles",
     "disposition": "source-projection",
@@ -525,6 +742,13 @@
     "reason": "The composer probe reports only whether the caller's publish-receipt table is present and forced-RLS. It exposes no receipt, post, or actor. The console does not gain a receipt browser or a second readiness contract."
   },
   {
+    "id": "trpc:social.registerPushToken",
+    "domain": "operations",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin push token control",
+    "reason": "Legacy consumer device-token registration path. Still self-only and not admin-controllable."
+  },
+  {
     "id": "trpc:social.removeMember",
     "domain": "circles",
     "disposition": "native-operation",
@@ -537,6 +761,13 @@
     "disposition": "source-projection",
     "counterpart": "Exact-post report-reason/case projection",
     "reason": "Consumer report creation is not duplicated. The narrower operator counterpart exposes approved reasons only for a selected authorized post and never reporter identity, then uses named case resolution."
+  },
+  {
+    "id": "trpc:social.respondMessageRequest",
+    "domain": "private-messaging",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin message-request decision",
+    "reason": "The recipient accepts or declines their own request. The console cannot decide for a person."
   },
   {
     "id": "trpc:social.savePost",
@@ -567,6 +798,55 @@
     "reason": "The native counterpart is narrower: only exact Circle owner authority may make allowed member/moderator transitions under source locks, never generic role CRUD or owner escalation."
   },
   {
+    "id": "trpc:social.sharePost",
+    "domain": "content",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin post share",
+    "reason": "Consumer reshares a post into their own spaces. The console has no share or amplify operation."
+  },
+  {
+    "id": "trpc:social.transferCircle",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin ownership transfer",
+    "reason": "Owner-initiated ownership transfer inside an exact Circle. The console has no ownership-transfer authority."
+  },
+  {
+    "id": "trpc:social.typing",
+    "domain": "private-messaging",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin typing state",
+    "reason": "Ephemeral typing indicator between two participants. No admin visibility exists."
+  },
+  {
+    "id": "trpc:social.unbanMember",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin member reinstatement",
+    "reason": "Exact-circle owner/moderator reinstatement of a previously banned member. Distinct from admin approval and not mirrored."
+  },
+  {
+    "id": "trpc:social.unblock",
+    "domain": "profiles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin block list",
+    "reason": "The caller lifts their own block. No admin counterpart."
+  },
+  {
+    "id": "trpc:social.unmute",
+    "domain": "profiles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Protected mute metadata",
+    "reason": "The caller unmutes an account. Personal preference with no admin path."
+  },
+  {
+    "id": "trpc:social.updateCircle",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin Circle profile edit",
+    "reason": "Owner-authored Circle name/description/category/privacy. Admin may not impersonate an owner to edit consumer Circle profile fields."
+  },
+  {
     "id": "trpc:social.updateProfile",
     "domain": "profiles",
     "disposition": "native-operation",
@@ -579,6 +859,48 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Upload-health aggregate only",
     "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health."
+  },
+  {
+    "id": "trpc:stories.author",
+    "domain": "content",
+    "disposition": "source-projection",
+    "counterpart": "Exact-author story projection",
+    "reason": "Stories for one exact author with the caller's verified viewer scope. Never a global story directory."
+  },
+  {
+    "id": "trpc:stories.create",
+    "domain": "content",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin story creation",
+    "reason": "Consumer creates their own story with a verified viewer scope. The console cannot post as a person."
+  },
+  {
+    "id": "trpc:stories.delete",
+    "domain": "content",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin story deletion",
+    "reason": "Author-only deletion of their own story. Admin has no delete-on-behalf story path."
+  },
+  {
+    "id": "trpc:stories.rail",
+    "domain": "content",
+    "disposition": "source-projection",
+    "counterpart": "Bounded story rail projection",
+    "reason": "Bounded, viewer-scoped story rail. Admin has no story rail or raw story browsing."
+  },
+  {
+    "id": "trpc:stories.status",
+    "domain": "content",
+    "disposition": "operational-counterpart",
+    "counterpart": "No admin story directory probe",
+    "reason": "Stories feature readiness for the calling app surface only; it exposes no story content and no admin counterpart."
+  },
+  {
+    "id": "trpc:stories.watch",
+    "domain": "content",
+    "disposition": "aggregate-only",
+    "counterpart": "No admin story viewer identity",
+    "reason": "Records that the caller watched a story; admin sees no per-story viewer identity."
   },
   {
     "id": "trpc:system.health",

@@ -11,10 +11,12 @@ const byId = new Map(mappings.map(mapping => [mapping.id, mapping]));
 
 describe("reviewed app capability source mapping", () => {
   it("covers the pinned capability inventory exactly once", () => {
-    expect(inventory.capabilities).toHaveLength(85);
-    expect(mappings).toHaveLength(85);
+    // Derived, not hardcoded: a stale literal here is what let 46 unclassified
+    // capabilities sit unnoticed against a 359-commit-old pin.
+    const total = inventory.capabilities.length;
+    expect(mappings).toHaveLength(total);
     expect(validateAppCapabilityMappings(mappings)).toEqual([]);
-    expect(new Set(mappings.map(mapping => mapping.id)).size).toBe(85);
+    expect(new Set(mappings.map(mapping => mapping.id)).size).toBe(total);
   });
 
   it("keeps ordinary email identity separate from the operator provider lifecycle", () => {

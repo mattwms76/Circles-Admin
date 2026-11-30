@@ -145,10 +145,46 @@ const email = moduleFor(path.join(app, "server/_core/email-auth.ts"));
 const constants = new Map();
 for (const [name, expression] of email.declarations)
   if (ts.isStringLiteral(expression)) constants.set(name, expression.text);
+// Routes may be declared as a const object in another module and referenced as
+// EMAIL_AUTH_ROUTES.status. Resolve those properties too: a scanner that only
+// understands bare literals silently under-reports the inventory, which reads as
+// "covered" when the route is actually unclassified.
+const emailContract = moduleFor(
+  path.join(app, "shared/email-auth-contract.ts")
+);
+// `as const` wraps the literal, so unwrap before reading its properties.
+function unwrapExpression(node) {
+  return ts.isAsExpression(node) || ts.isParenthesizedExpression(node)
+    ? unwrapExpression(node.expression)
+    : node;
+}
+for (const [name, declaration] of emailContract.declarations) {
+  const expression = unwrapExpression(declaration);
+  if (!ts.isObjectLiteralExpression(expression)) continue;
+  for (const property of expression.properties) {
+    if (
+      ts.isPropertyAssignment(property) &&
+      (ts.isStringLiteral(property.name) || ts.isIdentifier(property.name)) &&
+      ts.isStringLiteral(property.initializer)
+    ) {
+      constants.set(
+        `${name}.${property.name.getText(emailContract.ast)}`,
+        property.initializer.text
+      );
+    }
+  }
+}
 function literal(node) {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
     return node.text;
   if (ts.isIdentifier(node)) return constants.get(node.text);
+  if (
+    ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    ts.isIdentifier(node.name)
+  ) {
+    return constants.get(`${node.expression.text}.${node.name.text}`);
+  }
   if (
     ts.isBinaryExpression(node) &&
     node.operatorToken.kind === ts.SyntaxKind.PlusToken
@@ -167,6 +203,51 @@ function literal(node) {
     return text;
   }
 }
+// A route can be registered inside `for (const [route, ...] of [[...], [...]] as const)`.
+// Expand those bindings so the inventory cannot silently omit a live route.
+function loopRouteBindings(info) {
+  const bindings = new Map();
+  const visit = node => {
+    if (
+      ts.isForOfStatement(node) &&
+      ts.isVariableDeclarationList(node.initializer) &&
+      node.initializer.declarations.length === 1
+    ) {
+      const declaration = node.initializer.declarations[0];
+      const pattern = declaration.name;
+      const collection = unwrapExpression(node.expression);
+      if (ts.isArrayLiteralExpression(collection)) {
+        const routes = [];
+        for (const entry of collection.elements) {
+          const row = unwrapExpression(entry);
+          if (!ts.isArrayLiteralExpression(row)) {
+            routes.length = 0;
+            break;
+          }
+          const first = row.elements[0];
+          const value = first === undefined ? undefined : literal(first);
+          if (value === undefined) {
+            routes.length = 0;
+            break;
+          }
+          routes.push(value);
+        }
+        if (routes.length) {
+          if (ts.isArrayBindingPattern(pattern) && pattern.elements[0]) {
+            const element = pattern.elements[0];
+            if (ts.isBindingElement(element) && ts.isIdentifier(element.name))
+              bindings.set(element.name.text, routes);
+          } else if (ts.isIdentifier(pattern)) {
+            bindings.set(pattern.text, routes);
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(info.ast);
+  return bindings;
+}
 function inspectRest(info, node) {
   if (
     ts.isCallExpression(node) &&
@@ -175,25 +256,31 @@ function inspectRest(info, node) {
       node.expression.name.text
     )
   ) {
-    const route = node.arguments[0] && literal(node.arguments[0]);
-    if (route?.startsWith("/api/"))
-      capabilities.push({
-        id: "rest:" + node.expression.name.text.toUpperCase() + ":" + route,
-        transport: "rest",
-        path: route,
-        kind: node.expression.name.text.toUpperCase(),
-        procedure: route.startsWith("/api/auth/email")
-          ? "provider-verified-ordinary-user"
-          : "explicit-http-transport",
-        source: path.relative(app, info.full).split(path.sep).join("/"),
-        line:
-          info.ast.getLineAndCharacterOfPosition(node.getStart(info.ast)).line +
-          1,
-        declarationSha256: crypto
-          .createHash("sha256")
-          .update(node.getText(info.ast).replace(/\s+/g, " "))
-          .digest("hex"),
-      });
+    const firstArgument = node.arguments[0];
+    const bound =
+      firstArgument && ts.isIdentifier(firstArgument)
+        ? loopRouteBindings(info).get(firstArgument.text)
+        : undefined;
+    const routes = bound ?? (firstArgument ? [literal(firstArgument)] : []);
+    for (const route of routes)
+      if (route?.startsWith("/api/"))
+        capabilities.push({
+          id: "rest:" + node.expression.name.text.toUpperCase() + ":" + route,
+          transport: "rest",
+          path: route,
+          kind: node.expression.name.text.toUpperCase(),
+          procedure: route.startsWith("/api/auth/email")
+            ? "provider-verified-ordinary-user"
+            : "explicit-http-transport",
+          source: path.relative(app, info.full).split(path.sep).join("/"),
+          line:
+            info.ast.getLineAndCharacterOfPosition(node.getStart(info.ast))
+              .line + 1,
+          declarationSha256: crypto
+            .createHash("sha256")
+            .update(node.getText(info.ast).replace(/\s+/g, " "))
+            .digest("hex"),
+        });
   }
   ts.forEachChild(node, child => inspectRest(info, child));
 }
