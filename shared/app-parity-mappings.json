@@ -240,9 +240,9 @@
   {
     "id": "trpc:circleHome.prompt",
     "domain": "circles",
-    "disposition": "source-projection",
-    "counterpart": "Exact-circle Home projection",
-    "reason": "Current-circle Home prompt, readable only with exact current membership. Never a global or foreign-circle projection."
+    "disposition": "native-operation",
+    "counterpart": "Planned: circle prompt native operation",
+    "reason": "Set or clear the circle prompt for the exact circle, by an owner or moderator of that circle. The admin has no prompt write today. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:circleHome.setPrompt",
@@ -360,8 +360,8 @@
     "id": "trpc:moderation.decideAppeal",
     "domain": "moderation",
     "disposition": "native-operation",
-    "counterpart": "moderation.resolve",
-    "reason": "Exact-circle moderator decides an appeal, using the same reviewed exact-circle moderation authority as a decision. No broader operator overlay."
+    "counterpart": "Planned: appeal decision native operation",
+    "reason": "Staff decision on a member appeal. Overturning deletes the circle_moderation takedown row, and the author is notified. Staff may decide only where they are not the author. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:moderation.detail",
@@ -471,37 +471,37 @@
   {
     "id": "trpc:safety.adminResolve",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin report decision",
-    "reason": "App-side administrator resolves a safety report. The console's report.resolve overlay is retired, so this is deliberately unmirrored."
+    "disposition": "native-operation",
+    "counterpart": "Planned: resolve-with-action native operation",
+    "reason": "Resolving a report as dismiss, takedown or suspend. Composes the takedown and suspension operations, so it needs no separate grant. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminRestore",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin restore overlay",
-    "reason": "App-side administrator restore. Console status overlays are retired, so there is no restore-on-behalf operation."
+    "disposition": "native-operation",
+    "counterpart": "Planned: content restore native operation",
+    "reason": "Restore deletes the admin-sourced takedown row. It never removes an author's own deletion. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminSuspend",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin account suspension",
-    "reason": "App-side administrator suspension. Console user.status is retired with HTTP 410, so no suspension counterpart is claimed."
+    "disposition": "native-operation",
+    "counterpart": "user.suspend (planned, pending executor approval)",
+    "reason": "Platform account suspension mirrors the app's safety.adminSuspend side effects: suspension record, live streams ended, signals and host leases cleared, open reports closed as actioned. Owner or admin only, fresh provider re-verification required, never self, never an admin account. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminTakedown",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin takedown overlay",
-    "reason": "App-side administrator takedown. Console user/post/circle status overlays are retired with HTTP 410; no takedown counterpart is claimed."
+    "disposition": "native-operation",
+    "counterpart": "Planned: content takedown native operation",
+    "reason": "Admin takedown writes a contentTakedowns row with source admin, the same model the app uses, and ends a stream if the target is live. Reversible through restore. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminUnsuspend",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin account reinstatement",
-    "reason": "App-side administrator reinstatement. Console user.status is retired, so no reinstatement path exists."
+    "disposition": "native-operation",
+    "counterpart": "user.unsuspend (planned, pending executor approval)",
+    "reason": "Lifting a suspension mirrors safety.adminUnsuspend: the suspension record is removed and the change is audited. Owner or admin only, fresh provider re-verification required. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.report",
