@@ -30,6 +30,7 @@ type ParsedUpdateInput = {
   circleId: number;
   caseId: number;
   action: ReviewHandoffAction;
+  assigneeOperatorId?: string;
 };
 
 type CircleAuthority = {
@@ -87,26 +88,59 @@ export function parseReviewHandoffListInput(input: unknown): ParsedListInput {
   };
 }
 
-/** Parses only a self-claim or self-release; callers cannot supply an operator identity. */
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Parses a claim, a release, or an assignment to a named teammate. Claim and
+ * release are self-only: callers cannot supply an identity. Assignment takes
+ * one candidate id, which the server validates against the database before
+ * anything is written.
+ */
 export function parseReviewHandoffUpdateInput(
   input: unknown
 ): ParsedUpdateInput {
+  const keys = isRecord(input) ? Object.keys(input) : [];
+  const allowed = (key: string) =>
+    key === "circleId" ||
+    key === "caseId" ||
+    key === "action" ||
+    key === "assigneeOperatorId";
   if (
     !isRecord(input) ||
-    Object.keys(input).length !== 3 ||
-    Object.keys(input).some(
-      key => key !== "circleId" && key !== "caseId" && key !== "action"
-    )
+    !["circleId", "caseId", "action"].every(key => keys.includes(key)) ||
+    keys.some(key => !allowed(key))
   ) {
     throw new AdminServiceError(400, "Invalid review handoff request");
   }
-  if (input.action !== "claim" && input.action !== "release") {
+  if (
+    input.action !== "claim" &&
+    input.action !== "release" &&
+    input.action !== "assign"
+  ) {
     throw new AdminServiceError(400, "Invalid review handoff action");
+  }
+  const hasAssignee = keys.includes("assigneeOperatorId");
+  if ((input.action === "assign") !== hasAssignee) {
+    throw new AdminServiceError(400, "Invalid review handoff request");
+  }
+  let assigneeOperatorId: string | undefined;
+  if (hasAssignee) {
+    if (
+      typeof input.assigneeOperatorId !== "string" ||
+      !UUID_PATTERN.test(input.assigneeOperatorId)
+    )
+      throw new AdminServiceError(
+        400,
+        "Choose a reviewer to assign the case to"
+      );
+    assigneeOperatorId = input.assigneeOperatorId.toLowerCase();
   }
   return {
     circleId: sourceId(input.circleId, "circle identifier"),
     caseId: sourceId(input.caseId, "moderation case identifier"),
     action: input.action,
+    assigneeOperatorId,
   };
 }
 
@@ -411,6 +445,122 @@ export const REVIEW_HANDOFF_MAX_OPEN_CLAIMS = 25;
  * operator-initiated write with no audit trail, which made the audit log an
  * incomplete account of who touched the review queue.
  */
+/**
+ * Hands a case to a named reviewer. The actor must already be able to review the
+ * case (checked above). The assignee is checked on her own standing: an active,
+ * non-analyst operator who is an owner or moderator of this circle, and not the
+ * subject of the case. Her live session is not required here because a handoff
+ * grants nothing; she is re-checked in full when she acts on the case.
+ */
+async function assignReviewCase(
+  client: AdminQueryClient,
+  authority: CircleAuthority & {
+    operatorId: string;
+    name: string;
+    role: string;
+  },
+  parsed: ParsedUpdateInput,
+  existingRow: Record<string, unknown> | null,
+  requestId: string | undefined
+): Promise<ReviewHandoffUpdateResponse> {
+  const assigneeId = parsed.assigneeOperatorId;
+  if (!assigneeId) {
+    throw new AdminServiceError(400, "Choose a reviewer to assign the case to");
+  }
+  if (assigneeId === authority.operatorId) {
+    throw new AdminServiceError(
+      400,
+      "To take a case yourself, claim it instead of assigning it"
+    );
+  }
+  const currentAssignee =
+    typeof existingRow?.assignee_operator_id === "string"
+      ? existingRow.assignee_operator_id
+      : null;
+  if (currentAssignee && currentAssignee !== authority.operatorId) {
+    throw new AdminServiceError(
+      409,
+      "This case is already claimed by another reviewer. They need to release it first"
+    );
+  }
+
+  // Routed through the installer-owned routine: the runtime role cannot read
+  // moderation cases directly, and the subject rule needs the case row.
+  let candidate: { rows: Array<Record<string, unknown>> };
+  try {
+    candidate = await client.query(
+      `SELECT circles_admin.review_assignee_name($1::uuid, $2::int, $3::int) AS name`,
+      [assigneeId, parsed.circleId, parsed.caseId]
+    );
+  } catch (error) {
+    // Migration 0009 not applied yet: refuse clearly rather than failing as a
+    // generic server error. Nothing is written.
+    if ((error as PgConcurrencyError).code === "42883")
+      throw new AdminServiceError(
+        503,
+        "Case assignment is not available until its migration is applied"
+      );
+    throw error;
+  }
+  const assigneeName = candidate.rows[0]?.name;
+  if (typeof assigneeName !== "string") {
+    // One message for every reason, so the response does not reveal which
+    // condition failed for a given operator.
+    throw new AdminServiceError(403, "That reviewer cannot take this case");
+  }
+
+  const openClaims = await client.query(
+    `SELECT count(*)::int AS total
+       FROM circles_admin.review_handoffs
+      WHERE assignee_operator_id = $1::uuid`,
+    [assigneeId]
+  );
+  if (
+    Number(openClaims.rows[0]?.total ?? 0) >= REVIEW_HANDOFF_MAX_OPEN_CLAIMS
+  ) {
+    throw new AdminServiceError(
+      429,
+      "That reviewer already holds the maximum number of claimed cases"
+    );
+  }
+
+  // The runtime role may insert and delete handoff rows but not update them, by
+  // design. Reassigning a case the actor already holds is therefore a delete of
+  // their own row and an insert, in this transaction, under the case lock.
+  if (currentAssignee === authority.operatorId) {
+    await client.query(
+      `DELETE FROM circles_admin.review_handoffs
+        WHERE case_id = $1::int AND assignee_operator_id = $2::uuid`,
+      [parsed.caseId, authority.operatorId]
+    );
+  }
+  const claimedAt = await client.query(
+    `INSERT INTO circles_admin.review_handoffs (case_id, circle_id, assignee_operator_id)
+     VALUES ($1::int, $2::int, $3::uuid)
+     RETURNING claimed_at`,
+    [parsed.caseId, parsed.circleId, assigneeId]
+  );
+
+  await recordHandoffAudit(
+    client,
+    authority,
+    requestId,
+    "review_handoff.assign",
+    parsed
+  );
+  return {
+    action: "assign",
+    idempotent: false,
+    item: {
+      caseId: String(parsed.caseId),
+      circleId: String(parsed.circleId),
+      assigneeName,
+      claimedByCurrentActor: false,
+      claimedAt: dateString(claimedAt.rows[0].claimed_at),
+    },
+  };
+}
+
 async function recordHandoffAudit(
   client: AdminQueryClient,
   authority: CircleAuthority & {
@@ -419,7 +569,8 @@ async function recordHandoffAudit(
     role: string;
   },
   requestId: string | undefined,
-  action: "review_handoff.claim" | "review_handoff.release",
+  action:
+    "review_handoff.claim" | "review_handoff.release" | "review_handoff.assign",
   parsed: { caseId: number; circleId: number }
 ): Promise<void> {
   await client.query(
@@ -503,6 +654,16 @@ export async function updateReviewHandoff(
       const existingRow = existing.rows[0];
       const sameClaimer =
         existingRow?.assignee_operator_id === authority.operatorId;
+
+      if (parsed.action === "assign") {
+        return assignReviewCase(
+          client,
+          authority,
+          parsed,
+          existingRow ?? null,
+          requestId
+        );
+      }
 
       if (parsed.action === "claim") {
         if (existingRow && !sameClaimer) {
