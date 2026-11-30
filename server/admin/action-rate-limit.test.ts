@@ -117,8 +117,9 @@ beforeEach(() => {
     tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
   });
   spies.verifySupabaseStepUpToken.mockResolvedValue({
-    authUserId: actor.openId,
+    authUserId: "33333333-3333-4333-8333-333333333333",
     providerSessionId: "22222222-2222-4222-8222-222222222222",
+    tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
     issuedAt: new Date("2099-01-01T00:00:00.000Z"),
   });
   spies.parse.mockReturnValue({
@@ -131,7 +132,11 @@ beforeEach(() => {
     idempotent: false,
     enforcement: "not-applicable",
   });
-  spies.pool.mockReturnValue({});
+  // The step-up bearer resolves to the acting operator through the
+  // owner-defined lookup, keyed on the provider session rather than openId.
+  spies.pool.mockReturnValue({
+    query: vi.fn().mockResolvedValue({ rows: [{ id: actor.operatorId }] }),
+  });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -181,11 +186,30 @@ describe("per-actor action rate limiting", () => {
       );
       spies.verifySupabaseStepUpToken.mockImplementation(
         async (token: string) => ({
-          authUserId: token === "fresh-a" ? "open-id" : "open-id-2",
+          authUserId:
+            token === "fresh-a"
+              ? "33333333-3333-4333-8333-333333333333"
+              : "44444444-4444-4444-8444-444444444444",
           providerSessionId: "22222222-2222-4222-8222-222222222222",
+          tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
           issuedAt: new Date("2099-01-01T00:00:00.000Z"),
         })
       );
+      // Each bearer resolves to the operator that presented it.
+      spies.pool.mockReturnValue({
+        query: vi
+          .fn()
+          .mockImplementation(async (_sql: string, values: unknown[]) => ({
+            rows: [
+              {
+                id:
+                  values[0] === "33333333-3333-4333-8333-333333333333"
+                    ? actor.operatorId
+                    : secondActor.operatorId,
+              },
+            ],
+          })),
+      });
 
       const post = async (suffix: string) =>
         (

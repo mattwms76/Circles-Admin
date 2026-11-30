@@ -9,6 +9,7 @@ const spies = vi.hoisted(() => ({
   execute: vi.fn(),
   parse: vi.fn(),
   pool: vi.fn(),
+  poolQuery: vi.fn(),
 }));
 
 vi.mock("../_core/sdk", () => ({
@@ -128,7 +129,10 @@ beforeEach(() => {
     idempotent: false,
     enforcement: "not-applicable",
   });
-  spies.pool.mockReturnValue({});
+  // The step-up branch resolves the bearer to an operator through the
+  // owner-defined lookup; default to the acting operator.
+  spies.poolQuery.mockResolvedValue({ rows: [{ id: actor.operatorId }] });
+  spies.pool.mockReturnValue({ query: spies.poolQuery });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -237,7 +241,12 @@ describe("step-up authentication on sensitive admin actions", () => {
     spies.verify.mockResolvedValue({
       authUserId: "33333333-3333-4333-8333-333333333333",
       providerSessionId: "22222222-2222-4222-8222-222222222222",
+      tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
       issuedAt: new Date(),
+    });
+    // Someone else's live provider session resolves to their operator.
+    spies.poolQuery.mockResolvedValue({
+      rows: [{ id: "8b2e4f10-0000-4000-8000-000000000000" }],
     });
     await withServer(async base => {
       const response = await fetch(`${base}/api/admin/action`, {
@@ -269,6 +278,64 @@ describe("step-up authentication on sensitive admin actions", () => {
         undefined,
         { stepUpVerified: true }
       );
+    });
+  });
+  it("resolves the step-up bearer to the provisioned operator, not the openId", async () => {
+    // The verified auth user id is a Supabase UUID and never matches the
+    // operator's source openId; acceptance must come from the operator
+    // lookup, not from comparing those two identifiers.
+    spies.verify.mockResolvedValue({
+      authUserId: "44444444-4444-4444-8444-444444444444",
+      providerSessionId: "55555555-5555-4555-8555-555555555555",
+      tokenExpiresAt: new Date("2099-01-01T00:00:00.000Z"),
+      issuedAt: new Date(),
+    });
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(201);
+      expect(spies.poolQuery).toHaveBeenCalledWith(
+        expect.stringContaining("lookup_supabase_operator"),
+        [
+          "44444444-4444-4444-8444-444444444444",
+          "55555555-5555-4555-8555-555555555555",
+          new Date("2099-01-01T00:00:00.000Z"),
+        ]
+      );
+    });
+  });
+
+  it("rejects a bearer that resolves to a different operator", async () => {
+    spies.poolQuery.mockResolvedValue({
+      rows: [{ id: "9a1d9cbe-0000-4000-8000-000000000000" }],
+    });
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "someone-elses-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(401);
+      await expect(response.json()).resolves.toMatchObject({
+        error: STEP_UP_REJECTED_MESSAGE,
+      });
+      expect(spies.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rejects a bearer that maps to no active operator", async () => {
+    spies.poolQuery.mockResolvedValue({ rows: [] });
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "orphaned-token" }),
+        body: JSON.stringify(actionBody),
+      });
+      expect(response.status).toBe(401);
+      expect(spies.execute).not.toHaveBeenCalled();
     });
   });
 });
