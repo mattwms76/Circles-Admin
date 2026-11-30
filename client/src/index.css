@@ -3942,3 +3942,86 @@ textarea.input {
   border-radius: 4px;
   margin-right: 2px;
 }
+
+/* Trend controls: a range and bucket switch that reads as one control group. */
+.trend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: #fff;
+}
+.segmented button {
+  height: var(--control-h);
+  padding: 0 12px;
+  font-size: var(--text-12);
+  font-weight: 500;
+  color: var(--foreground);
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--border);
+  cursor: pointer;
+}
+.segmented button:last-child {
+  border-right: 0;
+}
+.segmented button.is-active {
+  background: var(--muted);
+  font-weight: 600;
+}
+.segmented button:disabled {
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+.segmented button:focus-visible,
+.trend-bar-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.trend-bar-button {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.trend-bar-button.is-picked .trend-bar {
+  background: var(--primary);
+}
+.trend-bar-button .trend-bar-track {
+  width: 100%;
+}
+.trend-drill {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.trend-drill h3 {
+  font-size: var(--text-14);
+  margin: 0 0 8px;
+}
+.trend-drill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.trend-drill-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--text-13);
+}
+.trend-drill-list a {
+  font-weight: 600;
+  color: var(--foreground);
+}

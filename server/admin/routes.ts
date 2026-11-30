@@ -39,7 +39,11 @@ import {
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
 import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
-import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
+import {
+  fillHistoryDays,
+  loadModerationDecisions,
+  loadModerationHistory,
+} from "./moderation-history";
 import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
 import {
   createSavedView,
@@ -667,11 +671,34 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      const history = await loadModerationHistory(pool, actor, req.query.days);
+      const history = await loadModerationHistory(
+        pool,
+        actor,
+        req.query.days,
+        req.query.bucket
+      );
       noStore(res).json({
         ...history,
         days: fillHistoryDays(history),
       });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/moderation-history/decisions", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(
+        await loadModerationDecisions(
+          pool,
+          actor,
+          req.query.day,
+          req.query.bucket
+        )
+      );
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
