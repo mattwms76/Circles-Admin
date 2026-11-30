@@ -420,7 +420,10 @@ describe("admin-local snapshot projection", () => {
       call.sql.includes("JOIN circles_admin.sessions s")
     );
     expect(authority?.sql).toContain("s.app_id = $4");
-    expect(authority?.sql).toContain("FOR UPDATE OF o, s");
+    // Read projections take a shared lock: they must exclude a concurrent
+    // revoke or role change, but not each other.
+    expect(authority?.sql).toContain("FOR SHARE OF o, s");
+    expect(authority?.sql).not.toContain("FOR UPDATE OF o, s");
     expect(authority?.values).toEqual([
       actor.operatorId,
       actor.openId,

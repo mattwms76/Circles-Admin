@@ -152,7 +152,9 @@ async function requireCurrentControlOperator(
         AND s.expires_at > now()
         AND o.status = 'active'
       LIMIT 1
-      FOR UPDATE OF o, s`,
+      -- Shared, not exclusive: this is a read-only authorization projection and
+      -- many operators read the control pages at once.
+      FOR SHARE OF o, s`,
     [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const role = text(current[0]?.role);
