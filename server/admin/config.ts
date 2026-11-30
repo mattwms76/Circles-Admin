@@ -236,6 +236,35 @@ export function isAllowedAdminOrigin(
 }
 
 /**
+ * Origins permitted to embed the console in a frame. This is an explicit
+ * deployment decision: the console holds live administrative authority, so
+ * framing is deny-by-default. Only `CIRCLES_ADMIN_FRAME_ANCESTORS` (a comma
+ * separated list of exact https origins) may widen it, and every entry is
+ * validated before use. Cross-site Preview embedding must therefore be opted
+ * into per deployment instead of being allowed for every site.
+ */
+export function configuredFrameAncestors(
+  env: Environment = process.env
+): string[] {
+  const entries = (env.CIRCLES_ADMIN_FRAME_ANCESTORS ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean);
+  const allowed: string[] = [];
+  for (const entry of entries) {
+    const origin = exactOrigin(entry);
+    if (!origin) {
+      // A malformed entry must never silently degrade to allowing framing.
+      throw new Error(
+        "CIRCLES_ADMIN_FRAME_ANCESTORS must contain exact https origins"
+      );
+    }
+    allowed.push(origin);
+  }
+  return ["'self'", ...allowed];
+}
+
+/**
  * HSTS is an explicit public deployment decision. It is never inferred from a
  * proxy-facing request, a forwarding header, NODE_ENV, or an internal socket.
  * Requiring membership in the origin allowlist prevents a stray unrelated URL

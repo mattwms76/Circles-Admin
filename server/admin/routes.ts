@@ -60,11 +60,7 @@ import {
   createActionRateLimiter,
   rejectActionBudget,
 } from "./action-rate-limit";
-import {
-  actionRequiresStepUp,
-  presentedStepUpToken,
-  stepUpOperatorId,
-} from "./step-up";
+import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
@@ -146,6 +142,35 @@ function errorResponse(req: Request, res: Response, error: unknown): void {
 
 async function actorFor(req: Request) {
   return sdk.authenticateAdminRequest(req);
+}
+
+/**
+ * Resolves a verified step-up bearer to the operator it belongs to. Uses the
+ * owner-defined lookup sign-in already relies on, so the binding is checked
+ * against the live mapping, operator status, provider session and aal2 — not
+ * against an identifier the client can choose. Returns null when the bearer
+ * maps to no active operator.
+ */
+async function lookupStepUpOperator(
+  pool: NonNullable<ReturnType<typeof getAdminPool>>,
+  verification: {
+    authUserId: string;
+    providerSessionId: string;
+    tokenExpiresAt: Date;
+  }
+): Promise<{ operatorId: string } | null> {
+  const result = await pool.query(
+    `SELECT id::text AS id
+     FROM circles_admin.lookup_supabase_operator($1::uuid, $2::uuid, $3::timestamptz)
+     LIMIT 1`,
+    [
+      verification.authUserId,
+      verification.providerSessionId,
+      verification.tokenExpiresAt,
+    ]
+  );
+  const row = result.rows[0];
+  return row && typeof row.id === "string" ? { operatorId: row.id } : null;
 }
 
 function rawActionType(body: unknown): unknown {
@@ -501,6 +526,8 @@ export function registerAdminRoutes(app: Express): void {
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
       if (
         actionRequiresStepUp(
           typeof actionType === "string" ? actionType : undefined
@@ -515,26 +542,20 @@ export function registerAdminRoutes(app: Express): void {
         } catch {
           throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
         }
-        if (
+        // The bearer must belong to the acting operator. `authUserId` is the
+        // Supabase auth UUID, which is NOT the operator's source openId, so the
+        // two cannot be compared directly: resolve the provider session to the
+        // provisioned operator through the same owner-checked lookup sign-in
+        // uses, then require that operator to be the one making this request.
+        const bound =
           !verification ||
           typeof verification.authUserId !== "string" ||
           typeof verification.providerSessionId !== "string" ||
-          !(verification.tokenExpiresAt instanceof Date)
-        )
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
-        // Bind the bearer to THIS operator through the provisioned subject
-        // mapping, never by comparing the Supabase UUID with actor.openId: the
-        // operator's open_id is the Circles app identity and is a different
-        // string by design, so a direct comparison rejected every operator.
-        const stepUpPool = getAdminPool();
-        if (!stepUpPool) throw new AdminDatabaseUnavailableError();
-        let boundOperatorId: string | null;
-        try {
-          boundOperatorId = await stepUpOperatorId(stepUpPool, verification);
-        } catch {
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
-        }
-        if (!actor.operatorId || boundOperatorId !== actor.operatorId)
+          !(verification.tokenExpiresAt instanceof Date) ||
+          Number.isNaN(verification.tokenExpiresAt.getTime())
+            ? null
+            : await lookupStepUpOperator(pool, verification);
+        if (!bound || bound.operatorId !== actor.operatorId)
           throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
         stepUpVerified = true;
       }
@@ -542,8 +563,6 @@ export function registerAdminRoutes(app: Express): void {
         req.body,
         req.get("x-request-id") ?? undefined
       );
-      const pool = getAdminPool();
-      if (!pool) throw new AdminDatabaseUnavailableError();
       const result = await executeAdminAction(
         pool,
         actor,
