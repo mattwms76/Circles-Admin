@@ -38,7 +38,11 @@ import {
 
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
-import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
+import {
+  checkAndAlertPosture,
+  evaluatePostureAlerts,
+  sendPostureDigest,
+} from "./posture-alerts";
 import {
   fillHistoryDays,
   loadModerationDecisions,
@@ -792,6 +796,26 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       const alerts = await checkAndAlertPosture(pool, actor);
       noStore(res).json({ alerts });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  // Daily summary for a channel that reads posture on a schedule. Operator
+  // authenticated and budgeted like other outbound actions, so it cannot be
+  // used to flood the channel.
+  app.post("/api/admin/posture/digest", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const posture = await loadSystemPosture(pool, actor);
+      noStore(res).json({ sent: sendPostureDigest(posture) });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
