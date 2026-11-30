@@ -52,7 +52,7 @@ class DrillSafetyTests(unittest.TestCase):
                     'CIRCLES_ADMIN_DATABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY',
                     'PGPASSWORD', 'PGHOST', 'INTEROP_DB_PASSWORD',
                     'VITE_SUPABASE_URL', 'OAUTH_SECRET', 'JWT_SECRET',
-                    'MANUS_JWT_SECRET', 'MANUS_OAUTH_API_URL'):
+                    'CIRCLES_ADMIN_SESSION_SECRET', 'CIRCLES_ADMIN_OAUTH_API_URL'):
             with self.subTest(key=key):
                 output = self.assert_refused(
                     {'CIRCLES_ADMIN_LOCAL_INTEROP': '1', key: 'do-not-echo-credential'},

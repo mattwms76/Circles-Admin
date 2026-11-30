@@ -271,8 +271,8 @@ describe("Supabase admin provider validation", () => {
 
   it("re-looks up and binds a mapped provider session in one mocked transaction", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.stubEnv("MANUS_PROJECT_ID", "unit-admin-project");
-    vi.stubEnv("MANUS_JWT_SECRET", "unit-only-session-secret");
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", "unit-admin-project");
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", "unit-only-session-secret");
     const providerExpiry = new Date(Date.now() + 2 * 60 * 60_000);
     const query = vi.fn(async (sql: string, _values?: readonly unknown[]) => {
       if (sql.includes("lookup_supabase_operator")) {
@@ -282,7 +282,7 @@ describe("Supabase admin provider validation", () => {
               id: "8fdd41e4-86ba-4c8b-92f6-e28cec66574d",
               name: "Operator",
               email: "operator@example.test",
-              open_id: "existing-manus-operator",
+              open_id: "existing-admin-operator",
               role: "admin",
               status: "active",
             },
@@ -397,7 +397,7 @@ describe("Supabase admin exchange HTTP surface", () => {
         isPlatformAdmin: true,
         name: "Operator",
         role: "admin",
-        openId: "existing-manus-operator",
+        openId: "existing-admin-operator",
         sessionFingerprint: "f".repeat(64),
         expiresAt,
       },
@@ -427,7 +427,7 @@ describe("Supabase admin exchange HTTP surface", () => {
           id: "17",
           name: "Operator",
           role: "admin",
-          openId: "existing-manus-operator",
+          openId: "existing-admin-operator",
         },
         expiresAt: expiresAt.toISOString(),
       });

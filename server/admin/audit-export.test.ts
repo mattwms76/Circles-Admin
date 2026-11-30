@@ -5,7 +5,7 @@ const CURSOR_TEST_SECRET = "cursor-test-secret-0123456789abcdef";
 
 beforeEach(() => {
   // Cursor keys derive from the server-only signing secret.
-  vi.stubEnv("MANUS_JWT_SECRET", CURSOR_TEST_SECRET);
+  vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", CURSOR_TEST_SECRET);
 });
 afterEach(() => {
   vi.unstubAllEnvs();

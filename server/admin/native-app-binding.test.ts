@@ -140,7 +140,7 @@ function successfulNativeResponder(sql: string): Row[] {
 }
 
 beforeEach(() => {
-  vi.stubEnv("MANUS_PROJECT_ID", OWN_APP_ID);
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", OWN_APP_ID);
 });
 
 afterEach(() => {
@@ -260,7 +260,7 @@ describe("native application binding", () => {
   });
 
   it("fails closed before connecting when the server has no application ID", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", "");
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", "");
     const { pool, client } = poolFor(() => []);
 
     await expect(

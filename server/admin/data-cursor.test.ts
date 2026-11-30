@@ -10,7 +10,10 @@ import { AdminServiceError } from "./service";
 
 beforeEach(() => {
   // Cursor keys derive from the server-only signing secret.
-  vi.stubEnv("MANUS_JWT_SECRET", "cursor-test-secret-0123456789abcdef");
+  vi.stubEnv(
+    "CIRCLES_ADMIN_SESSION_SECRET",
+    "cursor-test-secret-0123456789abcdef"
+  );
 });
 afterEach(() => {
   vi.unstubAllEnvs();

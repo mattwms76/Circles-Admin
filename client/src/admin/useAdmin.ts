@@ -6,7 +6,6 @@ import { STEP_UP_MESSAGES } from "@shared/const";
 import { applyDemoAction, createDemo } from "./demo";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
-const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 export const LOGOUT_REVOCATION_TIMEOUT_MS = 5_000;
 
 function demoStorage(): Storage | null {
@@ -50,7 +49,6 @@ function loadDemo(): AdminSnapshot {
 
 function removeLegacyAuthStorage() {
   try {
-    sessionStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
   } catch {
     /* Cookie authentication remains available when browser storage is blocked. */
   }

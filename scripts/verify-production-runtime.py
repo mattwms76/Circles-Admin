@@ -97,7 +97,7 @@ try:
         check('runtime remains database-unconfigured', code == 200 and json.loads(body)['configured'] is False)
         code, _, _ = request('/api/admin/schema')
         check('private schema route remains unauthorized', code == 401)
-        code, _, body = request('/manus-routes.json')
+        code, _, body = request('/circles-admin-routes.json')
         check('route manifest is served as JSON with eleven routes', code == 200 and len(json.loads(body)['routes']) == 11)
         code, headers, body = request('/')
         csp = headers.get('Content-Security-Policy', '')

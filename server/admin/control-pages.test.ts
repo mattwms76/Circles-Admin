@@ -12,7 +12,7 @@ type Row = Record<string, unknown>;
 const CONTROL_PAGE_APP_ID = "circles-admin-control-page-unit";
 
 beforeEach(() => {
-  vi.stubEnv("MANUS_PROJECT_ID", CONTROL_PAGE_APP_ID);
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", CONTROL_PAGE_APP_ID);
 });
 
 afterEach(() => {

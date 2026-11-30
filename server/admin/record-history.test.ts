@@ -54,7 +54,7 @@ function poolFor(role: string) {
 
 beforeEach(() => {
   // The control-plane projection binds the durable session to the app id.
-  vi.stubEnv("MANUS_PROJECT_ID", "circles-admin-history-test");
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", "circles-admin-history-test");
 });
 afterEach(() => vi.unstubAllEnvs());
 

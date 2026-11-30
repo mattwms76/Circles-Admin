@@ -6,7 +6,7 @@ Authorized project **Circles**, reference `vvclcsqletcxzoaayqzq`, region `eu-wes
 
 | Schema          | Tables | Scope                                                            |
 | --------------- | -----: | ---------------------------------------------------------------- |
-| `circles_app`   |     27 | **Selected** current mobile integer/Manus model                  |
+| `circles_app`   |     27 | **Selected** current mobile integer/Circles Admin model          |
 | `public`        |     54 | Unselected alternate UUID/Supabase Auth model                    |
 | `private`       |      5 | Unselected supporting model                                      |
 | `circles_admin` |      0 | Proposed separate administrator control plane, not yet installed |

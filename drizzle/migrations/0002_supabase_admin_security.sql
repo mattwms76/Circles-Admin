@@ -55,7 +55,7 @@ REVOKE CREATE ON SCHEMA circles_admin FROM PUBLIC, anon, authenticated,
   circles_admin_runtime, circles_admin_native_executor;
 
 -- A mapping is provisioned/revoked only by the database owner. It intentionally
--- does not change an operator's Manus open_id or the selected source identity.
+-- does not change an operator's operator open_id or the selected source identity.
 CREATE TABLE IF NOT EXISTS circles_admin.auth_subjects (
   auth_user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   operator_id uuid NOT NULL UNIQUE REFERENCES circles_admin.operators(id) ON DELETE RESTRICT,
@@ -77,9 +77,9 @@ CREATE INDEX IF NOT EXISTS circles_admin_supabase_sessions_subject_idx
   ON circles_admin.supabase_sessions (auth_user_id, provider_session_id);
 
 -- The durable session tag prevents a deleted/missing binding from silently
--- becoming an ordinary Manus session. Existing durable sessions remain manus.
+-- becoming an ordinary operator session. Existing durable sessions keep their recorded provider.
 ALTER TABLE circles_admin.sessions
-  ADD COLUMN IF NOT EXISTS auth_provider varchar(16) NOT NULL DEFAULT 'manus';
+  ADD COLUMN IF NOT EXISTS auth_provider varchar(16) NOT NULL DEFAULT 'email';
 DO $session_provider_check$
 BEGIN
   IF NOT EXISTS (
@@ -90,7 +90,7 @@ BEGIN
   ) THEN
     ALTER TABLE circles_admin.sessions
       ADD CONSTRAINT circles_admin_sessions_auth_provider_check
-      CHECK (auth_provider IN ('manus', 'supabase'));
+      CHECK (auth_provider IN ('email', 'supabase'));
   END IF;
 END;
 $session_provider_check$;
@@ -176,10 +176,10 @@ DROP POLICY IF EXISTS circles_admin_runtime_sessions_update ON circles_admin.ses
 CREATE POLICY circles_admin_runtime_sessions_select ON circles_admin.sessions
   FOR SELECT TO circles_admin_runtime USING (true);
 CREATE POLICY circles_admin_runtime_sessions_insert ON circles_admin.sessions
-  FOR INSERT TO circles_admin_runtime WITH CHECK (auth_provider = 'manus');
+  FOR INSERT TO circles_admin_runtime WITH CHECK (auth_provider = 'email');
 CREATE POLICY circles_admin_runtime_sessions_update ON circles_admin.sessions
   FOR UPDATE TO circles_admin_runtime USING (true)
-  WITH CHECK (auth_provider IN ('manus', 'supabase'));
+  WITH CHECK (auth_provider IN ('email', 'supabase'));
 
 DROP POLICY IF EXISTS circles_admin_runtime_audit_select ON circles_admin.audit;
 DROP POLICY IF EXISTS circles_admin_runtime_audit_insert ON circles_admin.audit;
@@ -397,7 +397,7 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_session.auth_provider <> 'manus' THEN
+  IF v_session.auth_provider <> 'email' THEN
     RAISE EXCEPTION 'SUPABASE_BINDING_FORBIDDEN durable session provider state is invalid'
       USING ERRCODE = 'P0001';
   END IF;
@@ -411,7 +411,7 @@ BEGIN
   UPDATE circles_admin.sessions
   SET auth_provider = 'supabase'
   WHERE fingerprint = p_fingerprint
-    AND auth_provider = 'manus';
+    AND auth_provider = 'email';
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'SUPABASE_BINDING_FORBIDDEN durable session provider state changed concurrently'
@@ -434,7 +434,7 @@ AS $allowed$
       AND s.revoked_at IS NULL
       AND s.expires_at > now()
       AND (
-        s.auth_provider = 'manus'
+        s.auth_provider = 'email'
         OR (
           s.auth_provider = 'supabase'
           AND EXISTS (
@@ -466,7 +466,7 @@ AS $allowed$
   )
 $allowed$;
 
--- Session reads are the durable revocation enforcement point. Existing Manus
+-- Session reads are the durable revocation enforcement point. Existing operator
 -- sessions remain visible only while live; a tagged Supabase session requires a
 -- currently valid mapping, provider user/session, AAL2 and both expiries. The
 -- postgres-owned helper avoids recursive RLS; only the two backend roles have EXECUTE.

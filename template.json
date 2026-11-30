@@ -19,8 +19,6 @@
     "server/auth.logout.test.ts"
   ],
   "source": {
-    "repository": "manus-ai/manus-sandbox",
-    "commit": "96caae59caace79529e4b3c3a32234cddd3e8411",
-    "path": "sandbox/templates/web-dev-templates/templates/web-db-user"
+    "description": "Initial Expo web application scaffold; superseded by this repository."
   }
 }

@@ -767,7 +767,7 @@ export function Console() {
                   }
                 }}
               >
-                Sign in with Manus
+                Sign in with Circles Admin
                 <ExternalLink size={14} />
               </button>
             </div>

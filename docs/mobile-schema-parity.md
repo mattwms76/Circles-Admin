@@ -2,7 +2,7 @@
 
 ## Verified scope
 
-The selected model is **`circles_app` only**, in Supabase project `vvclcsqletcxzoaayqzq`. The alternate `public`/`private` UUID models are not administered or merged with the mobile app’s integer/Manus identities.
+The selected model is **`circles_app` only**, in Supabase project `vvclcsqletcxzoaayqzq`. The alternate `public`/`private` UUID models are not administered or merged with the mobile app’s integer/operator identities.
 
 The metadata-only inspection on 24 October 2026 captures **27 tables, 183 columns, eight enums, 95 table constraints and 70 indexes**. The generated contract includes actual PostgreSQL types, nullability, defaults, identity attributes, varchar bounds, enum values, foreign keys, unique/check constraints and RLS definitions. `NOT VALID` constraints remain identified as unvalidated; they do not prove historical-row validity.
 

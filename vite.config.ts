@@ -10,7 +10,7 @@ import { publicPlatformScript } from "./server/_core/publicConfig";
 // serving this path dynamically when the application server is selected.
 function vitePluginPublicPlatformConfig(): Plugin {
   return {
-    name: "manus-public-platform-config",
+    name: "circles-admin-public-platform-config",
     configureServer(server) {
       server.middlewares.use("/api/platform/config.js", (_req, res) => {
         res.setHeader("Content-Type", "application/javascript");
@@ -52,15 +52,7 @@ export default defineConfig({
   },
   server: {
     host: true,
-    allowedHosts: [
-      ".manuspre.computer",
-      ".manus.computer",
-      ".manus-asia.computer",
-      ".manuscomputer.ai",
-      ".manusvm.computer",
-      "localhost",
-      "127.0.0.1",
-    ],
+    allowedHosts: ["localhost", "127.0.0.1"],
     fs: {
       strict: true,
       deny: ["**/.*"],

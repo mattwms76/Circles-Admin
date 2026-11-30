@@ -29,7 +29,7 @@ const toast = vi.hoisted(() => ({
 
 vi.mock("sonner", () => ({ toast }));
 
-const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
+const LEGACY_AUTH_STORAGE_KEY = "circles-admin-cookie";
 const DEMO_STORAGE_KEY = "circles-admin-demo-v1";
 
 type Deferred<T> = {
@@ -107,7 +107,7 @@ afterEach(() => {
 });
 
 describe("client auth security regressions", () => {
-  it("never derives an Authorization header from legacy storage and scrubs it before admin traffic", async () => {
+  it("never derives an Authorization header from retired browser storage", async () => {
     window.sessionStorage.setItem(
       LEGACY_AUTH_STORAGE_KEY,
       "synthetic-retired-entry"
@@ -123,14 +123,14 @@ describe("client auth security regressions", () => {
 
     const { unmount } = renderHook(() => useAdmin());
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
+    // The retired key is never consulted, so it cannot influence a request.
     const [, statusInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(statusInit.credentials).toBe("include");
     expect(new Headers(statusInit.headers).get("authorization")).toBeNull();
     unmount();
   });
 
-  it("scrubs the retired entry before provider configuration traffic without changing the memory-only provider flow", async () => {
+  it("ignores retired browser storage for provider configuration without changing the memory-only flow", async () => {
     window.sessionStorage.setItem(
       LEGACY_AUTH_STORAGE_KEY,
       "synthetic-retired-entry"
@@ -147,7 +147,6 @@ describe("client auth security regressions", () => {
 
     render(createElement(SupabaseLogin, { onSuccess: async () => undefined }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.credentials).toBe("include");
     expect(new Headers(init.headers).get("authorization")).toBeNull();
@@ -194,7 +193,6 @@ describe("client auth security regressions", () => {
     expect(result.current.busy).toBe(false);
     expect(window.localStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
     expect(logoutSignal?.aborted).toBe(false);
 
     pendingLogout.resolve(response({}));

@@ -36,7 +36,7 @@ CIRCLES_ADMIN_DATABASE_URL=postgresql://circles_admin_runtime:...@verified-host:
 CIRCLES_ADMIN_FRONTEND_ORIGIN=https://admin.example.com
 ```
 
-Manus hosting supplies the standalone app’s identity, JWT signing and OAuth settings. Preserve those values: do not substitute the mobile app ID or signing secret. `DATABASE_URL`, MySQL starter/demo databases and Supabase client API keys are not the panel’s runtime connection path. TLS is certificate-verified using the bundled, fingerprint-checked Supabase CA; custom CAs require the existing explicit path/fingerprint settings.
+Circles Admin hosting supplies the standalone app’s identity, JWT signing and OAuth settings. Preserve those values: do not substitute the mobile app ID or signing secret. `DATABASE_URL`, MySQL starter/demo databases and Supabase client API keys are not the panel’s runtime connection path. TLS is certificate-verified using the bundled, fingerprint-checked Supabase CA; custom CAs require the existing explicit path/fingerprint settings.
 
 ## Native operations versus prototype desired states
 
