@@ -841,6 +841,7 @@ export function Console() {
             fallback={<p className="page-note">Loading secure sign-in…</p>}
           >
             <SupabaseLogin
+              verifyOnly
               onSuccess={async () => {
                 await admin.connectLive();
               }}

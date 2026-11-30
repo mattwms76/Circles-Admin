@@ -16,6 +16,7 @@ import { withAuthAdmissionWork } from "../_core/rate-limit";
 import {
   exchangeSupabaseAccessToken,
   getSupabaseBrowserConfiguration,
+  verifySupabaseBearerOnly,
   SupabaseAdminAuthenticationError,
 } from "./supabase-auth";
 import {
@@ -179,6 +180,7 @@ export function registerAdminRoutes(app: Express): void {
       "/api/admin/action",
       "/api/admin/native-action",
       "/api/admin/supabase/session",
+      "/api/admin/supabase/verify",
       "/api/admin/audit/export",
       "/api/admin/sessions/revoke-others",
       "/api/admin/review-handoffs",
@@ -236,6 +238,34 @@ export function registerAdminRoutes(app: Express): void {
         },
         expiresAt: exchange.actor.expiresAt.toISOString(),
       });
+    } catch (error) {
+      errorResponse(req, res, error);
+    } finally {
+      admission.release();
+    }
+  });
+
+  app.post("/api/admin/supabase/verify", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    const admission = admitSignIn(clientAddress(req));
+    if (!admission.ok) {
+      noStore(res)
+        .status(429)
+        .set("Retry-After", String(admission.retryAfterSeconds))
+        .json({ error: "Administrative sign-in is temporarily unavailable" });
+      return;
+    }
+    try {
+      // No cookie, no durable session: the operator keeps the one they have.
+      await withAuthAdmissionWork(res, () =>
+        verifySupabaseBearerOnly(req.body?.accessToken)
+      );
+      noStore(res).json({ verified: true });
     } catch (error) {
       errorResponse(req, res, error);
     } finally {
