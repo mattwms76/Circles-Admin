@@ -358,7 +358,7 @@ async function executeAdminActionOnce(
   action: AdminAction,
   requestId: string,
   enforcementReady: boolean,
-  options: { stepUpVerified?: true }
+  options: { stepUpVerified?: true; stepUpWindow?: true }
 ): Promise<AdminActionResult> {
   if (isRetiredLiveAdminActionType(action.type)) {
     throw new AdminServiceError(
@@ -615,6 +615,7 @@ async function executeAdminActionOnce(
       actorRole: liveRole,
       requestId,
       ...(options.stepUpVerified ? { stepUpVerified: true as const } : {}),
+      ...(options.stepUpWindow ? { stepUpWindow: true as const } : {}),
     });
     const needsMobile = requiresMobileEnforcement(action);
     return {
@@ -682,7 +683,7 @@ export async function executeAdminAction(
   action: AdminAction,
   requestId: string,
   enforcementReady = isAdminEnforcementReady(),
-  options: { stepUpVerified?: true } = {}
+  options: { stepUpVerified?: true; stepUpWindow?: true } = {}
 ): Promise<AdminActionResult> {
   for (
     let attempt = 1;

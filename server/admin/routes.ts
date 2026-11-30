@@ -68,7 +68,13 @@ import {
   createActionRateLimiter,
   rejectActionBudget,
 } from "./action-rate-limit";
-import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
+import {
+  actionMayUseStepUpWindow,
+  actionRequiresStepUp,
+  consumeStepUpWindow,
+  grantStepUpWindow,
+  presentedStepUpToken,
+} from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
@@ -524,6 +530,9 @@ export function registerAdminRoutes(app: Express): void {
       // bearer; the sensitive-action alert then shows whether re-verification
       // accompanied the change.
       let stepUpVerified: true | undefined;
+      // Covered by a live window from an earlier verified step-up; used only when
+      // no token is presented at all.
+      let stepUpWindow: true | undefined;
       // Step-up: sensitive actions require a fresh MFA-proven provider token
       // on the request itself, not just a valid session cookie. Verification
       // happens after authentication so the bearer can be bound to the acting
@@ -536,14 +545,23 @@ export function registerAdminRoutes(app: Express): void {
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      if (
-        actionRequiresStepUp(
-          typeof actionType === "string" ? actionType : undefined
-        )
-      ) {
+      const stepUpAction =
+        typeof actionType === "string" ? actionType : undefined;
+      if (actionRequiresStepUp(stepUpAction)) {
         const stepUpToken = presentedStepUpToken(req);
-        if (!stepUpToken)
-          throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+        if (!stepUpToken) {
+          const covered =
+            actionMayUseStepUpWindow(stepUpAction) &&
+            (await consumeStepUpWindow(
+              pool,
+              actor.operatorId,
+              actor.sessionFingerprint
+            ));
+          if (!covered)
+            throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+          stepUpWindow = true;
+        }
+        if (stepUpToken) {
         let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
         try {
           verification = await verifySupabaseStepUpToken(stepUpToken);
@@ -566,6 +584,7 @@ export function registerAdminRoutes(app: Express): void {
         if (!bound || bound.operatorId !== actor.operatorId)
           throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
         stepUpVerified = true;
+        }
       }
       const parsed = parseActionRequest(
         req.body,
@@ -577,8 +596,13 @@ export function registerAdminRoutes(app: Express): void {
         parsed.action,
         parsed.requestId,
         undefined,
-        { stepUpVerified }
+        { stepUpVerified, stepUpWindow }
       );
+      // A fresh verification on a windowable action opens the window for the related
+      // actions that follow. A window-covered request never extends it.
+      if (stepUpVerified && actionMayUseStepUpWindow(stepUpAction)) {
+        await grantStepUpWindow(pool, actor.operatorId, actor.sessionFingerprint);
+      }
       noStore(res)
         .status(result.idempotent ? 200 : 201)
         .json({ requestId: parsed.requestId, result });
