@@ -28,6 +28,7 @@ import {
   Eye,
 } from "lucide-react";
 import { SystemPostureStrip } from "./SystemPostureStrip";
+import { ModerationTrend } from "./ModerationTrend";
 import { api, AdminApiError } from "@/admin/useAdmin";
 import type { SystemPosture } from "@shared/posture";
 import type { AdminReport, AdminSnapshot, AnalyticsPoint } from "@shared/admin";
@@ -342,6 +343,7 @@ export default function Dashboard({
           error={postureError}
         />
       ) : null}
+      {isLiveWorkspace ? <ModerationTrend /> : null}
       <div className="metric-grid">
         <Metric
           label={analyticsOnly ? "Member records" : "Total users"}
