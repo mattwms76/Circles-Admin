@@ -39,6 +39,7 @@ import {
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
 import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
+import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
 import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
 import {
   createSavedView,
@@ -637,6 +638,21 @@ export function registerAdminRoutes(app: Express): void {
       noStore(res)
         .status(200)
         .json(await bulkClaimHandoffs(pool, actor, req.body));
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/moderation-history", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const history = await loadModerationHistory(pool, actor, req.query.days);
+      noStore(res).json({
+        ...history,
+        days: fillHistoryDays(history),
+      });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
