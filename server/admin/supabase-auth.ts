@@ -262,8 +262,9 @@ export async function verifySupabaseAccessToken(
 export type SupabaseStepUpVerification = {
   authUserId: string;
   providerSessionId: string;
-  issuedAt: Date;
+  /** Expiry of the provider access token that carried the verification. */
   tokenExpiresAt: Date;
+  issuedAt: Date;
 };
 
 /**
@@ -294,8 +295,8 @@ export async function verifySupabaseStepUpToken(
   return {
     authUserId: providerSession.authUserId,
     providerSessionId: providerSession.providerSessionId,
-    issuedAt,
     tokenExpiresAt: providerSession.tokenExpiresAt,
+    issuedAt,
   };
 }
 
