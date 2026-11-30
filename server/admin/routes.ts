@@ -39,7 +39,7 @@ import {
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
 import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
-import { bulkResolveReports } from "./bulk";
+import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
 import {
   createSavedView,
   deleteSavedView,
@@ -613,6 +613,30 @@ export function registerAdminRoutes(app: Express): void {
           id: req.query.id,
         }),
       });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/bulk/handoffs", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res)
+        .status(200)
+        .json(await bulkClaimHandoffs(pool, actor, req.body));
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
