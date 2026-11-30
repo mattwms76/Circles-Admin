@@ -1,3 +1,4 @@
+import { stepUpHeaders } from "./step-up";
 import type {
   DecoratedSourceParityStatus,
   SourceParityDiagnostics,
@@ -299,12 +300,17 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           "Native source actions are unavailable in the metadata-only demo."
         );
       }
+      // Only suspension carries the fresh provider token. Other native
+      // operations never send it.
+      const needsStepUp =
+        action.type === "user.suspend" || action.type === "user.unsuspend";
       return adminDataFetch<NativeResult>("/api/admin/native-action", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-circles-admin": "1",
           "x-request-id": requestId,
+          ...(needsStepUp ? stepUpHeaders() : {}),
         },
         body: JSON.stringify(action),
       });
