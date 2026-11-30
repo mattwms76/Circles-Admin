@@ -19,6 +19,7 @@ import {
   toneForStatus,
   useIdentityReset,
 } from "./shared";
+import { RecordHistory } from "@/admin/RecordHistory";
 
 export function UsersPage({
   data,
@@ -306,6 +307,7 @@ export function UsersPage({
               </div>
             </div>
             <div className="divider" />
+            <RecordHistory targetKind="user" targetId={detail.id} />
             {selfDetail ? (
               <p className="page-note">
                 You cannot change your own account from the administrator
@@ -357,6 +359,7 @@ export function UsersPage({
                   : "Reinstate account"}
               </button>
             </div>
+            <div className="divider" />
           </>
         ) : null}
       </DetailDialog>

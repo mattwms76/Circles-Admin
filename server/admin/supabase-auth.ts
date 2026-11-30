@@ -310,6 +310,25 @@ export type SupabaseSessionExchange = {
  * provider bearer is never returned, persisted by this module, or accepted by
  * the Manus/admin bearer authentication path.
  */
+/**
+ * Verifies a provider bearer without exchanging it for a durable session.
+ *
+ * The step-up dialog used to run the full exchange, so every re-verification
+ * minted another durable session and left the previous one live: sessions piled
+ * up and a hijacked tab accumulated them. Step-up only needs to prove the
+ * provider identity right now, so it verifies and returns the actor, and the
+ * caller keeps using the session it already has.
+ */
+export async function verifySupabaseBearerOnly(
+  accessToken: unknown,
+  /** Injectable for tests; production always uses the real provider path. */
+  verify: typeof verifySupabaseStepUpToken = verifySupabaseStepUpToken
+): Promise<SupabaseStepUpVerification> {
+  const publicConfig = getSupabaseBrowserConfiguration();
+  if (!publicConfig.enabled) throw new SupabaseAdminAuthenticationError();
+  return verify(accessToken);
+}
+
 export async function exchangeSupabaseAccessToken(
   accessToken: unknown
 ): Promise<SupabaseSessionExchange> {

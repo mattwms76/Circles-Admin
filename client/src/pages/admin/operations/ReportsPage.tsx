@@ -20,6 +20,14 @@ import {
   toneForStatus,
   useIdentityReset,
 } from "./shared";
+import { api } from "@/admin/useAdmin";
+import { toast } from "sonner";
+import { RecordHistory } from "@/admin/RecordHistory";
+import {
+  REPORT_HOTKEY_HELP,
+  nextFocusedIndex,
+  reportHotkeyFor,
+} from "./reports-hotkeys";
 
 export function ReportsPage({
   data,
@@ -42,6 +50,117 @@ export function ReportsPage({
       : new URLSearchParams(window.location.search).get("record")
   );
   const [reviewNote, setReviewNote] = React.useState("");
+  // Bulk selection is limited to rows the operator can act on and to reversible
+  // decisions; the bar names what was skipped so nobody believes all rows moved.
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+  const [focusedIndex, setFocusedIndex] = React.useState(-1);
+  const [showHotkeys, setShowHotkeys] = React.useState(false);
+  const [bulkOutcome, setBulkOutcome] = React.useState<{
+    applied: number;
+    skipped: number;
+    failed: number;
+    detail: string;
+  } | null>(null);
+  const bulkEligible = (report: AdminReport) =>
+    report.status === "open" || report.status === "reviewing";
+  const toggleSelected = (id: string) =>
+    setSelected(previous => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  async function runBulk(value: "dismissed" | "resolved" | "reviewing") {
+    if (selected.size === 0) return;
+    setBulkBusy(true);
+    setBulkOutcome(null);
+    try {
+      const outcome = await api<{
+        applied: number;
+        skipped: number;
+        failed: number;
+        results: { id: string; status: string; reason?: string }[];
+      }>("/api/admin/bulk/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-circles-admin": "1",
+        },
+        body: JSON.stringify({
+          ids: [...selected],
+          value,
+          note: reviewNote.trim() || undefined,
+          batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        }),
+      });
+      const firstSkip = outcome.results.find(
+        row => row.status !== "applied" && row.reason
+      );
+      setBulkOutcome({
+        applied: outcome.applied,
+        skipped: outcome.skipped,
+        failed: outcome.failed,
+        detail: firstSkip?.reason ?? "",
+      });
+      setSelected(new Set());
+      // A committed write can still be followed by a failed reload; the
+      // outcome line reports the write, which is already durable.
+      // Reload the page of reports so the queue reflects what changed.
+      window.location.assign(window.location.pathname + window.location.search);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "The bulk action failed."
+      );
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+  /**
+   * One keystroke handler for the queue. Every branch delegates to the same
+   * state the buttons drive, so a shortcut can never bypass a permission check
+   * or open a path a click could not.
+   */
+  function onQueueKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const intent = reportHotkeyFor(event);
+    if (!intent) return;
+    const rows = pageData.items;
+    if (intent.kind === "help") {
+      event.preventDefault();
+      setShowHotkeys(current => !current);
+      return;
+    }
+    if (intent.kind === "escape") {
+      setFocusedIndex(-1);
+      return;
+    }
+    if (intent.kind === "focus") {
+      event.preventDefault();
+      setFocusedIndex(current =>
+        nextFocusedIndex(current, intent.delta, rows.length)
+      );
+      return;
+    }
+    const focused = focusedIndex >= 0 ? rows[focusedIndex] : undefined;
+    if (!focused) return;
+    if (intent.kind === "open") {
+      event.preventDefault();
+      setDetailId(focused.id);
+      return;
+    }
+    if (intent.kind === "select") {
+      event.preventDefault();
+      if (bulkEligible(focused)) toggleSelected(focused.id);
+      return;
+    }
+    // A decision still goes through the confirmation dialog: the shortcut opens
+    // it, it does not apply the change.
+    event.preventDefault();
+    if (!canActOn(focused)) return;
+    setDetailId(focused.id);
+    setDecision(intent.decision);
+  }
+
   const [decision, setDecision] = React.useState<
     "resolved" | "dismissed" | "remove" | null
   >(null);
@@ -83,6 +202,12 @@ export function ReportsPage({
   const cannotReviewSelf = detail?.subjectUserId === data.actor.id;
   const canResolve = can("report.resolve");
   const canRemove = can("post.status");
+  /** Mirrors the enabled-state of the decision buttons for a given row. */
+  const canActOn = (report: AdminReport) =>
+    canResolve &&
+    report.status !== "resolved" &&
+    report.status !== "dismissed" &&
+    report.subjectUserId !== data.actor.id;
   React.useEffect(() => setPage(1), [query, search, status, priority]);
   React.useEffect(() => {
     if (detailId && !detail) setDetailId(null);
@@ -161,10 +286,86 @@ export function ReportsPage({
       </div>
       {filtered.length ? (
         <>
-          <div className="table-wrap">
+          {selected.size > 0 ? (
+            <div
+              className="bulk-bar"
+              role="region"
+              aria-label="Bulk report actions"
+            >
+              <strong>{selected.size} selected</strong>
+              <span className="muted">
+                Only reversible decisions are offered here. Removing content
+                stays one report at a time.
+              </span>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void runBulk("dismissed")}
+              >
+                Dismiss selected
+              </button>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void runBulk("reviewing")}
+              >
+                Return to review
+              </button>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setSelected(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+          {bulkOutcome ? (
+            <p className="page-note" role="status">
+              {bulkOutcome.applied} report
+              {bulkOutcome.applied === 1 ? "" : "s"} updated
+              {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
+              {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
+              {bulkOutcome.skipped && bulkOutcome.detail
+                ? ` First skip: ${bulkOutcome.detail}`
+                : ""}
+            </p>
+          ) : null}
+          <div className="hotkey-hint-row">
+            <button
+              className="btn btn-ghost"
+              type="button"
+              aria-expanded={showHotkeys}
+              onClick={() => setShowHotkeys(current => !current)}
+            >
+              Keyboard shortcuts (?)
+            </button>
+            {showHotkeys ? (
+              <ul className="hotkey-hint-list">
+                {REPORT_HOTKEY_HELP.map(item => (
+                  <li key={item.keys}>
+                    <kbd>{item.keys}</kbd> {item.action}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="group"
+            aria-label="Reports queue. Press ? for keyboard shortcuts."
+            onKeyDown={onQueueKeyDown}
+          >
             <table className="data-table">
               <thead>
                 <tr>
+                  <th>
+                    <span className="sr-only">Select</span>
+                  </th>
                   <th>Report</th>
                   <th>Priority</th>
                   <th>Status</th>
@@ -177,7 +378,21 @@ export function ReportsPage({
               </thead>
               <tbody>
                 {pageData.items.map(report => (
-                  <tr key={report.id}>
+                  <tr
+                    key={report.id}
+                    className={
+                      selected.has(report.id) ? "row-selected" : undefined
+                    }
+                  >
+                    <td className="select-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select report ${report.id}`}
+                        checked={selected.has(report.id)}
+                        disabled={!bulkEligible(report)}
+                        onChange={() => toggleSelected(report.id)}
+                      />
+                    </td>
                     <td>
                       <button
                         className="report-link"
@@ -400,6 +615,8 @@ export function ReportsPage({
                 available for audit.
               </p>
             )}
+            <div className="divider" />
+            <RecordHistory targetKind="report" targetId={detail.id} />
           </>
         ) : null}
       </DetailDialog>

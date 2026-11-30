@@ -20,12 +20,14 @@ import {
 import { createHash } from "node:crypto";
 import {
   MOBILE_SCHEMA,
+  canNativeAct,
   type DataPage,
   type MobileTable,
   type NativeAction,
   type NativeResult,
   type SourceParityStatus,
 } from "@shared/parity";
+import type { AdminRole } from "@shared/admin";
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import { schemaForSourceColumns } from "@shared/mobile-schema-current";
 import { AdminServiceError } from "./service";
@@ -37,6 +39,15 @@ import type {
 } from "./types";
 
 type Row = Record<string, unknown>;
+
+function isAdminRole(value: unknown): value is AdminRole {
+  return (
+    value === "owner" ||
+    value === "admin" ||
+    value === "moderator" ||
+    value === "analyst"
+  );
+}
 type SourceRole = "user" | "admin" | null;
 type LiveReader = {
   operatorRole: AdminIdentity["role"];
@@ -1512,7 +1523,7 @@ export async function executeNativeAction(
     // the same facts and derives its source actor from this openId.
     const active = await safeRows(
       client,
-      `SELECT o.id::text
+      `SELECT o.id::text, o.role::text AS role
        FROM circles_admin.operators o
        JOIN circles_admin.sessions s ON s.operator_id = o.id
        WHERE o.id = $1::uuid AND o.open_id = $2
@@ -1526,6 +1537,17 @@ export async function executeNativeAction(
       throw new AdminServiceError(
         403,
         "Administrative session is no longer authorized"
+      );
+    }
+    // Application-layer role gate, checked against the role read under the
+    // row lock above (not the request's cached actor.role), so a demotion that
+    // commits first is honoured. The SECURITY DEFINER source function still
+    // applies its own exact-circle / platform-admin authority after this.
+    const liveRole = active[0].role;
+    if (!isAdminRole(liveRole) || !canNativeAct(liveRole, action.type)) {
+      throw new AdminServiceError(
+        403,
+        "Your console role cannot run this operation"
       );
     }
     const prior = await safeRows(
