@@ -105,15 +105,33 @@ export interface AdminOperator {
   status: "active" | "revoked";
   lastActiveAt: string;
 }
+/** Source or control-plane entity an audit row acted on. */
+export type AuditTargetKind =
+  | "user"
+  | "circle"
+  | "post"
+  | "report"
+  | "stream"
+  | "operator"
+  | "moderation_case"
+  | "settings";
+
 export interface AuditEntry {
   id: string;
   actor: string;
   actorRole: AdminRole;
   action: string;
+  /** The target's kind (for example "post"). Named `target` for historical reasons. */
   target: string;
   targetId: string;
   note: string;
   createdAt: string;
+  /**
+   * Whether the target still exists. Audit rows outlive their targets, so the
+   * console must be able to say "this record was deleted" instead of offering a
+   * link that dead-ends. Undefined when the kind has no existence check.
+   */
+  targetExists?: boolean;
 }
 export interface AnalyticsPoint {
   date: string;

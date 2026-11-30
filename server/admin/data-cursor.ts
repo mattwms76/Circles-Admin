@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AdminServiceError } from "./service";
+import { deriveCursorKey } from "./cursor-key";
 
 /**
  * Stable server-side pagination cursors for the heaviest repeated-read source
@@ -110,7 +111,9 @@ function cursorAnchorCreatedAt(value: unknown): string | null {
 }
 
 function cursorSignature(payload: string, sessionFingerprint: string): string {
-  return createHmac("sha256", sessionFingerprint)
+  // Keyed on a server-only derivation, not the fingerprint itself: the
+  // fingerprint is sha256(jti) and the jti travels in the holder's own JWT.
+  return createHmac("sha256", deriveCursorKey("data-page", sessionFingerprint))
     .update(`circles-admin:data-page:${payload}`)
     .digest("base64url");
 }

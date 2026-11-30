@@ -16,6 +16,7 @@ import { withAuthAdmissionWork } from "../_core/rate-limit";
 import {
   exchangeSupabaseAccessToken,
   getSupabaseBrowserConfiguration,
+  verifySupabaseBearerOnly,
   SupabaseAdminAuthenticationError,
 } from "./supabase-auth";
 import {
@@ -24,7 +25,11 @@ import {
   loadAdminSnapshot,
 } from "./service";
 import { parseActionRequest, AdminValidationError } from "./validation";
-import { loadAuditControlPage, loadTeamControlPage } from "./control-pages";
+import {
+  loadAuditControlPage,
+  loadRecordHistory,
+  loadTeamControlPage,
+} from "./control-pages";
 import {
   sourceParityStatus,
   loadDataPage,
@@ -32,6 +37,16 @@ import {
 } from "./parity-service";
 
 import { loadAuditExport } from "./audit-export";
+import { loadSystemPosture } from "./posture";
+import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
+import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
+import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
+import {
+  createSavedView,
+  deleteSavedView,
+  listSavedViews,
+  viewsVisibleTo,
+} from "./saved-views";
 import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
 import { isEmptySessionRevocationRequest } from "@shared/enhancements/sessions";
 import { loadReviewHandoffs, updateReviewHandoff } from "./review-handoffs";
@@ -72,7 +87,39 @@ function actionRequestIsSafe(req: Request, res: Response): boolean {
   return true;
 }
 
-function errorResponse(res: Response, error: unknown): void {
+/**
+ * SQLSTATEs that are useful for diagnosis without quoting a driver message,
+ * which can carry SQL text, hostnames, or parameter values.
+ */
+function sqlStateOf(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
+    ? code
+    : undefined;
+}
+
+/**
+ * Logs one sanitized line for an unexpected failure. The response body stays
+ * generic, but an operator must be able to see that something failed and why
+ * its class looked like: an unlogged 503 is invisible in production and
+ * impossible to correlate with a request id from the client.
+ */
+function logUnexpectedAdminError(req: Request, error: unknown): void {
+  const route = (req.originalUrl || req.url || "").split("?")[0];
+  console.error(
+    "Circles admin request failed:",
+    JSON.stringify({
+      route,
+      method: req.method,
+      errorClass:
+        error instanceof Error ? error.constructor.name : typeof error,
+      ...(sqlStateOf(error) ? { sqlState: sqlStateOf(error) } : {}),
+      requestId: req.get("x-request-id") ?? null,
+    })
+  );
+}
+
+function errorResponse(req: Request, res: Response, error: unknown): void {
   noStore(res);
   if (error instanceof AdminValidationError) {
     res.status(400).json({ error: error.message });
@@ -90,6 +137,7 @@ function errorResponse(res: Response, error: unknown): void {
       .status(503)
       .json({ error: "Administrative service is temporarily unavailable" });
   } else {
+    logUnexpectedAdminError(req, error);
     res
       .status(503)
       .json({ error: "Administrative service is temporarily unavailable" });
@@ -133,6 +181,7 @@ export function registerAdminRoutes(app: Express): void {
       "/api/admin/action",
       "/api/admin/native-action",
       "/api/admin/supabase/session",
+      "/api/admin/supabase/verify",
       "/api/admin/audit/export",
       "/api/admin/sessions/revoke-others",
       "/api/admin/review-handoffs",
@@ -191,7 +240,35 @@ export function registerAdminRoutes(app: Express): void {
         expiresAt: exchange.actor.expiresAt.toISOString(),
       });
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
+    } finally {
+      admission.release();
+    }
+  });
+
+  app.post("/api/admin/supabase/verify", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    const admission = admitSignIn(clientAddress(req));
+    if (!admission.ok) {
+      noStore(res)
+        .status(429)
+        .set("Retry-After", String(admission.retryAfterSeconds))
+        .json({ error: "Administrative sign-in is temporarily unavailable" });
+      return;
+    }
+    try {
+      // No cookie, no durable session: the operator keeps the one they have.
+      await withAuthAdmissionWork(res, () =>
+        verifySupabaseBearerOnly(req.body?.accessToken)
+      );
+      noStore(res).json({ verified: true });
+    } catch (error) {
+      errorResponse(req, res, error);
     } finally {
       admission.release();
     }
@@ -211,7 +288,7 @@ export function registerAdminRoutes(app: Express): void {
         expiresAt: actor.expiresAt.toISOString(),
       });
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -231,7 +308,7 @@ export function registerAdminRoutes(app: Express): void {
       });
       noStore(res).json(snapshot);
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -244,7 +321,7 @@ export function registerAdminRoutes(app: Express): void {
         decorateSourceParity(await sourceParityStatus(pool, actor))
       );
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -255,7 +332,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadDataPage(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -266,7 +343,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadTeamControlPage(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -277,7 +354,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadAuditControlPage(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -288,7 +365,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadSessionPosture(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -299,7 +376,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadReviewHandoffs(pool, actor, req.query));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -316,7 +393,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadAuditExport(pool, actor, req.body));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -338,7 +415,7 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await revokeOtherSessions(pool, actor));
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -353,9 +430,16 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      noStore(res).json(await updateReviewHandoff(pool, actor, req.body));
+      noStore(res).json(
+        await updateReviewHandoff(
+          pool,
+          actor,
+          req.body,
+          req.get("x-request-id") ?? undefined
+        )
+      );
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -385,7 +469,7 @@ export function registerAdminRoutes(app: Express): void {
         .status(result.idempotent ? 200 : 201)
         .json(result);
     } catch (error) {
-      errorResponse(res, error);
+      errorResponse(req, res, error);
     }
   });
 
@@ -472,7 +556,7 @@ export function registerAdminRoutes(app: Express): void {
         .status(result.idempotent ? 200 : 201)
         .json({ requestId: parsed.requestId, result });
     } catch (error) {
-      errorResponse(noStore(res), error);
+      errorResponse(req, noStore(res), error);
     }
   });
 
@@ -487,7 +571,169 @@ export function registerAdminRoutes(app: Express): void {
       await sdk.revokeRequestSessions(req);
       noStore(res).json({ success: true });
     } catch (error) {
-      errorResponse(noStore(res), error);
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/bulk/reports", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const result = await bulkResolveReports(
+        pool,
+        actor,
+        req.body,
+        isAdminEnforcementReady()
+      );
+      noStore(res).status(200).json(result);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/record-history", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json({
+        entries: await loadRecordHistory(pool, actor, {
+          kind: req.query.kind,
+          id: req.query.id,
+        }),
+      });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/bulk/handoffs", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res)
+        .status(200)
+        .json(await bulkClaimHandoffs(pool, actor, req.body));
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/moderation-history", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const history = await loadModerationHistory(pool, actor, req.query.days);
+      noStore(res).json({
+        ...history,
+        days: fillHistoryDays(history),
+      });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/saved-views", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json({
+        views: viewsVisibleTo(await listSavedViews(pool, actor), actor),
+      });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/saved-views", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res)
+        .status(201)
+        .json(await createSavedView(pool, actor, req.body));
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/saved-views/delete", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const body = req.body as { id?: unknown };
+      await deleteSavedView(pool, actor, body?.id);
+      noStore(res).json({ ok: true });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/posture", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const posture = await loadSystemPosture(pool, actor);
+      // Evaluating on read keeps the debounce tied to real observations. A
+      // deployment that wants coverage while nobody is looking should point a
+      // scheduler at POST /api/admin/posture/check.
+      evaluatePostureAlerts(posture);
+      noStore(res).json(posture);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/posture/check", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const alerts = await checkAndAlertPosture(pool, actor);
+      noStore(res).json({ alerts });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
     }
   });
 
@@ -501,7 +747,7 @@ export function registerAdminRoutes(app: Express): void {
         .status(readiness.ready ? 200 : 503)
         .json(decorateSourceParity(readiness));
     } catch (error) {
-      errorResponse(noStore(res), error);
+      errorResponse(req, noStore(res), error);
     }
   });
 }

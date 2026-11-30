@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAuditExport, parseAuditExportInput } from "./audit-export";
+
+const CURSOR_TEST_SECRET = "cursor-test-secret-0123456789abcdef";
+
+beforeEach(() => {
+  // Cursor keys derive from the server-only signing secret.
+  vi.stubEnv("MANUS_JWT_SECRET", CURSOR_TEST_SECRET);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 import type {
   AdminIdentity,
   AdminTransactionClient,
