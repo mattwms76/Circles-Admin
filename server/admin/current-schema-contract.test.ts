@@ -56,9 +56,23 @@ describe("source-derived 390ac0f migration successor", () => {
     expect(compareSourceContract(actual)).toEqual([]);
     expect(schemaForSourceColumns(actual.columns)).toBe(CURRENT_MOBILE_SCHEMA);
     expect(VALIDATED_SOURCE_CONSTRAINTS.size).toBe(11);
-    expect(actual.columns).toHaveLength(185);
-    expect(actual.indexes).toHaveLength(76);
-    expect(actual.constraints).toHaveLength(95);
+    // Totals include the 0037 age-space addition to circles (column, check and
+    // index), each derived from a real PostgreSQL catalog rather than guessed.
+    expect(actual.columns).toHaveLength(186);
+    expect(actual.indexes).toHaveLength(77);
+    expect(actual.constraints).toHaveLength(96);
+  });
+
+  it("rejects a rollout that predates the 0037 age-space column", () => {
+    const actual = catalog();
+    actual.columns = actual.columns.filter(
+      c => !(c.table_name === "circles" && c.name === "space")
+    );
+    // Older deployments legitimately lack it; a contract claiming the successor
+    // must fail rather than silently treat the circle band as absent.
+    expect(compareSourceContract(actual)).toContain(
+      "circles.space: missing column"
+    );
   });
 
   it("rejects a partial inbox-column installation", () => {
