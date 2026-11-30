@@ -37,6 +37,7 @@ import {
 
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
+import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
 import { bulkResolveReports } from "./bulk";
 import {
   createSavedView,
@@ -643,7 +644,24 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      noStore(res).json(await loadSystemPosture(pool, actor));
+      const posture = await loadSystemPosture(pool, actor);
+      // Evaluating on read keeps the debounce tied to real observations. A
+      // deployment that wants coverage while nobody is looking should point a
+      // scheduler at POST /api/admin/posture/check.
+      evaluatePostureAlerts(posture);
+      noStore(res).json(posture);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/posture/check", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const alerts = await checkAndAlertPosture(pool, actor);
+      noStore(res).json({ alerts });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
