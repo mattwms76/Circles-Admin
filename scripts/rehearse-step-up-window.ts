@@ -149,6 +149,25 @@ try {
     }
   );
 
+  await check(
+    "concurrent verifications leave exactly one window with one set of uses",
+    async () => {
+      await Promise.all(
+        Array.from({ length: 8 }, () =>
+          grantStepUpWindow(runtime, operatorId, sessionA)
+        )
+      );
+      const rows = await owner.query(
+        `SELECT count(*)::int AS total, max(uses_remaining)::int AS uses
+         FROM circles_admin.step_up_windows
+        WHERE operator_id = $1::uuid AND session_fingerprint = $2`,
+        [operatorId, sessionA]
+      );
+      assert.equal(rows.rows[0]?.total, 1);
+      assert.equal(rows.rows[0]?.uses, STEP_UP_WINDOW_USES);
+    }
+  );
+
   console.log(`Step-up window rehearsal completed: ${passed} checks passed.`);
 } catch (error) {
   console.error("Step-up window rehearsal failed", error);

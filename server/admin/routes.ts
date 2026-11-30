@@ -724,7 +724,8 @@ export function registerAdminRoutes(app: Express): void {
           pool,
           actor,
           req.query.day,
-          req.query.bucket
+          req.query.bucket,
+          req.query.days
         )
       );
     } catch (error) {

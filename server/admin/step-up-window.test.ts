@@ -42,17 +42,15 @@ describe("which actions a window may cover", () => {
 });
 
 describe("opening a window", () => {
-  it("replaces any earlier window for the same operator and session", async () => {
+  it("grants with one upsert keyed on operator and session, never a delete then insert", async () => {
     const { db, calls } = fakeDb();
     await grantStepUpWindow(db, OPERATOR, FINGERPRINT);
+    expect(calls).toHaveLength(1);
     expect(calls[0]!.sql).toContain(
-      "DELETE FROM circles_admin.step_up_windows"
+      "ON CONFLICT (operator_id, session_fingerprint) DO UPDATE"
     );
-    expect(calls[0]!.values).toEqual([OPERATOR, FINGERPRINT]);
-    expect(calls[1]!.sql).toContain(
-      "INSERT INTO circles_admin.step_up_windows"
-    );
-    expect(calls[1]!.values).toEqual([
+    expect(calls[0]!.sql).not.toContain("DELETE");
+    expect(calls[0]!.values).toEqual([
       OPERATOR,
       FINGERPRINT,
       STEP_UP_WINDOW_SECONDS,

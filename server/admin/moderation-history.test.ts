@@ -212,3 +212,22 @@ describe("decision drill-down", () => {
     expect(client.query).not.toHaveBeenCalled();
   });
 });
+
+describe("drill-down window", () => {
+  it("clamps decisions to the chart's window, not just the bucket", async () => {
+    const { loadModerationDecisions } = await import("./moderation-history");
+    const { pool, calls } = poolWith([]);
+    await loadModerationDecisions(pool, owner, "2026-11-28", "day", "14");
+    expect(calls[0]!.sql).toContain("r.created_at >= pg_catalog.now()");
+    expect(calls[0]!.values).toEqual(["2026-11-28", 101, 14]);
+  });
+
+  it("refuses an invalid window before querying", async () => {
+    const { loadModerationDecisions } = await import("./moderation-history");
+    const { pool, client } = poolWith([]);
+    await expect(
+      loadModerationDecisions(pool, owner, "2026-11-28", "day", "9999")
+    ).rejects.toMatchObject({ status: 400 });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
