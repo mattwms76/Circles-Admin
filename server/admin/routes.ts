@@ -24,7 +24,11 @@ import {
   loadAdminSnapshot,
 } from "./service";
 import { parseActionRequest, AdminValidationError } from "./validation";
-import { loadAuditControlPage, loadTeamControlPage } from "./control-pages";
+import {
+  loadAuditControlPage,
+  loadRecordHistory,
+  loadTeamControlPage,
+} from "./control-pages";
 import {
   sourceParityStatus,
   loadDataPage,
@@ -562,6 +566,22 @@ export function registerAdminRoutes(app: Express): void {
         isAdminEnforcementReady()
       );
       noStore(res).status(200).json(result);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/record-history", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json({
+        entries: await loadRecordHistory(pool, actor, {
+          kind: req.query.kind,
+          id: req.query.id,
+        }),
+      });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }

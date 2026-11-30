@@ -19,6 +19,7 @@ import {
   toneForStatus,
   useIdentityReset,
 } from "./shared";
+import { RecordHistory } from "@/admin/RecordHistory";
 
 const CirclesPage = ({
   data,
@@ -330,6 +331,8 @@ const CirclesPage = ({
                 ? "Pause circle"
                 : "Reactivate circle"}
             </button>
+            <div className="divider" />
+            <RecordHistory targetKind="circle" targetId={detail.id} />
           </>
         ) : null}
       </DetailDialog>
