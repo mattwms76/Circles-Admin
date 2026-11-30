@@ -30,7 +30,10 @@ describe("app/admin parity coverage disclosure", () => {
     expect(
       screen.getByRole("heading", { name: "App / admin coverage" })
     ).toBeTruthy();
-    expect(screen.getByText("85 / 85")).toBeTruthy();
+    // Counts come from the mapping set, never a literal that can drift.
+    expect(
+      screen.getByText(`${mappings.length} / ${mappings.length}`)
+    ).toBeTruthy();
     expect(screen.getByText("27 / 27")).toBeTruthy();
     expect(
       screen.getByText(
@@ -53,7 +56,9 @@ describe("app/admin parity coverage disclosure", () => {
       screen.getByRole("searchbox", { name: "Filter capability mappings" }),
       "social.messages"
     );
-    expect(screen.getByText("1 of 85 mappings shown.")).toBeTruthy();
+    expect(
+      screen.getByText(`1 of ${mappings.length} mappings shown.`)
+    ).toBeTruthy();
     expect(screen.getByText("social.messages")).toBeTruthy();
     await user.clear(
       screen.getByRole("searchbox", { name: "Filter capability mappings" })
