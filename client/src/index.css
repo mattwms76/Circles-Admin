@@ -4025,3 +4025,13 @@ textarea.input {
   font-weight: 600;
   color: var(--foreground);
 }
+
+/* The assignee picker sits in the bulk bar at the same height as its buttons. */
+.bulk-assign {
+  display: inline-flex;
+  min-width: 0;
+}
+.bulk-assign .input {
+  min-width: 200px;
+  width: auto;
+}
