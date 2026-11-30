@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { AdminAction } from "@shared/admin";
 import { AdminServiceError, executeAdminAction } from "./service";
+import { updateReviewHandoff } from "./review-handoffs";
 import type { AdminIdentity, AdminTransactionalPool } from "./types";
 
 /**
@@ -154,6 +155,82 @@ export async function bulkResolveReports(
       } else {
         results.push({ id, status: "failed", reason: message });
       }
+    }
+  }
+
+  return {
+    results,
+    applied: results.filter(row => row.status === "applied").length,
+    skipped: results.filter(row => row.status === "skipped").length,
+    failed: results.filter(row => row.status === "failed").length,
+  };
+}
+
+/**
+ * Bulk claim of review handoffs.
+ *
+ * Claims are advisory and reversible, so this is the one bulk write beyond
+ * report status that carries no blast radius: releasing a claim costs nothing,
+ * and every claim is re-authorized per case through the same
+ * updateReviewHandoff path a single click uses. It exists because assigning a
+ * workset by hand, case by case, is the slowest part of picking up a shift.
+ */
+export type BulkHandoffResult = {
+  results: BulkItemOutcome[];
+  applied: number;
+  skipped: number;
+  failed: number;
+};
+
+export function parseBulkHandoffRequest(raw: unknown): {
+  circleId: string;
+  caseIds: string[];
+  batchId: string;
+} {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    throw new AdminServiceError(400, "Invalid bulk claim request");
+  const body = raw as Record<string, unknown>;
+  if (
+    Object.keys(body).some(
+      key => key !== "circleId" && key !== "caseIds" && key !== "batchId"
+    )
+  )
+    throw new AdminServiceError(400, "Invalid bulk claim request");
+  if (typeof body.circleId !== "string" || !/^\d{1,10}$/.test(body.circleId))
+    throw new AdminServiceError(400, "Invalid circle identifier");
+  const caseIds = parseIds(body.caseIds);
+  if (
+    typeof body.batchId !== "string" ||
+    !/^[A-Za-z0-9_-]{8,80}$/.test(body.batchId)
+  )
+    throw new AdminServiceError(400, "A bulk request needs a batch identifier");
+  return { circleId: body.circleId, caseIds, batchId: body.batchId };
+}
+
+export async function bulkClaimHandoffs(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  raw: unknown,
+  /** Injectable for tests; production uses the real handoff writer. */
+  claim: typeof updateReviewHandoff = updateReviewHandoff
+): Promise<BulkHandoffResult> {
+  const { circleId, caseIds } = parseBulkHandoffRequest(raw);
+  const results: BulkItemOutcome[] = [];
+
+  for (const caseId of caseIds) {
+    try {
+      await claim(pool, actor, { circleId, caseId, action: "claim" });
+      results.push({ id: caseId, status: "applied" });
+    } catch (error) {
+      const status = (error as { status?: unknown }).status;
+      const message =
+        error instanceof Error
+          ? error.message
+          : "The case could not be claimed.";
+      // Already claimed by someone else, or no longer open: a skip.
+      if (status === 403 || status === 404 || status === 409)
+        results.push({ id: caseId, status: "skipped", reason: message });
+      else results.push({ id: caseId, status: "failed", reason: message });
     }
   }
 
