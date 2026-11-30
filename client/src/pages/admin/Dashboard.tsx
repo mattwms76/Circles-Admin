@@ -27,7 +27,11 @@ import {
   Clock3,
   Eye,
 } from "lucide-react";
-import type { AdminSnapshot, AnalyticsPoint } from "@shared/admin";
+import { SystemPostureStrip } from "./SystemPostureStrip";
+import { ModerationTrend } from "./ModerationTrend";
+import { api, AdminApiError } from "@/admin/useAdmin";
+import type { SystemPosture } from "@shared/posture";
+import type { AdminReport, AdminSnapshot, AnalyticsPoint } from "@shared/admin";
 import { downloadCsv } from "@/admin/demo";
 import { ChartDataDisclosure } from "@/admin/ChartDataDisclosure";
 const num = (n: number) =>
@@ -202,6 +206,52 @@ export default function Dashboard({
   const openReports = data.reports.filter(r =>
     ["open", "reviewing"].includes(r.status)
   );
+  // Staleness is the signal a queue is rotting: an item nobody opened for days
+  // competes for attention with a fresh one, and the count alone hides that.
+  const reportAgeDays = (report: AdminReport) => {
+    const created = Date.parse(report.createdAt);
+    if (!Number.isFinite(created)) return null;
+    return Math.max(0, Math.floor((Date.now() - created) / 86_400_000));
+  };
+  const staleReportCount = openReports.filter(report => {
+    const age = reportAgeDays(report);
+    return age !== null && age >= 3;
+  }).length;
+  const [posture, setPosture] = React.useState<SystemPosture | null>(null);
+  const [postureError, setPostureError] = React.useState("");
+  const [postureLoading, setPostureLoading] = React.useState(false);
+  const isLiveWorkspace = data.connection.mode === "live";
+  React.useEffect(() => {
+    // Posture is a live-deployment concern. Demo has no real database, so asking
+    // would produce a permanent "unknown" that trains operators to ignore it.
+    if (!isLiveWorkspace) return;
+    let cancelled = false;
+    setPostureLoading(true);
+    void api<SystemPosture>("/api/admin/posture")
+      .then(next => {
+        if (!cancelled) setPosture(next);
+      })
+      .catch(error => {
+        if (cancelled) return;
+        // A 401 is handled centrally by the session-expiry path.
+        if (error instanceof AdminApiError && error.status === 401) return;
+        setPostureError(
+          error instanceof Error ? error.message : "Posture could not be read."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setPostureLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isLiveWorkspace,
+    data.connection.mode,
+    data.actor.operatorId,
+    data.actor.role,
+  ]);
+
   const live = data.streams.filter(stream => stream.liveNow === true);
   const dateLabel = new Date().toLocaleDateString("en-GB", {
     day: "numeric",
@@ -286,6 +336,14 @@ export default function Dashboard({
           </button>
         </div>
       </div>
+      {isLiveWorkspace ? (
+        <SystemPostureStrip
+          posture={posture}
+          loading={postureLoading}
+          error={postureError}
+        />
+      ) : null}
+      {isLiveWorkspace ? <ModerationTrend /> : null}
       <div className="metric-grid">
         <Metric
           label={analyticsOnly ? "Member records" : "Total users"}
@@ -535,7 +593,12 @@ export default function Dashboard({
                     Needs a closer look{" "}
                     <span className="count-pill">{openReports.length}</span>
                   </h2>
-                  <p>Help keep the conversation kind.</p>
+                  <p>
+                    Help keep the conversation kind.
+                    {staleReportCount > 0
+                      ? ` ${staleReportCount} ${staleReportCount === 1 ? "report has" : "reports have"} been waiting three days or more.`
+                      : ""}
+                  </p>
                 </div>
                 <Link className="text-link" href="/reports">
                   View all <ArrowUpRight size={14} />
@@ -548,6 +611,7 @@ export default function Dashboard({
                       <th>Reported content</th>
                       <th>Priority</th>
                       <th>Status</th>
+                      <th>Open for</th>
                       <th />
                     </tr>
                   </thead>
@@ -579,6 +643,30 @@ export default function Dashboard({
                             <i />
                             {r.status === "reviewing" ? "In review" : "Pending"}
                           </span>
+                        </td>
+                        <td>
+                          {(() => {
+                            const age = reportAgeDays(r);
+                            if (age === null) return <span>—</span>;
+                            const stale = age >= 3;
+                            return (
+                              <span
+                                className={
+                                  stale ? "coral-text" : "status-inline"
+                                }
+                                title={
+                                  stale
+                                    ? "Open for three days or more"
+                                    : undefined
+                                }
+                              >
+                                {age === 0
+                                  ? "Today"
+                                  : `${age} day${age === 1 ? "" : "s"}`}
+                                {stale ? " · needs attention" : ""}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td>
                           <Link

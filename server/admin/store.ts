@@ -119,15 +119,37 @@ export async function revokeDurableAdminSessions(
   );
 }
 
+/** How often a read is allowed to rewrite the operator's last-active time. */
+export const OPERATOR_ACTIVE_THROTTLE_MS = 60_000;
+
+/**
+ * Records operator activity, at most once a minute per operator.
+ *
+ * This used to write on every authenticated request, which row-locked the
+ * operator for the whole request: parallel tabs queued behind each other and a
+ * lock timeout surfaced to the user as a spurious "session is no longer
+ * authorized" that looked like a logout. The throttle turns that into a rare,
+ * bounded write.
+ *
+ * It is also best-effort: last-active is an audit nicety, never an authorization
+ * fact, so a failure here must not fail authentication.
+ */
 export async function markOperatorActive(
   client: AdminQueryClient,
   operatorId: string,
   now = new Date()
 ): Promise<void> {
-  await client.query(
-    `UPDATE circles_admin.operators SET last_active_at = $2 WHERE id = $1::uuid AND status = 'active'`,
-    [operatorId, now]
-  );
+  try {
+    await client.query(
+      `UPDATE circles_admin.operators SET last_active_at = $2
+        WHERE id = $1::uuid AND status = 'active'
+          AND (last_active_at IS NULL
+               OR last_active_at < $2::timestamptz - $3::interval)`,
+      [operatorId, now, `${OPERATOR_ACTIVE_THROTTLE_MS} milliseconds`]
+    );
+  } catch {
+    // Never let telemetry decide whether an operator is authenticated.
+  }
 }
 
 export function requireAdminPool(): AdminTransactionalPool {

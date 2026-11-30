@@ -80,6 +80,36 @@ export type NativeAction =
       note: string;
     }
   | { type: "stream.forceEnd"; id: string; note: string };
+/**
+ * Which console roles may run each native source operation. This is the single
+ * rule both the UI (which actions to offer) and the server (which requests to
+ * accept) enforce. Owners and admins may run every operation; analysts are
+ * read-only; moderators may run only the circle-scoped operations, never the
+ * owner/admin support correction (profile.correct) or the platform-admin
+ * force-end (stream.forceEnd). See docs/app-capability-matrix.md.
+ *
+ * The SECURITY DEFINER source functions still apply their own exact-circle and
+ * platform-admin authority checks; this is the application-layer gate in front
+ * of them, so a regression in one layer does not silently widen access.
+ */
+const MODERATOR_NATIVE_ACTIONS: ReadonlySet<NativeAction["type"]> = new Set([
+  "circle.home",
+  "circle.pin",
+  "membership.approve",
+  "membership.role",
+  "membership.remove",
+  "moderation.resolve",
+]);
+
+export function canNativeAct(
+  role: AdminRole,
+  action: NativeAction["type"]
+): boolean {
+  if (role === "owner" || role === "admin") return true;
+  if (role === "moderator") return MODERATOR_NATIVE_ACTIONS.has(action);
+  return false;
+}
+
 export interface NativeResult {
   action: NativeAction["type"];
   targetId: string;

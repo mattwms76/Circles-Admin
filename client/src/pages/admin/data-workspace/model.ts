@@ -1,0 +1,367 @@
+import type { AdminRole } from "@shared/admin";
+import {
+  MOBILE_SCHEMA,
+  canNativeAct,
+  type DataPage,
+  type MobileTable,
+  type NativeAction,
+  type SourceParityStatus,
+  type TablePolicy,
+} from "@shared/parity";
+import { TABLE_POLICIES } from "@shared/parity-policy";
+import type { SavedView } from "@shared/enhancements/saved-views";
+import { AdminDataError } from "@/admin/useData";
+
+/**
+ * The data workspace's policy, redaction and formatting layer.
+ *
+ * Everything here is pure: it decides what a given operator may see and how a
+ * value is rendered or exported, and nothing in it touches React, fetch, or
+ * module state. That is deliberate — the redaction rules are the part of this
+ * screen most worth reading and testing on their own, without a component tree
+ * around them.
+ */
+
+export type CapturedTable = (typeof MOBILE_SCHEMA.tables)[number];
+export type NativeActionType = NativeAction["type"];
+export type Row = Record<string, unknown>;
+
+export const readableField = (name: string) =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/_/g, " ")
+    .replace(/^./, c => c.toUpperCase());
+
+export interface PendingSavedLoad {
+  view: SavedView;
+  identity: string;
+  resolve: () => void;
+  reject: (reason: unknown) => void;
+}
+
+export const MAX_PAGE_SIZE = 50;
+export const DEFAULT_PAGE_SIZE = 25;
+export const TABLES = MOBILE_SCHEMA.tables as readonly CapturedTable[];
+export const STATIC_POLICIES = TABLE_POLICIES as Record<
+  MobileTable,
+  TablePolicy
+>;
+
+/*
+ * Client redaction is deliberate defense in depth. The backend also projects
+ * allowed fields; the UI will neither request nor render sensitive source data.
+ */
+export const NEVER_BROWSE_TABLES = new Set<MobileTable>([
+  "applicationSessions",
+  "conversations",
+  "conversationParticipants",
+  "liveSignals",
+  "messages",
+  "socialUploads",
+]);
+const PRIVATE_FIELD_NAMES = new Set([
+  "avatar",
+  "cover",
+  "interests",
+  "onboardingStep",
+  "onboardingCompletedAt",
+  "sessionFingerprint",
+  "userOpenId",
+  "appId",
+  "media",
+  "thumbnail",
+  "image",
+]);
+const PRIVATE_FIELD_PATTERN =
+  /(?:fingerprint|webrtc|payload|candidate|offer|answer|sdp|ice|upload|objectkey|storagekey|signedurl|token|secret|password|private.*(?:message|detail)|onboarding)/i;
+
+export const FALLBACK_POLICY: TablePolicy = {
+  classification: "protected",
+  description:
+    "No captured table policy is available. Source row browsing is disabled until the authorized policy is returned.",
+  readRoles: [],
+  fields: [],
+  nativeActions: [],
+};
+
+export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
+  _dataMigrations: [],
+  activeHostLeases: [],
+  activityCirclePreferences: [],
+  activityItems: [],
+  activityPreferences: [],
+  applicationSessions: [],
+  bookmarks: [],
+  circles: ["circle.home", "circle.pin"],
+  comments: [],
+  conversationParticipants: [],
+  conversations: [],
+  follows: [],
+  liveChat: [],
+  liveSignals: [],
+  liveViewers: [],
+  memberships: ["membership.approve", "membership.role", "membership.remove"],
+  messages: [],
+  moderationActions: [],
+  moderationCases: ["moderation.resolve"],
+  posts: [],
+  profiles: ["profile.correct"],
+  reactions: [],
+  reports: [],
+  socialSeedMarkers: [],
+  socialUploads: [],
+  streams: ["stream.forceEnd"],
+  users: [],
+};
+
+export function toneForClassification(
+  classification: TablePolicy["classification"]
+) {
+  if (classification === "directory") return "green" as const;
+  if (classification === "scoped") return "amber" as const;
+  if (classification === "protected") return "coral" as const;
+  return "neutral" as const;
+}
+
+export function titleCase(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/^./, letter => letter.toUpperCase());
+}
+
+export function tableFor(name: MobileTable) {
+  return TABLES.find(table => table.table_name === name) as CapturedTable;
+}
+
+export function policyFor(
+  status: SourceParityStatus,
+  table: MobileTable
+): TablePolicy {
+  return status.policies?.[table] ?? STATIC_POLICIES[table] ?? FALLBACK_POLICY;
+}
+
+export function enumValues(udtName: string) {
+  const found = MOBILE_SCHEMA.enums.find(entry => entry.type_name === udtName);
+  return found?.values ?? [];
+}
+
+export function isPrivateColumn(
+  table: MobileTable,
+  name: string,
+  policy: TablePolicy
+) {
+  if (policy.classification === "protected") return true;
+  if (NEVER_BROWSE_TABLES.has(table)) return true;
+  if (table === "profiles" && (name === "avatar" || name === "cover"))
+    return false;
+  if (PRIVATE_FIELD_NAMES.has(name)) return true;
+  return PRIVATE_FIELD_PATTERN.test(name);
+}
+
+export function formatValue(value: unknown) {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean")
+    return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "[Unavailable value]";
+  }
+}
+
+export function csvValue(value: unknown) {
+  if (value === null || value === undefined || typeof value === "string")
+    return value;
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
+
+export function stringValue(row: Row, key: string) {
+  const value = row[key];
+  return value === null || value === undefined ? "" : String(value);
+}
+
+export function positiveInteger(value: unknown) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? String(parsed) : "";
+}
+
+export function codePointLength(value: string) {
+  return Array.from(value).length;
+}
+
+/** Fold only portable ASCII letters; do not transform or discard Unicode text. */
+export function asciiCaseFold(value: string) {
+  return value.replace(/[A-Z]/g, letter => letter.toLowerCase());
+}
+
+export function scopeLabel(scope: TablePolicy["scope"]) {
+  if (scope === "circleId") return "Circle ID";
+  if (scope === "postId") return "Post ID";
+  if (scope === "caseId") return "Case ID";
+  if (scope === "streamId") return "Stream ID";
+  return "Scope";
+}
+
+export function isReadableByActor(policy: TablePolicy, role: AdminRole) {
+  return policy.readRoles.includes(role);
+}
+
+export function isBrowsable(policy: TablePolicy, table: MobileTable) {
+  return (
+    !NEVER_BROWSE_TABLES.has(table) &&
+    policy.classification !== "aggregate" &&
+    policy.classification !== "protected"
+  );
+}
+
+export function requiresScope(policy: TablePolicy) {
+  return (
+    policy.classification === "scoped" ||
+    (policy.classification === "aggregate" && Boolean(policy.scope))
+  );
+}
+
+export function actionRoleAllowed(role: AdminRole, action: NativeActionType) {
+  return canNativeAct(role, action);
+}
+
+export function actionLabel(action: NativeActionType) {
+  const labels: Record<NativeActionType, string> = {
+    "profile.correct": "Correct profile",
+    "circle.home": "Edit circle home",
+    "circle.pin": "Set pinned post",
+    "membership.approve": "Approve membership",
+    "membership.role": "Set member role",
+    "membership.remove": "Remove member",
+    "moderation.resolve": "Resolve case",
+    "stream.forceEnd": "Force end stream",
+  };
+  return labels[action];
+}
+
+export function actionDescription(action: NativeActionType) {
+  const descriptions: Record<NativeActionType, string> = {
+    "profile.correct":
+      "Only the mobile profile public name, handle, and bio can be corrected. Avatar, cover, interests, and onboarding details are never changed here.",
+    "circle.home":
+      "Update only this circle’s welcome text and rules. Rules retain Unicode text, must be single-line, and are unique using ASCII A–Z case folding; the source enforces the final contract again.",
+    "circle.pin":
+      "Set or clear a pinned post for this circle. The source verifies the post exists in this same circle.",
+    "membership.approve":
+      "Approve this pending membership for the displayed circle. The source verifies the operator’s native circle authority.",
+    "membership.role":
+      "Change this membership between member and moderator. A global console moderator is not automatically a native circle moderator; the source verifies scope.",
+    "membership.remove":
+      "Remove this membership from the displayed circle. The source verifies scope and may reject an owner or an invalid transition.",
+    "moderation.resolve":
+      "Resolve the displayed source case from open to kept or removed. Removing is irreversible, cascades source content deletion, and has no restore action.",
+    "stream.forceEnd":
+      "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked.",
+  };
+  return descriptions[action];
+}
+
+export function actionAvailableForRow(action: NativeActionType, row: Row) {
+  if (action === "circle.home")
+    return Object.hasOwn(row, "welcomeMessage") && Object.hasOwn(row, "rules");
+  if (action === "circle.pin") return Object.hasOwn(row, "pinnedPostId");
+  if (action === "membership.approve")
+    return stringValue(row, "role") === "pending";
+  if (action === "membership.role")
+    return ["member", "moderator"].includes(stringValue(row, "role"));
+  if (action === "moderation.resolve")
+    return stringValue(row, "status") === "open";
+  if (action === "stream.forceEnd")
+    return stringValue(row, "status") === "live";
+  return true;
+}
+
+export function safeFields(
+  table: MobileTable,
+  policy: TablePolicy,
+  page: DataPage | null
+) {
+  const returned = page?.fields.length ? page.fields : policy.fields;
+  // Never broaden the policy projection merely because a malformed response
+  // names an extra field. Rendering uses this intersection; CSV additionally
+  // excludes even public media locators.
+  return returned.filter(
+    field =>
+      (policy.fields.includes(field) ||
+        (Boolean(page?.scope) && policy.scopedFields?.includes(field))) &&
+      !isPrivateColumn(table, field, policy)
+  );
+}
+
+export function mediaSafeExportRows(rows: Record<string, unknown>[]) {
+  return rows.map(row =>
+    Object.fromEntries(
+      Object.entries(row).filter(
+        ([field]) =>
+          !["avatar", "cover", "image", "thumbnail", "media"].includes(field)
+      )
+    )
+  );
+}
+
+export function safeRows(
+  table: MobileTable,
+  policy: TablePolicy,
+  page: DataPage | null
+) {
+  const fields = safeFields(table, policy, page);
+  return (page?.rows ?? []).map(row =>
+    Object.fromEntries(fields.map(field => [field, csvValue(row[field])]))
+  );
+}
+
+export function safeAggregateRows(
+  table: MobileTable,
+  policy: TablePolicy,
+  page: DataPage | null
+) {
+  if (!page) return [];
+  const fields = safeFields(table, policy, page);
+  if (page.aggregate) {
+    return [
+      Object.fromEntries(
+        fields
+          .filter(field => Object.hasOwn(page.aggregate!, field))
+          .map(field => [field, page.aggregate![field]])
+      ),
+    ];
+  }
+  // Grouped aggregate responses are still de-identified policy projections.
+  // Render them as summary values, never as generic browsable records.
+  return page.rows.map(row =>
+    Object.fromEntries(fields.map(field => [field, row[field]]))
+  );
+}
+
+export function pageRequestKey({
+  table,
+  q,
+  offset,
+  limit,
+  scope,
+}: {
+  table: MobileTable;
+  q: string;
+  offset: number;
+  limit: number;
+  scope: string;
+}) {
+  return JSON.stringify({ table, q, offset, limit, scope });
+}
+
+export function savedLoadContextError() {
+  return new AdminDataError(
+    "The saved view could not be loaded because the active operator, role, or connection changed."
+  );
+}

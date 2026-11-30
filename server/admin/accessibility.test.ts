@@ -12,7 +12,9 @@ import {
 import userEvent from "@testing-library/user-event";
 
 const adminState = vi.hoisted(() => ({ current: null as any }));
-const apiMock = vi.hoisted(() => vi.fn());
+// The real api() is async; a mock returning undefined makes any component that
+// chains off it throw inside a render effect.
+const apiMock = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock("@/admin/useAdmin", () => ({
   api: apiMock,
