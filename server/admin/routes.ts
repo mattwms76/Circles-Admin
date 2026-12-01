@@ -37,6 +37,7 @@ import {
 } from "./parity-service";
 
 import { loadAuditExport } from "./audit-export";
+import { loadSafetyQueue } from "./safety-queue";
 import { loadSystemPosture } from "./posture";
 import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
 import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
@@ -389,6 +390,20 @@ export function registerAdminRoutes(app: Express): void {
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadSessionPosture(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(req, res, error);
+    }
+  });
+
+  // The platform safety queue: reports users file through the app's only report
+  // control, which writes circles_app."safetyReports". The console previously read
+  // only the older `reports` table, so these were invisible to every operator.
+  app.get("/api/admin/safety-queue", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadSafetyQueue(pool, actor, req.query));
     } catch (error) {
       errorResponse(req, res, error);
     }
