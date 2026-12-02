@@ -473,7 +473,7 @@ async function executeAdminActionOnce(
         }
         const sourceUser = await rows(
           client,
-          `SELECT id FROM circles_app.users WHERE "openId" = $1::text LIMIT 1`,
+          `SELECT id FROM circles_app.users WHERE id = circles_admin.source_user_id_for_open_id($1::text) LIMIT 1`,
           [action.value.openId]
         );
         if (!sourceUser[0]) {
@@ -539,7 +539,7 @@ async function executeAdminActionOnce(
         }
         const sourceUser = await rows(
           client,
-          `SELECT id FROM circles_app.users WHERE "openId" = $1::text LIMIT 1`,
+          `SELECT id FROM circles_app.users WHERE id = circles_admin.source_user_id_for_open_id($1::text) LIMIT 1`,
           [action.value.openId]
         );
         if (!sourceUser[0]) {
