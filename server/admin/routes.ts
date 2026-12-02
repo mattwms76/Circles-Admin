@@ -40,7 +40,11 @@ import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
 import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
 import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
-import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
+import {
+  bulkClaimHandoffs,
+  bulkResolveReports,
+  bulkSetUserStatus,
+} from "./bulk";
 import {
   createSavedView,
   deleteSavedView,
@@ -611,6 +615,34 @@ export function registerAdminRoutes(app: Express): void {
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const result = await bulkResolveReports(
+        pool,
+        actor,
+        req.body,
+        isAdminEnforcementReady()
+      );
+      noStore(res).status(200).json(result);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/bulk/users", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const result = await bulkSetUserStatus(
         pool,
         actor,
         req.body,
