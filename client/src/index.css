@@ -741,6 +741,10 @@ tr.row-focused {
 tr.row-selected {
   background: color-mix(in srgb, var(--primary) 6%, transparent);
 }
+tr.row-focused {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
 .saved-views-team {
   margin-top: 18px;
   padding-top: 14px;
