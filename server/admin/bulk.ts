@@ -34,12 +34,12 @@ export function itemFailureReason(error: unknown): string {
     : "The item could not be updated.";
 }
 
-/** Report states a bulk request may set. */
-export const BULK_REPORT_VALUES = [
-  "reviewing",
-  "resolved",
-  "dismissed",
-] as const;
+/**
+ * Report states a bulk request may set. Only reversible moves: returning a report to review, or
+ * dismissing it. Resolving a report with an action stays single-item, like content removal,
+ * because a resolution closes the case and can take the matching action.
+ */
+export const BULK_REPORT_VALUES = ["reviewing", "dismissed"] as const;
 export type BulkReportValue = (typeof BULK_REPORT_VALUES)[number];
 
 export type BulkItemOutcome =
@@ -110,7 +110,7 @@ export function parseBulkRequest(raw: unknown): {
   )
     throw new AdminServiceError(
       400,
-      "Bulk reports may only be moved to reviewing, resolved or dismissed"
+      "Bulk reports may only be returned to review or dismissed"
     );
   const note = typeof body.note === "string" ? body.note.trim() : "";
   if (note.length > 500)
