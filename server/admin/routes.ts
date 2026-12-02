@@ -37,7 +37,11 @@ import {
   executeNativeAction,
 } from "./parity-service";
 
-import { loadAuditExport } from "./audit-export";
+import {
+  formatAuditExportCsv,
+  formatAuditExportNdjson,
+  loadAuditExport,
+} from "./audit-export";
 import { loadSystemPosture } from "./posture";
 import {
   checkAndAlertPosture,
@@ -481,6 +485,23 @@ export function registerAdminRoutes(app: Express): void {
         actorRole: actor.role,
         rowCap: typeof cap === "number" ? cap : null,
       });
+      const format = req.query.format;
+      if (format === "csv") {
+        noStore(res)
+          .set("Content-Type", "text/csv; charset=utf-8")
+          .set(
+            "Content-Disposition",
+            'attachment; filename="circles-admin-audit.csv"'
+          )
+          .send(formatAuditExportCsv(exported.entries));
+        return;
+      }
+      if (format === "ndjson") {
+        noStore(res)
+          .set("Content-Type", "application/x-ndjson; charset=utf-8")
+          .send(formatAuditExportNdjson(exported));
+        return;
+      }
       noStore(res).json(exported);
     } catch (error) {
       errorResponse(req, res, error);

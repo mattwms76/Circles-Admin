@@ -83,3 +83,89 @@ export function matchesAssignment(
   if (filter === "unassigned") return reviewer === "";
   return true;
 }
+
+export const REPORT_SLA_APPROACHING_HOURS = 18;
+export const REPORT_SLA_BREACH_HOURS = 24;
+
+export type ReportSlaState = {
+  state: "closed" | "fresh" | "approaching-sla" | "breached-sla";
+  hoursOpen: number;
+  label: string;
+};
+
+/**
+ * Evaluates a report against the 24-hour review SLA. Closed reports (resolved or dismissed)
+ * never trigger an SLA warning; open and reviewing reports warn at 18h and breach at 24h.
+ */
+export function reportSlaState(
+  report: Pick<AdminReport, "createdAt" | "status">,
+  now: number
+): ReportSlaState {
+  if (report.status === "resolved" || report.status === "dismissed") {
+    return { state: "closed", hoursOpen: 0, label: "" };
+  }
+  const time = Date.parse(report.createdAt);
+  if (Number.isNaN(time)) return { state: "fresh", hoursOpen: 0, label: "" };
+  const hoursOpen = Math.max(0, Math.floor((now - time) / 3_600_000));
+  if (hoursOpen >= REPORT_SLA_BREACH_HOURS) {
+    return {
+      state: "breached-sla",
+      hoursOpen,
+      label: `SLA breached (${hoursOpen}h)`,
+    };
+  }
+  if (hoursOpen >= REPORT_SLA_APPROACHING_HOURS) {
+    return {
+      state: "approaching-sla",
+      hoursOpen,
+      label: `Approaching SLA (${hoursOpen}h)`,
+    };
+  }
+  return { state: "fresh", hoursOpen, label: "" };
+}
+
+export type ReportCaseContext = {
+  samePostReports: AdminReport[];
+  sameSubjectReports: AdminReport[];
+  openOnPost: number;
+  priorResolvedOnSubject: number;
+};
+
+/**
+ * Cross-report context for the detail drawer: other reports on the same post and other reports
+ * involving the same subject account, ordered newest first.
+ */
+export function reportContextForDetail(
+  detail: AdminReport,
+  allReports: readonly AdminReport[]
+): ReportCaseContext {
+  const samePostReports = allReports
+    .filter(
+      candidate =>
+        candidate.id !== detail.id &&
+        Boolean(detail.postId) &&
+        candidate.postId === detail.postId
+    )
+    .sort((a, b) => createdTime(b) - createdTime(a));
+  const sameSubjectReports = allReports
+    .filter(
+      candidate =>
+        candidate.id !== detail.id &&
+        ((Boolean(detail.subjectUserId) &&
+          candidate.subjectUserId === detail.subjectUserId) ||
+          candidate.subject === detail.subject)
+    )
+    .sort((a, b) => createdTime(b) - createdTime(a));
+  const openOnPost = samePostReports.filter(
+    candidate => candidate.status === "open" || candidate.status === "reviewing"
+  ).length;
+  const priorResolvedOnSubject = sameSubjectReports.filter(
+    candidate => candidate.status === "resolved"
+  ).length;
+  return {
+    samePostReports,
+    sameSubjectReports,
+    openOnPost,
+    priorResolvedOnSubject,
+  };
+}
