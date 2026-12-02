@@ -1,3 +1,4 @@
+import { isPrivateLiveSourceSnapshot } from "./operations/shared";
 import * as React from "react";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
@@ -39,12 +40,6 @@ const num = (n: number) =>
     notation: n >= 100000 ? "compact" : "standard",
     maximumFractionDigits: 1,
   }).format(n);
-function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
-  return (
-    data.connection.mode === "live" &&
-    (data.source?.projection === "private-projection" || data.totals === null)
-  );
-}
 export function Metric({
   label,
   value,
