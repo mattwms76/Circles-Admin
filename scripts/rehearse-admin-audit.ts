@@ -343,6 +343,131 @@ try {
     }
   );
 
+  await check(
+    "the purge clears a provider binding before the expired session it references",
+    async () => {
+      const bound = fingerprint("bound");
+      await owner.query(
+        `INSERT INTO circles_admin.sessions (fingerprint, operator_id, app_id, expires_at, created_at)
+       VALUES ($1, $2, 'rehearsal', now() - interval '60 days', now() - interval '90 days')`,
+        [bound, alice]
+      );
+      await owner.query(
+        `INSERT INTO circles_admin.supabase_sessions (fingerprint, auth_user_id, provider_session_id, token_expires_at)
+       VALUES ($1, $2, $3, now() - interval '60 days')`,
+        [bound, randomUUID(), randomUUID()]
+      );
+      // RESTRICT would refuse this delete if the binding were removed second, so a clean run proves the order.
+      await owner.query("SELECT circles_admin.prune_admin_sessions(30)");
+      const left = await owner.query(
+        "SELECT (SELECT count(*) FROM circles_admin.sessions WHERE fingerprint = $1) AS sessions, (SELECT count(*) FROM circles_admin.supabase_sessions WHERE fingerprint = $1) AS bindings",
+        [bound]
+      );
+      assert.equal(left.rows[0].sessions, "0");
+      assert.equal(left.rows[0].bindings, "0");
+    }
+  );
+
+  await check(
+    "saved views and session rows force row-level security even on the owner",
+    async () => {
+      const { rows } = await owner.query(
+        `SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'circles_admin' AND c.relname IN ('saved_views', 'sessions', 'audit')`
+      );
+      assert.equal(rows.length, 3, "all three tables must exist");
+      for (const row of rows) {
+        assert.equal(
+          row.relrowsecurity,
+          true,
+          `${row.relname} must enable RLS`
+        );
+        assert.equal(
+          row.relforcerowsecurity,
+          true,
+          `${row.relname} must force RLS`
+        );
+      }
+    }
+  );
+
+  await check(
+    "saved views reject a page size outside the contract",
+    async () => {
+      await assert.rejects(
+        owner.query(
+          `INSERT INTO circles_admin.saved_views (id, owner_operator_id, name, table_name, page_limit)
+         VALUES ($1, $2, 'too big', 'reports', 51)`,
+          [randomUUID(), alice]
+        ),
+        /check constraint/
+      );
+    }
+  );
+
+  await check(
+    "API roles have no privilege on saved views or the session purge",
+    async () => {
+      const { rows } = await owner.query(
+        `SELECT r.role,
+              has_table_privilege(r.role, 'circles_admin.saved_views', 'SELECT') AS can_read,
+              has_function_privilege(r.role, 'circles_admin.prune_admin_sessions(integer)', 'EXECUTE') AS can_purge
+         FROM (VALUES ('anon'), ('authenticated'), ('service_role')) r(role)`
+      );
+      for (const row of rows) {
+        assert.equal(
+          row.can_read,
+          false,
+          `${row.role} must not read saved views`
+        );
+        assert.equal(
+          row.can_purge,
+          false,
+          `${row.role} must not run the purge`
+        );
+      }
+    }
+  );
+
+  await check(
+    "the suspension lookup reports a suspended user to the runtime role, and no one else",
+    async () => {
+      const inserted = await owner.query(
+        `INSERT INTO circles_app.users ("openId", name, role) VALUES ($1, 'Suspended', 'user') RETURNING id`,
+        [`susp-${randomUUID()}`]
+      );
+      const userId = inserted.rows[0].id as number;
+      const clean = await owner.query(
+        `INSERT INTO circles_app.users ("openId", name, role) VALUES ($1, 'Clean', 'user') RETURNING id`,
+        [`clean-${randomUUID()}`]
+      );
+      const cleanId = clean.rows[0].id as number;
+      await owner.query(
+        `INSERT INTO circles_app."accountSuspensions" ("userId", reason) VALUES ($1, 'rehearsal')`,
+        [userId]
+      );
+      const hit = await runtime.query(
+        "SELECT circles_admin.native_user_suspended($1) AS s",
+        [userId]
+      );
+      const miss = await runtime.query(
+        "SELECT circles_admin.native_user_suspended($1) AS s",
+        [cleanId]
+      );
+      assert.equal(hit.rows[0].s, true);
+      assert.equal(miss.rows[0].s, false);
+      await owner.query(
+        `DELETE FROM circles_app."accountSuspensions" WHERE "userId" = $1`,
+        [userId]
+      );
+      await owner.query(
+        "DELETE FROM circles_app.users WHERE id = ANY($1::int[])",
+        [[userId, cleanId]]
+      );
+    }
+  );
+
   console.log(`Admin audit rehearsal completed: ${passed} checks passed.`);
 } catch (error) {
   console.error("Admin audit rehearsal failed", error);

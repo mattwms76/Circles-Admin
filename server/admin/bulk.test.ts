@@ -94,7 +94,7 @@ describe("bulk report application", () => {
     expect(result.results).toEqual([
       { id: "1", status: "applied" },
       { id: "2", status: "skipped", reason: "nope" },
-      { id: "3", status: "failed", reason: "database went away" },
+      { id: "3", status: "failed", reason: "The item could not be updated." },
     ]);
     expect(seen).toEqual(["1", "2", "3"]);
   });
