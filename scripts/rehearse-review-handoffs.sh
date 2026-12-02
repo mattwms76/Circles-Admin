@@ -54,6 +54,9 @@ run_psql -q -f "$ROOT/drizzle/migrations/0006_admin_scoped_read_authority.sql" >
 run_psql -q -f "$ROOT/drizzle/migrations/0004_admin_review_handoffs.sql" >/dev/null
 run_psql -q -f "$ROOT/drizzle/migrations/0009_admin_review_assignment.sql" >/dev/null
 run_psql -q -f "$ROOT/drizzle/migrations/0010_admin_step_up_windows.sql" >/dev/null
+run_psql -q -f "$ROOT/drizzle/migrations/0007_admin_session_retention.sql" >/dev/null
+run_psql -q -f "$ROOT/drizzle/migrations/0008_admin_shared_saved_views.sql" >/dev/null
+run_psql -q -f "$ROOT/drizzle/migrations/0012_admin_source_identity_boundary.sql" >/dev/null
 
 cd "$ROOT"
 # The rehearsals share this cluster. Each one creates its own random ids and

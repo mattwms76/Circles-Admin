@@ -225,14 +225,14 @@ try {
             WHERE i.indrelid = c.conrelid
               AND (i.indkey::int2[])[0:cardinality(c.conkey)-1] = c.conkey::int2[]
          )`);
-      // Known exceptions, tracked as audit finding DB-1 (no index on these operator references).
-      // They are pinned exactly: any other uncovered key, or a fix that lands without updating this
-      // list, fails the rehearsal.
+      // Known exceptions, tracked as audit finding DB-1. Three are prepared in
+      // integration/prepared-security-20261027/008 and are owner-gated, so no migration applies them.
+      // review_handoffs was fixed in 0012. The list is pinned exactly: any other uncovered key, or a
+      // fix that lands without updating it, fails the rehearsal.
       const known = [
         "entity_state_updated_by_fkey",
-        "review_handoffs_assignee_operator_id_fkey",
-        "settings_updated_by_fkey",
         "report_reviews_reviewer_operator_id_fkey",
+        "settings_updated_by_fkey",
       ];
       const uncovered = rows.map(r => r.conname).sort();
       assert.deepEqual(
@@ -240,6 +240,106 @@ try {
         known.sort(),
         `uncovered foreign keys changed: ${JSON.stringify(uncovered)}`
       );
+    }
+  );
+
+  await check(
+    "the runtime role cannot read a source user's openId directly",
+    async () => {
+      await assert.rejects(
+        runtime.query('SELECT "openId" FROM circles_app.users LIMIT 1'),
+        /permission denied/
+      );
+      const { rows } = await owner.query(
+        `SELECT has_column_privilege('circles_admin_runtime', 'circles_app.users', 'openId', 'SELECT') AS can_read`
+      );
+      assert.equal(rows[0].can_read, false);
+    }
+  );
+
+  await check(
+    "the runtime role resolves an operator's source user through the lookup routine",
+    async () => {
+      const openId = `source-${randomUUID()}`;
+      const inserted = await owner.query(
+        `INSERT INTO circles_app.users ("openId", name, role) VALUES ($1, 'Source', 'user') RETURNING id`,
+        [openId]
+      );
+      const id = inserted.rows[0].id as number;
+      const found = await runtime.query(
+        "SELECT circles_admin.source_user_id_for_open_id($1::text) AS id",
+        [openId]
+      );
+      assert.equal(
+        found.rows[0].id,
+        id,
+        "the routine must return the source user's id"
+      );
+      const missing = await runtime.query(
+        "SELECT circles_admin.source_user_id_for_open_id($1::text) AS id",
+        [`absent-${randomUUID()}`]
+      );
+      assert.equal(
+        missing.rows[0].id,
+        null,
+        "an unknown openId must return no id, not an error"
+      );
+      await owner.query("DELETE FROM circles_app.users WHERE id = $1", [id]);
+    }
+  );
+
+  await check(
+    "the handoff assignee key is now covered by an index",
+    async () => {
+      const { rows } = await owner.query(
+        `SELECT 1 FROM pg_indexes WHERE schemaname = 'circles_admin'
+         AND tablename = 'review_handoffs' AND indexdef LIKE '%(assignee_operator_id)%'`
+      );
+      assert.equal(
+        rows.length,
+        1,
+        "review_handoffs.assignee_operator_id needs a covering index"
+      );
+    }
+  );
+
+  await check(
+    "the operator-to-source join resolves as the runtime role, without reading openId",
+    async () => {
+      const openId = `op-${randomUUID()}`;
+      const operator = randomUUID();
+      await owner.query(
+        `INSERT INTO circles_admin.operators (id, name, email, open_id, role) VALUES ($1, 'Join', 'join@example.test', $2, 'moderator')`,
+        [operator, openId]
+      );
+      const inserted = await owner.query(
+        `INSERT INTO circles_app.users ("openId", name, role) VALUES ($1, 'Joined', 'user') RETURNING id`,
+        [openId]
+      );
+      const sourceId = inserted.rows[0].id as number;
+      const result = await asOperator(operator, c =>
+        c
+          .query(
+            `SELECT o.id::text, source_user.id AS source_user_id
+           FROM circles_admin.operators o
+           LEFT JOIN circles_app.users source_user
+             ON source_user.id = circles_admin.source_user_id_for_open_id(o.open_id)
+          WHERE o.id = $1::uuid`,
+            [operator]
+          )
+          .then(r => r.rows)
+      );
+      assert.equal(
+        result[0]?.source_user_id,
+        sourceId,
+        "the join must resolve to the source user"
+      );
+      await owner.query("DELETE FROM circles_admin.operators WHERE id = $1", [
+        operator,
+      ]);
+      await owner.query("DELETE FROM circles_app.users WHERE id = $1", [
+        sourceId,
+      ]);
     }
   );
 
