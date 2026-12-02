@@ -2,6 +2,7 @@ import * as React from "react";
 import { CircleOff, Eye, RefreshCcw, ShieldCheck } from "lucide-react";
 import type { AdminUser } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
+import { api } from "@/admin/useAdmin";
 import {
   ActionError,
   DetailDialog,
@@ -30,6 +31,7 @@ export function UsersPage({
   runAction,
   busy,
   error,
+  refresh,
 }: PageProps) {
   const [query, setQuery] = React.useState("");
   const [status, setStatus] =
@@ -95,14 +97,64 @@ export function UsersPage({
     );
   }
 
+  const [bulkOutcome, setBulkOutcome] = React.useState<{
+    applied: number;
+    skipped: number;
+    failed: number;
+    detail: string;
+  } | null>(null);
+
+  /**
+   * One batched request per selection instead of one request per row. Every
+   * item still goes through the same governed single-action path server-side,
+   * so per-row outcomes (skips for protected accounts, per-item audit rows)
+   * come back with the response rather than being discovered row by row.
+   */
   async function applyStatus(
     ids: string[],
     value: AdminUser["status"],
     note: string
   ) {
-    for (const id of ids)
-      await runAction({ type: "user.status", id, value, note });
-    setSelectedIds(current => current.filter(id => !ids.includes(id)));
+    if (ids.length === 0) return;
+    setBulkOutcome(null);
+    try {
+      const outcome = await api<{
+        applied: number;
+        skipped: number;
+        failed: number;
+        results: { id: string; status: string; reason?: string }[];
+      }>("/api/admin/bulk/users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-circles-admin": "1",
+        },
+        body: JSON.stringify({
+          ids,
+          value,
+          note: note.trim() || undefined,
+          batchId: `${Date.now().toString(36)}-${Math.random()
+            .toString(36)
+            .slice(2, 10)}`,
+        }),
+      });
+      const firstSkip = outcome.results.find(
+        row => row.status !== "applied" && row.reason
+      );
+      setBulkOutcome({
+        applied: outcome.applied,
+        skipped: outcome.skipped,
+        failed: outcome.failed,
+        detail: firstSkip?.reason ?? "",
+      });
+      setSelectedIds(current => current.filter(id => !ids.includes(id)));
+      // A committed write can still be followed by a failed reload; the
+      // outcome line reports the write, which is already durable.
+      await refresh();
+    } finally {
+      // The ConfirmDialog surfaces any thrown error and clears its own
+      // submitting state.
+    }
   }
 
   const selfDetail = detail?.id === data.actor.id;
@@ -121,6 +173,17 @@ export function UsersPage({
         canWrite={canChangeUsers || can("user.verify")}
       />
       <ActionError error={error} />
+      {bulkOutcome ? (
+        <p className="page-note" role="status">
+          {bulkOutcome.applied} account
+          {bulkOutcome.applied === 1 ? "" : "s"} updated
+          {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
+          {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
+          {bulkOutcome.skipped && bulkOutcome.detail
+            ? ` First skip: ${bulkOutcome.detail}`
+            : ""}
+        </p>
+      ) : null}
       <div className="toolbar">
         <SearchField
           value={query}
