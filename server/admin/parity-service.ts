@@ -1,3 +1,5 @@
+import { escapeLike } from "./control-pages";
+import { codePointLength } from "../../shared/enhancements/saved-views";
 import { ENV } from "../_core/env";
 import {
   isReadBoundaryCapabilityIssue,
@@ -112,10 +114,6 @@ function asString(value: unknown, field: string): string {
   return value;
 }
 
-function codePointLength(value: string): number {
-  return Array.from(value).length;
-}
-
 function requireExactKeys(
   value: Record<string, unknown>,
   keys: readonly string[]
@@ -171,10 +169,6 @@ function assertUuid(value: string | undefined): string {
   if (!value || !UUID.test(value))
     throw new AdminServiceError(400, "A UUID request ID is required");
   return value.toLowerCase();
-}
-
-function escapeLike(value: string): string {
-  return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
 function numeric(value: unknown): number {

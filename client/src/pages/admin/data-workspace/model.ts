@@ -1,3 +1,5 @@
+import { codePointLength } from "@shared/enhancements/saved-views";
+export { codePointLength };
 import type { AdminRole } from "@shared/admin";
 import {
   MOBILE_SCHEMA,
@@ -189,10 +191,6 @@ export function stringValue(row: Row, key: string) {
 export function positiveInteger(value: unknown) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? String(parsed) : "";
-}
-
-export function codePointLength(value: string) {
-  return Array.from(value).length;
 }
 
 /** Fold only portable ASCII letters; do not transform or discard Unicode text. */
