@@ -71,6 +71,21 @@ function chain(node) {
     return [...chain(node.expression), node.name.text];
   return ts.isIdentifier(node) ? [node.text] : [];
 }
+function unwrapRouterObject(expression) {
+  const unwrapped =
+    ts.isAsExpression(expression) || ts.isParenthesizedExpression(expression)
+      ? unwrapRouterObject(expression.expression)
+      : expression;
+  if (ts.isObjectLiteralExpression(unwrapped)) return unwrapped;
+  if (
+    ts.isCallExpression(unwrapped) &&
+    unwrapped.arguments[0] &&
+    ts.isObjectLiteralExpression(unwrapped.arguments[0])
+  ) {
+    return unwrapped.arguments[0];
+  }
+  return null;
+}
 function inspectRouter(info, expression, prefix, stack = new Set()) {
   if (ts.isIdentifier(expression)) {
     const marker = info.full + ":" + expression.text;
@@ -91,14 +106,16 @@ function inspectRouter(info, expression, prefix, stack = new Set()) {
     );
     return;
   }
-  if (
-    !ts.isCallExpression(expression) ||
-    !ts.isObjectLiteralExpression(expression.arguments[0])
-  ) {
+  const objectLiteral = unwrapRouterObject(expression);
+  if (!objectLiteral) {
     unsupported.push(prefix + ": nonliteral router");
     return;
   }
-  for (const property of expression.arguments[0].properties) {
+  for (const property of objectLiteral.properties) {
+    if (ts.isSpreadAssignment(property)) {
+      inspectRouter(info, property.expression, prefix, stack);
+      continue;
+    }
     if (!ts.isPropertyAssignment(property)) {
       unsupported.push(prefix + ": unsupported router property");
       continue;
@@ -285,12 +302,18 @@ function inspectRest(info, node) {
   ts.forEachChild(node, child => inspectRest(info, child));
 }
 for (const filename of [
-  "email-auth.ts",
-  "oauth.ts",
-  "storageProxy.ts",
-  "index.ts",
+  "server/_core/email-auth.ts",
+  "server/_core/oauth.ts",
+  "server/_core/storageProxy.ts",
+  "server/_core/index.ts",
+  "server/livekit-webhook.ts",
 ]) {
-  const info = moduleFor(path.join(app, "server/_core", filename));
+  const candidate = path.join(app, filename);
+  if (!fs.existsSync(candidate)) continue;
+  const info = moduleFor(candidate);
+  for (const [name, expression] of info.declarations)
+    if (ts.isStringLiteral(expression) && !constants.has(name))
+      constants.set(name, expression.text);
   inspectRest(info, info.ast);
 }
 if (unsupported.length)
