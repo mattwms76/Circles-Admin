@@ -1,7 +1,11 @@
 import {
+  ASSIGNMENT_FILTERS,
+  ASSIGNMENT_FILTER_LABELS,
+  matchesAssignment,
   REPORT_SORTS,
   REPORT_SORT_LABELS,
   sortReports,
+  type AssignmentFilter,
   type ReportSort,
 } from "./report-sort";
 import * as React from "react";
@@ -50,6 +54,7 @@ export function ReportsPage({
   const [status, setStatus] =
     React.useState<StatusFilter<AdminReport["status"]>>("all");
   const [sort, setSort] = React.useState<ReportSort>("priority");
+  const [assignment, setAssignment] = React.useState<AssignmentFilter>("all");
   const [priority, setPriority] = React.useState<
     "all" | AdminReport["priority"]
   >("all");
@@ -187,6 +192,7 @@ export function ReportsPage({
         report =>
           (status === "all" || report.status === status) &&
           (priority === "all" || report.priority === priority) &&
+          matchesAssignment(report, assignment, data.actor.name) &&
           matches(
             `${search} ${query}`,
             report.id,
@@ -198,7 +204,7 @@ export function ReportsPage({
             report.priority
           )
       ),
-    [data.reports, priority, query, search, status]
+    [assignment, data.actor.name, data.reports, priority, query, search, status]
   );
   const sorted = React.useMemo(
     () => sortReports(filtered, sort),
@@ -289,6 +295,22 @@ export function ReportsPage({
             <option value="high">High priority</option>
             <option value="medium">Medium priority</option>
             <option value="low">Low priority</option>
+          </select>
+        </label>
+        <label className="filter-group">
+          <span className="sr-only">Assignment</span>
+          <select
+            className="input"
+            value={assignment}
+            onChange={event =>
+              setAssignment(event.target.value as AssignmentFilter)
+            }
+          >
+            {ASSIGNMENT_FILTERS.map(option => (
+              <option key={option} value={option}>
+                {ASSIGNMENT_FILTER_LABELS[option]}
+              </option>
+            ))}
           </select>
         </label>
         <label className="filter-group">

@@ -58,3 +58,28 @@ export function sortReports(
       );
   }
 }
+
+export const ASSIGNMENT_FILTERS = ["all", "mine", "unassigned"] as const;
+export type AssignmentFilter = (typeof ASSIGNMENT_FILTERS)[number];
+
+export const ASSIGNMENT_FILTER_LABELS: Record<AssignmentFilter, string> = {
+  all: "Any assignee",
+  mine: "Assigned to me",
+  unassigned: "Unassigned",
+};
+
+/**
+ * Narrows the queue to the reports the viewing operator holds, or to reports nobody holds. A
+ * reviewer is stored as the operator's display name, so matching is on that name. This is a view
+ * filter only: it never widens what the operator may act on.
+ */
+export function matchesAssignment(
+  report: Pick<AdminReport, "reviewer">,
+  filter: AssignmentFilter,
+  actorName: string
+): boolean {
+  const reviewer = report.reviewer.trim();
+  if (filter === "mine") return reviewer !== "" && reviewer === actorName;
+  if (filter === "unassigned") return reviewer === "";
+  return true;
+}
