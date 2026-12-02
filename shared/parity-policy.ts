@@ -220,9 +220,10 @@ export const TABLE_POLICIES: Record<MobileTable, TablePolicy> = {
       "updatedAt",
       "reactionCount",
       "commentCount",
+      "takenDown",
     ],
     scope: "circleId",
-    nativeActions: [],
+    nativeActions: ["post.takedown", "post.restore"],
   },
   profiles: {
     classification: "directory",
