@@ -468,6 +468,46 @@ try {
     }
   );
 
+  await check(
+    "the post takedown lookup reports a taken-down post to the runtime role",
+    async () => {
+      const insertedUser = await owner.query(
+        `INSERT INTO circles_app.users ("openId", name, role) VALUES ($1, 'Author', 'user') RETURNING id`,
+        [`post-author-${randomUUID()}`]
+      );
+      const authorId = insertedUser.rows[0].id as number;
+      const insertedPost = await owner.query(
+        `INSERT INTO circles_app.posts ("authorId", text, "mediaType") VALUES ($1, 'sample', 'text') RETURNING id`,
+        [authorId]
+      );
+      const postId = insertedPost.rows[0].id as number;
+      const before = await runtime.query(
+        "SELECT circles_admin.native_post_taken_down($1) AS td",
+        [postId]
+      );
+      assert.equal(before.rows[0].td, false);
+      await owner.query(
+        `INSERT INTO circles_app."contentTakedowns" ("targetType", "targetId", reason) VALUES ('post', $1, 'rehearsal')`,
+        [postId]
+      );
+      const after = await runtime.query(
+        "SELECT circles_admin.native_post_taken_down($1) AS td",
+        [postId]
+      );
+      assert.equal(after.rows[0].td, true);
+      await owner.query(
+        `DELETE FROM circles_app."contentTakedowns" WHERE "targetType" = 'post' AND "targetId" = $1`,
+        [postId]
+      );
+      await owner.query("DELETE FROM circles_app.posts WHERE id = $1", [
+        postId,
+      ]);
+      await owner.query("DELETE FROM circles_app.users WHERE id = $1", [
+        authorId,
+      ]);
+    }
+  );
+
   console.log(`Admin audit rehearsal completed: ${passed} checks passed.`);
 } catch (error) {
   console.error("Admin audit rehearsal failed", error);

@@ -577,7 +577,12 @@ export function registerAdminRoutes(app: Express): void {
       // Suspension always needs a fresh provider token on this request. Unlike
       // configuration changes it never runs inside a step-up window.
       const nativeType = (req.body as { type?: unknown } | undefined)?.type;
-      if (nativeType === "user.suspend" || nativeType === "user.unsuspend") {
+      if (
+        nativeType === "user.suspend" ||
+        nativeType === "user.unsuspend" ||
+        nativeType === "post.takedown" ||
+        nativeType === "post.restore"
+      ) {
         const stepUpToken = presentedStepUpToken(req);
         if (!stepUpToken)
           throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);

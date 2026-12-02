@@ -106,7 +106,7 @@ export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
   messages: [],
   moderationActions: [],
   moderationCases: ["moderation.resolve"],
-  posts: [],
+  posts: ["post.takedown", "post.restore"],
   profiles: ["profile.correct"],
   reactions: [],
   reports: [],
@@ -241,6 +241,8 @@ export function actionLabel(action: NativeActionType) {
     "stream.forceEnd": "Force end stream",
     "user.suspend": "Suspend account",
     "user.unsuspend": "Lift suspension",
+    "post.takedown": "Take down post",
+    "post.restore": "Restore post",
   };
   return labels[action];
 }
@@ -267,6 +269,10 @@ export function actionDescription(action: NativeActionType) {
       "Suspend this member's account. Their live streams end, and their open reports are closed as actioned. Only an owner or admin can do this, and it needs a fresh re-verification.",
     "user.unsuspend":
       "Lift this member's suspension. Only an owner or admin can do this, and it needs a fresh re-verification.",
+    "post.takedown":
+      "Take down this post across every read surface while preserving it as safety evidence. Open reports on it are closed as actioned. Needs a fresh re-verification.",
+    "post.restore":
+      "Lift a platform or circle-moderation takedown on this post. Posts deleted by their own author stay deleted. Needs a fresh re-verification.",
   };
   return descriptions[action];
 }
@@ -285,6 +291,8 @@ export function actionAvailableForRow(action: NativeActionType, row: Row) {
     return stringValue(row, "status") === "live";
   if (action === "user.suspend") return row.suspended === false;
   if (action === "user.unsuspend") return row.suspended === true;
+  if (action === "post.takedown") return row.takenDown === false;
+  if (action === "post.restore") return row.takenDown === true;
   return true;
 }
 

@@ -73,4 +73,30 @@ describe("platform suspension request shape", () => {
     ).rejects.toBeInstanceOf(AdminServiceError);
     expect(connect).not.toHaveBeenCalled();
   });
+
+  it("validates post.takedown and post.restore request shapes before touching the database", async () => {
+    const { pool, connect } = untouchablePool();
+    await expect(
+      executeNativeAction(
+        pool,
+        owner,
+        { type: "post.takedown", id: "abc", note: "harmful content" },
+        REQUEST_ID
+      )
+    ).rejects.toBeInstanceOf(AdminServiceError);
+    await expect(
+      executeNativeAction(
+        pool,
+        owner,
+        {
+          type: "post.restore",
+          id: "10",
+          circleId: "2",
+          note: "appeal upheld",
+        },
+        REQUEST_ID
+      )
+    ).rejects.toBeInstanceOf(AdminServiceError);
+    expect(connect).not.toHaveBeenCalled();
+  });
 });
