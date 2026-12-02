@@ -37,15 +37,7 @@
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
     "reason": "The consumer callback completes ordinary app authentication; the console has a separately provisioned provider/MFA operator path and no consumer bearer, callback, or impersonation analogue. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route.",
-    "reviewedDeclarationSha256": "9edf3aba928fd8137d3a99b4bed285cbd11e3bec016fdcae4209b64657c7a819"
-  },
-  {
-    "id": "rest:GET:/api/oauth/mobile",
-    "domain": "identity",
-    "disposition": "separate-auth-lifecycle",
-    "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "Mobile OAuth completion is bound to the ordinary consumer app session lifecycle; admin operator authentication remains a distinct provider/MFA boundary. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route.",
-    "reviewedDeclarationSha256": "33dab39ac08e82894d5a7543483c60401b149319662db7638f09f9f1bff77fef"
+    "reviewedDeclarationSha256": "eacbc3bb10e6ea940369390c88df8b69401c4a43b165fdb1352d713c84168705"
   },
   {
     "id": "rest:GET:/api/oauth/mobile/start",
@@ -53,7 +45,7 @@
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
     "reason": "Consumer mobile OAuth initiation has no panel equivalent because the console must not begin or bind ordinary-user authentication state.",
-    "reviewedDeclarationSha256": "a42d7244a774028766290d9373630a6fd4c3cdf5b02e98c038a0f5fe25a3e57a"
+    "reviewedDeclarationSha256": "dc897ce783a2379fd3a66ea7d1491094fb25155d758bd4477c11ad97feb7ec57"
   },
   {
     "id": "rest:GET:/api/oauth/start",
@@ -85,7 +77,7 @@
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
     "reason": "Completes an ordinary-user recovery token exchange. Admin operator credentials are provisioned and verified separately, with no shared token path.",
-    "reviewedDeclarationSha256": "9d39d13c048d2918316e1378c7b43b9b032d12d629a5a8381289800f4ef9c714"
+    "reviewedDeclarationSha256": "a1f199138fda8c4c8f499be94688118febc9efe205fda9598450b244a6c44fb3"
   },
   {
     "id": "rest:POST:/api/auth/email/password-reset/request",
@@ -101,7 +93,7 @@
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
     "reason": "Consumer self-service password change against the provider. The console cannot change another identity's credential.",
-    "reviewedDeclarationSha256": "69ea84cf5a72956197c941c07a50b81c9495c0ac7fe08ec64559ae04d3eecae8"
+    "reviewedDeclarationSha256": "d8da92ec96a2e78263c381481a0acc85732da67b231df18ccc7594a045db9cc5"
   },
   {
     "id": "rest:POST:/api/auth/email/resend-confirmation",
@@ -144,6 +136,22 @@
     "reviewedDeclarationSha256": "9fe4df85773baa5873ce83f6d8496c927f84efb219d0499422c97408b48e2d96"
   },
   {
+    "id": "rest:POST:/api/livekit/webhook",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded server-to-server SFU webhook",
+    "reason": "LiveKit participant departure webhooks are signature-verified provider callbacks, not an operator action surface.",
+    "reviewedDeclarationSha256": "17832941a667fc1156723aa3c7a3fc9fd14705d001909f972bdcb668a810c010"
+  },
+  {
+    "id": "rest:POST:/api/oauth/mobile/exchange",
+    "domain": "authentication",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded consumer OAuth exchange",
+    "reason": "Native OAuth flow-token exchange issues a consumer session credential and must never be invoked by staff.",
+    "reviewedDeclarationSha256": "d7f071af2238b0f27d2dad8c575ca2f6f3f712ee1e203699d328660020a716ab"
+  },
+  {
     "id": "trpc:account.delete",
     "domain": "identity",
     "disposition": "protected-consumer-boundary",
@@ -157,7 +165,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin account export",
     "reason": "Consumer data export of their own records. Admin reads use narrow bounded projections, never a person's full export.",
-    "reviewedDeclarationSha256": "36322c379aeb477acd70221344835ebbf324388d1cb2d629d4a033595ab90729"
+    "reviewedDeclarationSha256": "b12db4244ab05a85bbd75d82815d813b6c24fdab5ca27ebf9f554d1a1eed91e7"
   },
   {
     "id": "trpc:activity.list",
@@ -296,12 +304,20 @@
     "reviewedDeclarationSha256": "5748a494e6b11b921cfb42fa1a024f91205cf177b0c266df6ffbcc177e681b2a"
   },
   {
+    "id": "trpc:live.cancelScheduledStream",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded host schedule control",
+    "reason": "Cancelling a scheduled stream is a self-service host action; staff moderate live broadcasts through stream.end and safety takedowns.",
+    "reviewedDeclarationSha256": "ebce81e1b41a268446aff1758f6cedf2ae677f09a954df92e6fe8ccba2a955b7"
+  },
+  {
     "id": "trpc:live.chat",
     "domain": "live",
     "disposition": "source-projection",
     "counterpart": "Exact-stream moderator chat projection",
     "reason": "Only a selected stream and current stream-moderator scope may expose the bounded chat fields; analysts, user IDs, global chat, and consumer participation state remain excluded. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "fa16f2238fd0f243cc74b2fa5ca2f7b6f569ae24125c6faf6ae8c6e5f0af6a2f"
+    "reviewedDeclarationSha256": "c286679da097c2f08162d5f0481a723ac79c3eb7137ebab2448f11df544ac584"
   },
   {
     "id": "trpc:live.create",
@@ -317,7 +333,7 @@
     "disposition": "native-operation",
     "counterpart": "stream.forceEnd",
     "reason": "Consumer host-and-generation end is not impersonated; only the distinct source-platform-admin force-end exception is approved, with owner/admin plus mapped source-admin authority. LIVE-SEM-001 repair remains tracked. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "a5ac7b85a6a6bf7a43a8a088520c74a9815388b12db1d2c7f43ce62041b12259"
+    "reviewedDeclarationSha256": "b334a7d7c0cb952080fcb73e56679c2e22c68011ccfd2603d4b14de819edecae"
   },
   {
     "id": "trpc:live.heartbeat",
@@ -325,7 +341,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin host heartbeat control",
     "reason": "Heartbeat is bound to the current host generation and lease; admin receives at most coarse fresh-lease health, never a host lifecycle mutation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "abd31f5e3171bb08705a2cb57de6e408fafcf73b8e3a02680a9ee6b3f5180b3f"
+    "reviewedDeclarationSha256": "4dd7427b72641bfe0830c2be02a6920021a8a29eecb0b98d77e59d043e6336d3"
   },
   {
     "id": "trpc:live.join",
@@ -333,7 +349,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Exact-stream viewer aggregate only",
     "reason": "Participant admission is current-user, generation, Circle-access, stream-lock, and capacity bound; the panel has no join or viewer identity/control analogue. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "5da4b388a12937fde0d1f30fa10837ed694e39aeee011c69b7c9010cda30aaa7"
+    "reviewedDeclarationSha256": "d511cafa157ac36fa19e7ab10b90d5b26dbe9d1e4d7b6ba35ddfe80e59a437d4"
   },
   {
     "id": "trpc:live.leave",
@@ -341,7 +357,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Exact-stream viewer aggregate only",
     "reason": "Participant departure and generation state remain consumer lifecycle behavior; only the 30-second de-identified active viewer count is an approved operator projection. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "787d3fc62cc8ea8f2af7a069b70b9b7e1b0fe0700fea22a114d7507c48415bb4"
+    "reviewedDeclarationSha256": "75e21a36de728400fe67386b3968075b3e5eee8746b3a43d7a61c3f09bd7e292"
   },
   {
     "id": "trpc:live.list",
@@ -352,12 +368,20 @@
     "reviewedDeclarationSha256": "c6ab0268dc038ff305f60e03d4455a9810ed166db17f99b298f068d2a8b2b0fe"
   },
   {
+    "id": "trpc:live.muteViewer",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded host room-chat control",
+    "reason": "Muting a viewer in one stream's chat is a host broadcast control; staff act through platform safety takedowns and suspensions.",
+    "reviewedDeclarationSha256": "88ecfb0bb24cf8c6de3794c2dcde1f5009fd594333f76dfe5412ba05606c4f0f"
+  },
+  {
     "id": "trpc:live.peerAuthority",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected peer authority snapshot",
     "reason": "Exact-stream host peer authority metadata used to reconcile viewers. Grants no admin viewer identity or transport control.",
-    "reviewedDeclarationSha256": "0de0b89c9ee8dcfbfa92c740542588127fe7ae74cb7d609c226439694ef27e6a"
+    "reviewedDeclarationSha256": "78e57959bbfef97673878d77233c491270ac45e5e24af91f496e3b4887d0bc4e"
   },
   {
     "id": "trpc:live.react",
@@ -365,7 +389,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin chat reaction mutation",
     "reason": "A participant's live reaction is session- and stream-bound consumer behavior, not an approved moderation or operator mutation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "fcb406886a46403cd3e10f9063025c61d0355a0d25f52178ebb8c5a10217cf1a"
+    "reviewedDeclarationSha256": "397d4d8d4cae48d4c511a863fdb9bbcb1dbb11abd4bb9291f190d770a9d31221"
   },
   {
     "id": "trpc:live.relay",
@@ -373,7 +397,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No relay credential projection",
     "reason": "Relay material is private transport configuration bound to consumer media setup and cannot be exposed through an admin data page or operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "0daf5278e76630066362829e36819bff9c59726fc5b8c5e53e8644e782c5954b"
+    "reviewedDeclarationSha256": "726a9ef939428db07c75e049691438b6bd88dc010c40eab668f4fc0b8ef9592e"
   },
   {
     "id": "trpc:live.removeChat",
@@ -381,7 +405,15 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin chat removal",
     "reason": "Exact-stream moderator chat message removal. Live chat content stays a consumer boundary with no admin browse or delete.",
-    "reviewedDeclarationSha256": "0a7b3d809a63f32f649ad86052715680d1ed74c1069555281a809c81a425d401"
+    "reviewedDeclarationSha256": "61803297a12a373033aac19bc5786647216eae870cb0196a83624b4cb4868207"
+  },
+  {
+    "id": "trpc:live.scheduleStream",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded host schedule creation",
+    "reason": "Scheduling a future broadcast is a consumer authoring action; staff do not schedule broadcasts on behalf of members.",
+    "reviewedDeclarationSha256": "630f8644cf61f2d2908def34f869285145db4559f40e71f90e00f21e61996aee"
   },
   {
     "id": "trpc:live.sendChat",
@@ -389,7 +421,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin live-chat send",
     "reason": "Chat send derives participant/profile identity under stream locks; policy permits scoped review only and no global or arbitrary operator message mutation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "d761454870dcbe3aee595d72b07a84a4a7a2dcbfb0783acbd3fe2db629952782"
+    "reviewedDeclarationSha256": "768a9c99d58366269417a404cd08081def7220e6263f1fa5379cd5f5de2a1934"
   },
   {
     "id": "trpc:live.signal",
@@ -397,7 +429,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected WebRTC signaling metadata",
     "reason": "Signal payload, routing, recipient topology, and generation are private transport state with no row browser or admin signaling operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "747f7f15b2a1f56879a391a7178548837c635f32d67f49c5bc65ace0f94e5391"
+    "reviewedDeclarationSha256": "d8a8c404be5b74c3f97078d9b95f66c9ff8b2fdc667dfc9937d76060399596a9"
   },
   {
     "id": "trpc:live.signals",
@@ -405,7 +437,23 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected WebRTC signaling metadata",
     "reason": "Current-generation signal retrieval is participant-bound and is never an administrative projection, including for moderators or platform administrators. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "a02e1d2b0d4c5ae8850421f40fe1619b420fd42ac985be2ca9a809973bd1d87e"
+    "reviewedDeclarationSha256": "0102fdd8302f289f56d7516469eaddf41bd135dc5785d5d6f3d79d8f66269e70"
+  },
+  {
+    "id": "trpc:live.unmuteViewer",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded host room-chat control",
+    "reason": "Lifting a stream-local chat mute is a host broadcast control, not a platform moderation operation.",
+    "reviewedDeclarationSha256": "7b0a9bba3c2eb696ef906f1eb37c48080b0986831f452e55159ed7d019fb171d"
+  },
+  {
+    "id": "trpc:live.upcomingScheduledStreams",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded personal schedule list",
+    "reason": "Reads only the signed-in host's own upcoming scheduled broadcasts.",
+    "reviewedDeclarationSha256": "fa3e40c8b33796053f0644af0936ace153898d1546ba52533098cf0ec240dba6"
   },
   {
     "id": "trpc:moderation.decideAppeal",
@@ -517,7 +565,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin push token control",
     "reason": "Registers the caller's own device token. Admin has no push-token inventory, targeting, or deregistration.",
-    "reviewedDeclarationSha256": "618fd9a1451e337d46cd72b91d056635fb7b9aa61551dee2a57c0a7b69bf0b30"
+    "reviewedDeclarationSha256": "5787b89ca4bc35aa973c10630eff1691f0360e0bf6c5cc27b7b7f7ae0b32ef60"
   },
   {
     "id": "trpc:push.unregister",
@@ -525,7 +573,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin push token control",
     "reason": "Removes the caller's own device token. No admin counterpart exists for another person's device.",
-    "reviewedDeclarationSha256": "2bc2db8cfc5ff96b5277c3fd9a0b2b50f6c38f2132206a94fec77edc590f1bdd"
+    "reviewedDeclarationSha256": "564cbcac372d7e791b964c2a6633b64eec3dba79de739840df4d732fea9f4704"
   },
   {
     "id": "trpc:safety.adminQueue",
@@ -736,6 +784,14 @@
     "reviewedDeclarationSha256": "177ad0112359a8cf738ab3c57d9da9a1ee3a9150b8150b86de1c04d30d1784e0"
   },
   {
+    "id": "trpc:social.graduationStatus",
+    "domain": "age-gate",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded personal age-transition status",
+    "reason": "Reads the member's own 18th-birthday Teen Space graduation window and choices.",
+    "reviewedDeclarationSha256": "f17c470cfbc47f955d97ae5b1d4e53b9cc666389298833b96650e63f74eaf572"
+  },
+  {
     "id": "trpc:social.joinCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
@@ -880,6 +936,14 @@
     "reviewedDeclarationSha256": "c23845b1676fb78bf841dac1b94eb2bdf5628e5ce0b0827802865f12a4a78820"
   },
   {
+    "id": "trpc:social.runGraduationMoves",
+    "domain": "age-gate",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded personal age-transition action",
+    "reason": "Creates the member's chosen Adult Space circles after their 18th birthday; staff never impersonate member circle creation.",
+    "reviewedDeclarationSha256": "4793a0e300802494fb0c055879fc1634aabab44f9b7adeee35854445f2dbb8f0"
+  },
+  {
     "id": "trpc:social.savePost",
     "domain": "content",
     "disposition": "aggregate-only",
@@ -894,6 +958,14 @@
     "counterpart": "No admin message send",
     "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
     "reviewedDeclarationSha256": "82c5baa49d90ab670ec9c9854cb9b79c55f7e019396d7b785c3759b6ccbbf1b7"
+  },
+  {
+    "id": "trpc:social.setGraduationChoice",
+    "domain": "age-gate",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded personal age-transition choice",
+    "reason": "Records the teen owner's own pre-birthday choice for each Teen Space circle they own.",
+    "reviewedDeclarationSha256": "ced4206a16d293a42f82a7faa5227d0c2acdfd3836198fcfbaf1bb23df713349"
   },
   {
     "id": "trpc:social.setMembership",
@@ -981,7 +1053,7 @@
     "disposition": "protected-consumer-boundary",
     "counterpart": "Upload-health aggregate only",
     "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "97517f290b54dc1593add36042b2e2976deb6bc09e1146f13afae58d7117bc94"
+    "reviewedDeclarationSha256": "3b47f25268f0e62727f07b74e4cbab05415ca0edec487a6ef6d3dc4467a65807"
   },
   {
     "id": "trpc:stories.author",
