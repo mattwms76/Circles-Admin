@@ -3,6 +3,7 @@ import {
   completeNativeStepUp,
   useNativeStepUpPending,
 } from "@/admin/native-step-up";
+import { describeDataAsOf } from "@/admin/data-as-of";
 import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
@@ -249,26 +250,13 @@ export function Console() {
     }
   }, [data]);
   useEffect(() => {
-    if (data.connection.mode === "demo") {
-      setSnapshotAge("");
-      return;
-    }
     const tick = () => {
-      if (!snapshotFetchedAt) {
-        setSnapshotAge("");
-        return;
-      }
-      const seconds = Math.max(
-        0,
-        Math.round((Date.now() - snapshotFetchedAt) / 1000)
+      const described = describeDataAsOf(
+        snapshotFetchedAt,
+        Date.now(),
+        data.connection.mode === "demo" ? "demo" : "live"
       );
-      setSnapshotAge(
-        seconds < 60
-          ? "snapshot: just now"
-          : seconds < 3600
-            ? `snapshot: ${Math.floor(seconds / 60)} min ago`
-            : `snapshot: ${Math.floor(seconds / 3600)} h ago`
-      );
+      setSnapshotAge(described ? described.sentence : "");
     };
     tick();
     const id = window.setInterval(tick, 30_000);

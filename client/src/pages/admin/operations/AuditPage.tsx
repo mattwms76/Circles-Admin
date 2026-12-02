@@ -1,3 +1,4 @@
+import { changesToday, summariseChanges } from "./today-changes";
 import * as React from "react";
 import { EmptyState } from "@/admin/ui";
 import type { AdminOperator, AuditEntry } from "@shared/admin";
@@ -152,6 +153,13 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
           )
         }
       />
+      {!rawAuditRestricted && isLive ? (
+        <p className="page-note" role="status" aria-label="Changes made today">
+          {summariseChanges(
+            changesToday(data.audit, Date.now(), data.actor.name)
+          )}
+        </p>
+      ) : null}
       <details className="audit-export-disclosure">
         <summary>Export audit review period</summary>
         <AuditExportPanel data={data} />
