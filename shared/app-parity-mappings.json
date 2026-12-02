@@ -4,916 +4,1047 @@
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "ID-FIX-01 requires this provider/private-map readiness capability to be explicitly classified as consumer identity coverage with live state unverified; selected-schema readiness is not an identity or provider claim."
+    "reason": "ID-FIX-01 requires this provider/private-map readiness capability to be explicitly classified as consumer identity coverage with live state unverified; selected-schema readiness is not an identity or provider claim.",
+    "reviewedDeclarationSha256": "783377bfe20f5556e8a78eff12d7e13ae023f86ca10b7bb071949dfbc722c377"
   },
   {
     "id": "rest:GET:/api/auth/me",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session identity",
-    "reason": "The app returns the current ordinary-user session identity; the console derives its own provisioned operator/session identity and must not inspect or impersonate a consumer session."
+    "reason": "The app returns the current ordinary-user session identity; the console derives its own provisioned operator/session identity and must not inspect or impersonate a consumer session.",
+    "reviewedDeclarationSha256": "707cb6296be8521b4983c23f95e263f646c0f5154093c239e32b7bfd15f946ed"
   },
   {
     "id": "rest:GET:/api/health",
     "domain": "operations",
     "disposition": "operational-counterpart",
     "counterpart": "Admin source/readiness status",
-    "reason": "This is app infrastructure health only. Admin readiness is a separate bounded source/native probe and must not claim the app's provider, identity, or deployment health."
+    "reason": "This is app infrastructure health only. Admin readiness is a separate bounded source/native probe and must not claim the app's provider, identity, or deployment health.",
+    "reviewedDeclarationSha256": "d0aa6b18388315873db7943f3b5c2c83c1b96a1c3150e292e5904999ca25532f"
   },
   {
     "id": "rest:GET:/api/media/*",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin media fetch",
-    "reason": "The route decrypts media only after reference-aware consumer authorization; policy omits media locators and grants no admin media fetch, key, URL, or raw-storage projection."
+    "reason": "The route decrypts media only after reference-aware consumer authorization; policy omits media locators and grants no admin media fetch, key, URL, or raw-storage projection.",
+    "reviewedDeclarationSha256": "f46077832f43400588d00f155605b8f91c0310aea3b58bf06afbf698205899a5"
   },
   {
     "id": "rest:GET:/api/oauth/callback",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "The consumer callback completes ordinary app authentication; the console has a separately provisioned provider/MFA operator path and no consumer bearer, callback, or impersonation analogue."
+    "reason": "The consumer callback completes ordinary app authentication; the console has a separately provisioned provider/MFA operator path and no consumer bearer, callback, or impersonation analogue.",
+    "reviewedDeclarationSha256": "9edf3aba928fd8137d3a99b4bed285cbd11e3bec016fdcae4209b64657c7a819"
   },
   {
     "id": "rest:GET:/api/oauth/mobile",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "Mobile OAuth completion is bound to the ordinary consumer app session lifecycle; admin operator authentication remains a distinct provider/MFA boundary."
+    "reason": "Mobile OAuth completion is bound to the ordinary consumer app session lifecycle; admin operator authentication remains a distinct provider/MFA boundary.",
+    "reviewedDeclarationSha256": "33dab39ac08e82894d5a7543483c60401b149319662db7638f09f9f1bff77fef"
   },
   {
     "id": "rest:GET:/api/oauth/mobile/start",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "Consumer mobile OAuth initiation has no panel equivalent because the console must not begin or bind ordinary-user authentication state."
+    "reason": "Consumer mobile OAuth initiation has no panel equivalent because the console must not begin or bind ordinary-user authentication state.",
+    "reviewedDeclarationSha256": "a42d7244a774028766290d9373630a6fd4c3cdf5b02e98c038a0f5fe25a3e57a"
   },
   {
     "id": "rest:GET:/api/oauth/start",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "Consumer OAuth initiation is not an administrative source operation; the separately provisioned operator provider flow does not expose consumer credentials or state."
+    "reason": "Consumer OAuth initiation is not an administrative source operation; the separately provisioned operator provider flow does not expose consumer credentials or state.",
+    "reviewedDeclarationSha256": "fadee7d4092c5f6eb9a6ef2a554b045e56491eeb116a3ecaf9e52ae7217d74ba"
   },
   {
     "id": "rest:GET:/api/ready",
     "domain": "operations",
     "disposition": "operational-counterpart",
     "counterpart": "Admin source/readiness status",
-    "reason": "App backend readiness and admin source/native readiness are separate probes with different dependencies; neither proves the other's runtime, identity, provider, or deployment state."
+    "reason": "App backend readiness and admin source/native readiness are separate probes with different dependencies; neither proves the other's runtime, identity, provider, or deployment state.",
+    "reviewedDeclarationSha256": "1194894ff74bb70ac723fed606da43016c81ca8172a3c1f041e9b65cc0ba030f"
   },
   {
     "id": "rest:POST:/api/auth/email/connect",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Consumer connect requires both the current durable actor and provider-verified credentials; no operator-selected provider-link or identity-rebinding operation is approved."
+    "reason": "Consumer connect requires both the current durable actor and provider-verified credentials; no operator-selected provider-link or identity-rebinding operation is approved.",
+    "reviewedDeclarationSha256": "71324c3b4228575488121f7cf3e194518ca4d3f804832ca0ddcc7cae742ff837"
   },
   {
     "id": "rest:POST:/api/auth/email/password-reset/complete",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Completes an ordinary-user recovery token exchange. Admin operator credentials are provisioned and verified separately, with no shared token path."
+    "reason": "Completes an ordinary-user recovery token exchange. Admin operator credentials are provisioned and verified separately, with no shared token path.",
+    "reviewedDeclarationSha256": "9d39d13c048d2918316e1378c7b43b9b032d12d629a5a8381289800f4ef9c714"
   },
   {
     "id": "rest:POST:/api/auth/email/password-reset/request",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Provider-verified ordinary-user recovery. The console has its own operator provider plus MFA path and never resets or inspects a consumer credential."
+    "reason": "Provider-verified ordinary-user recovery. The console has its own operator provider plus MFA path and never resets or inspects a consumer credential.",
+    "reviewedDeclarationSha256": "809bdf220f81f5406dd29a44ff6f9bacf77ce4f3001db68d184da784295443c8"
   },
   {
     "id": "rest:POST:/api/auth/email/password/change",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Consumer self-service password change against the provider. The console cannot change another identity's credential."
+    "reason": "Consumer self-service password change against the provider. The console cannot change another identity's credential.",
+    "reviewedDeclarationSha256": "69ea84cf5a72956197c941c07a50b81c9495c0ac7fe08ec64559ae04d3eecae8"
   },
   {
     "id": "rest:POST:/api/auth/email/resend-confirmation",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Consumer confirmation delivery only. It grants no admin visibility into provider delivery state."
+    "reason": "Consumer confirmation delivery only. It grants no admin visibility into provider delivery state.",
+    "reviewedDeclarationSha256": "809bdf220f81f5406dd29a44ff6f9bacf77ce4f3001db68d184da784295443c8"
   },
   {
     "id": "rest:POST:/api/auth/email/sign-in",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Ordinary password/provider sign-in issues a consumer app session. The panel's separate pre-provisioned operator/MFA path must not accept ordinary-user credentials or create impersonation."
+    "reason": "Ordinary password/provider sign-in issues a consumer app session. The panel's separate pre-provisioned operator/MFA path must not accept ordinary-user credentials or create impersonation.",
+    "reviewedDeclarationSha256": "b5c66fd355506c97f5777d0404d7e9906f999e6b0dfd9dcbe6bf6a55ea74fc7d"
   },
   {
     "id": "rest:POST:/api/auth/email/sign-up",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Confirmation-only consumer registration has no approved administrative provisioning counterpart; source identity creation and provider-link mutation remain private."
+    "reason": "Confirmation-only consumer registration has no approved administrative provisioning counterpart; source identity creation and provider-link mutation remain private.",
+    "reviewedDeclarationSha256": "a6e657cbe6e034b973274c77da674aa3e916a8a051f7b053804b679e2af4097a"
   },
   {
     "id": "rest:POST:/api/auth/logout",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate self-only admin session control",
-    "reason": "Consumer logout revokes the presented app credential. Admin self-session revocation is confined to circles_admin sessions and cannot target consumer sessions."
+    "reason": "Consumer logout revokes the presented app credential. Admin self-session revocation is confined to circles_admin sessions and cannot target consumer sessions.",
+    "reviewedDeclarationSha256": "2a5e5a927952561afae65c30c305f9762aaffcf49e9b60ead92b379bc8f3b8b3"
   },
   {
     "id": "rest:POST:/api/auth/session",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session lifecycle",
-    "reason": "Consumer app-session creation is private authentication material; the admin durable session is independently bound to its current operator, application, and provider claims."
+    "reason": "Consumer app-session creation is private authentication material; the admin durable session is independently bound to its current operator, application, and provider claims.",
+    "reviewedDeclarationSha256": "9fe4df85773baa5873ce83f6d8496c927f84efb219d0499422c97408b48e2d96"
   },
   {
     "id": "trpc:account.delete",
     "domain": "identity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin account deletion",
-    "reason": "Consumer self-service erasure. The console has no erase or impersonate path, and must not delete a person's account on their behalf."
+    "reason": "Consumer self-service erasure. The console has no erase or impersonate path, and must not delete a person's account on their behalf.",
+    "reviewedDeclarationSha256": "445bfaa6bb827194f2ffb6ef01803670a17d5c4e7e1933a79890d1e7fe4caaba"
   },
   {
     "id": "trpc:account.exportData",
     "domain": "identity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin account export",
-    "reason": "Consumer data export of their own records. Admin reads use narrow bounded projections, never a person's full export."
+    "reason": "Consumer data export of their own records. Admin reads use narrow bounded projections, never a person's full export.",
+    "reviewedDeclarationSha256": "36322c379aeb477acd70221344835ebbf324388d1cb2d629d4a033595ab90729"
   },
   {
     "id": "trpc:activity.list",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No recipient activity browser",
-    "reason": "Recipient-bound inbox rows, actors, targets, and timestamps remain private; policy permits only a non-identifying activity health aggregate, never item listing."
+    "reason": "Recipient-bound inbox rows, actors, targets, and timestamps remain private; policy permits only a non-identifying activity health aggregate, never item listing.",
+    "reviewedDeclarationSha256": "24a1d00c5c8595b4d7e8e94aca41889c38a6d5f12279eb742426a2a42e1cd667"
   },
   {
     "id": "trpc:activity.markAllRead",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin recipient-read mutation",
-    "reason": "Bulk read state is owned by the current recipient and has no approved operator override or consumer-session analogue."
+    "reason": "Bulk read state is owned by the current recipient and has no approved operator override or consumer-session analogue.",
+    "reviewedDeclarationSha256": "20f4b52f3857fdfcc05c62d4f8570e0036c6d19879aa068542825fbfdfd93ffc"
   },
   {
     "id": "trpc:activity.markRead",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin recipient-read mutation",
-    "reason": "Per-item read state is recipient-private; exposing or changing it would turn a private inbox into an administrative consumer projection."
+    "reason": "Per-item read state is recipient-private; exposing or changing it would turn a private inbox into an administrative consumer projection.",
+    "reviewedDeclarationSha256": "3405bab214f1915885b4cbdfd4f3fd51c680f25d4b36c3665a4cd18fc1dc5cba"
   },
   {
     "id": "trpc:activity.preferences",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected activity preference metadata",
-    "reason": "Recipient category and circle preference rows are protected with no read roles or operator mutation; native membership approval may only evaluate them internally."
+    "reason": "Recipient category and circle preference rows are protected with no read roles or operator mutation; native membership approval may only evaluate them internally.",
+    "reviewedDeclarationSha256": "33e11bb47e3b6c7a0d43a4cbc2fa00691c836074b1450a26dec93121d5803ac2"
   },
   {
     "id": "trpc:activity.resolveTarget",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No activity target resolver",
-    "reason": "Target resolution is recipient- and item-bound, so no admin counterpart may disclose private target, source, circle, or post linkage."
+    "reason": "Target resolution is recipient- and item-bound, so no admin counterpart may disclose private target, source, circle, or post linkage.",
+    "reviewedDeclarationSha256": "9a01215bafc8a8df664d5477533925f234b691e1f8608d4b03ebe8a04b9f915d"
   },
   {
     "id": "trpc:activity.setCircleMuted",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected circle-mute metadata",
-    "reason": "A caller's Circle mute is a private preference and has neither a row browser nor an administrative override."
+    "reason": "A caller's Circle mute is a private preference and has neither a row browser nor an administrative override.",
+    "reviewedDeclarationSha256": "70ee6c36776e72139967ea7e3855b8e51934fc334c32af02b43022efd666a243"
   },
   {
     "id": "trpc:activity.unreadCount",
     "domain": "private-activity",
     "disposition": "aggregate-only",
     "counterpart": "activityItems non-identifying health aggregate",
-    "reason": "The approved counterpart is only kind/total/unread operational health; a caller-specific unread flag or recipient identity is not an admin projection."
+    "reason": "The approved counterpart is only kind/total/unread operational health; a caller-specific unread flag or recipient identity is not an admin projection.",
+    "reviewedDeclarationSha256": "2bca323a74096582000c5346f9d61ab0a93aea1d148fe79b04256fc3550026b7"
   },
   {
     "id": "trpc:activity.updateCategories",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin preference mutation",
-    "reason": "Category choices are current-recipient preferences, not Circle/operator policy; no generic preference control is approved."
+    "reason": "Category choices are current-recipient preferences, not Circle/operator policy; no generic preference control is approved.",
+    "reviewedDeclarationSha256": "4e81ac10551da2792bf86ca809d88ff0eba5fc331f0bcbbd8b4cb301e66b8bae"
   },
   {
     "id": "trpc:auth.logout",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate self-only admin session control",
-    "reason": "This consumer session logout does not authorize a panel control over ordinary sessions; admin controls revoke only the caller's other admin sessions."
+    "reason": "This consumer session logout does not authorize a panel control over ordinary sessions; admin controls revoke only the caller's other admin sessions.",
+    "reviewedDeclarationSha256": "7ec0e419f61e18cf6a8889964ffc49d235c604c773c15045dc5209bf1d10c55b"
   },
   {
     "id": "trpc:auth.logoutAll",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate self-only admin session control",
-    "reason": "Revokes every session for the acting consumer. Operator revocation is a separate self-only control over admin sessions only."
+    "reason": "Revokes every session for the acting consumer. Operator revocation is a separate self-only control over admin sessions only.",
+    "reviewedDeclarationSha256": "01072c9c6f77197f2c2203c482f7d41501b96e46218e23662cecff1ac0f63c18"
   },
   {
     "id": "trpc:auth.me",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session identity",
-    "reason": "The consumer current-user query is not an administrative directory or session browser; admin identity is independently derived from its durable operator session."
+    "reason": "The consumer current-user query is not an administrative directory or session browser; admin identity is independently derived from its durable operator session.",
+    "reviewedDeclarationSha256": "d63aa073d67dc2939b5dd5ea7d078d2ff583cbf5dbb1f0200860e99a68f2196e"
   },
   {
     "id": "trpc:auth.security",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator security posture",
-    "reason": "Returns the caller's own consumer security status. Admin MFA and provider posture are tracked on the operator plane and are not consumer identity details."
+    "reason": "Returns the caller's own consumer security status. Admin MFA and provider posture are tracked on the operator plane and are not consumer identity details.",
+    "reviewedDeclarationSha256": "06464bec2e8796a9f708aef4e2484f481d32941bd6f9bd8153b6c885e9d50866"
   },
   {
     "id": "trpc:circleHome.get",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Exact-circle Home projection",
-    "reason": "Circle Home fields are exposed only through the narrow selected-circle authority path; private Home data is not a broad directory projection and F-CIR-001 remains tracked for corrupt foreign pins."
+    "reason": "Circle Home fields are exposed only through the narrow selected-circle authority path; private Home data is not a broad directory projection and F-CIR-001 remains tracked for corrupt foreign pins.",
+    "reviewedDeclarationSha256": "b51520107a8a3b3a34b4a245fd3f0fa13501f18be8904daf6939fb826d9f9a2d"
   },
   {
     "id": "trpc:circleHome.pin",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "circle.pin",
-    "reason": "The approved named native operation requires current source Circle owner/moderator authority and a same-Circle post target; it is not generic Circle/post CRUD."
+    "reason": "The approved named native operation requires current source Circle owner/moderator authority and a same-Circle post target; it is not generic Circle/post CRUD.",
+    "reviewedDeclarationSha256": "1dfbbd149fcf88da1b6a27ab02b3f67375f9722189a902613bd527b442091bc1"
   },
   {
     "id": "trpc:circleHome.prompt",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Exact-circle Home projection",
-    "reason": "Current-circle Home prompt, readable only with exact current membership. Never a global or foreign-circle projection."
+    "reason": "Current-circle Home prompt, readable only with exact current membership. Never a global or foreign-circle projection.",
+    "reviewedDeclarationSha256": "09bc6b7b4002d3082aff03d300086e76b5ae683ed26f006b27ded2f843ae17a8"
   },
   {
     "id": "trpc:circleHome.setPrompt",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "circle.home",
-    "reason": "Current owner/moderator Home prompt edit, mapped to the same reviewed Home native operation as the other Home fields."
+    "reason": "Current owner/moderator Home prompt edit, mapped to the same reviewed Home native operation as the other Home fields.",
+    "reviewedDeclarationSha256": "9a90e280c466a8a7c9027feb04ab5681b5d122b1681f9ed6a8f9a05c739a6ad8"
   },
   {
     "id": "trpc:circleHome.update",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "circle.home",
-    "reason": "The approved named native operation is limited to source-equivalent Home fields under current source Circle owner/moderator authority and parent locking."
+    "reason": "The approved named native operation is limited to source-equivalent Home fields under current source Circle owner/moderator authority and parent locking.",
+    "reviewedDeclarationSha256": "5748a494e6b11b921cfb42fa1a024f91205cf177b0c266df6ffbcc177e681b2a"
   },
   {
     "id": "trpc:live.chat",
     "domain": "live",
     "disposition": "source-projection",
     "counterpart": "Exact-stream moderator chat projection",
-    "reason": "Only a selected stream and current stream-moderator scope may expose the bounded chat fields; analysts, user IDs, global chat, and consumer participation state remain excluded."
+    "reason": "Only a selected stream and current stream-moderator scope may expose the bounded chat fields; analysts, user IDs, global chat, and consumer participation state remain excluded.",
+    "reviewedDeclarationSha256": "fa16f2238fd0f243cc74b2fa5ca2f7b6f569ae24125c6faf6ae8c6e5f0af6a2f"
   },
   {
     "id": "trpc:live.create",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin stream creation",
-    "reason": "Host creation is a consumer session operation with feature, TURN, approved-membership, media, and host-lease authority; policy has no stream.create native action."
+    "reason": "Host creation is a consumer session operation with feature, TURN, approved-membership, media, and host-lease authority; policy has no stream.create native action.",
+    "reviewedDeclarationSha256": "a75b42a576cfb46ee29b247c6cef341950ee3135507602fdf4b3d5af6263e42a"
   },
   {
     "id": "trpc:live.end",
     "domain": "live",
     "disposition": "native-operation",
     "counterpart": "stream.forceEnd",
-    "reason": "Consumer host-and-generation end is not impersonated; only the distinct source-platform-admin force-end exception is approved, with owner/admin plus mapped source-admin authority. LIVE-SEM-001 repair remains tracked."
+    "reason": "Consumer host-and-generation end is not impersonated; only the distinct source-platform-admin force-end exception is approved, with owner/admin plus mapped source-admin authority. LIVE-SEM-001 repair remains tracked.",
+    "reviewedDeclarationSha256": "a5ac7b85a6a6bf7a43a8a088520c74a9815388b12db1d2c7f43ce62041b12259"
   },
   {
     "id": "trpc:live.heartbeat",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin host heartbeat control",
-    "reason": "Heartbeat is bound to the current host generation and lease; admin receives at most coarse fresh-lease health, never a host lifecycle mutation."
+    "reason": "Heartbeat is bound to the current host generation and lease; admin receives at most coarse fresh-lease health, never a host lifecycle mutation.",
+    "reviewedDeclarationSha256": "abd31f5e3171bb08705a2cb57de6e408fafcf73b8e3a02680a9ee6b3f5180b3f"
   },
   {
     "id": "trpc:live.join",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Exact-stream viewer aggregate only",
-    "reason": "Participant admission is current-user, generation, Circle-access, stream-lock, and capacity bound; the panel has no join or viewer identity/control analogue."
+    "reason": "Participant admission is current-user, generation, Circle-access, stream-lock, and capacity bound; the panel has no join or viewer identity/control analogue.",
+    "reviewedDeclarationSha256": "5da4b388a12937fde0d1f30fa10837ed694e39aeee011c69b7c9010cda30aaa7"
   },
   {
     "id": "trpc:live.leave",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Exact-stream viewer aggregate only",
-    "reason": "Participant departure and generation state remain consumer lifecycle behavior; only the 30-second de-identified active viewer count is an approved operator projection."
+    "reason": "Participant departure and generation state remain consumer lifecycle behavior; only the 30-second de-identified active viewer count is an approved operator projection.",
+    "reviewedDeclarationSha256": "787d3fc62cc8ea8f2af7a069b70b9b7e1b0fe0700fea22a114d7507c48415bb4"
   },
   {
     "id": "trpc:live.list",
     "domain": "live",
     "disposition": "source-projection",
     "counterpart": "Bounded stream directory projection",
-    "reason": "The panel may browse the narrowed stream directory and exact authorized stream details without cloning consumer ready-only discovery, host identity, generation, or heartbeat telemetry."
+    "reason": "The panel may browse the narrowed stream directory and exact authorized stream details without cloning consumer ready-only discovery, host identity, generation, or heartbeat telemetry.",
+    "reviewedDeclarationSha256": "c6ab0268dc038ff305f60e03d4455a9810ed166db17f99b298f068d2a8b2b0fe"
   },
   {
     "id": "trpc:live.peerAuthority",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected peer authority snapshot",
-    "reason": "Exact-stream host peer authority metadata used to reconcile viewers. Grants no admin viewer identity or transport control."
+    "reason": "Exact-stream host peer authority metadata used to reconcile viewers. Grants no admin viewer identity or transport control.",
+    "reviewedDeclarationSha256": "0de0b89c9ee8dcfbfa92c740542588127fe7ae74cb7d609c226439694ef27e6a"
   },
   {
     "id": "trpc:live.react",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin chat reaction mutation",
-    "reason": "A participant's live reaction is session- and stream-bound consumer behavior, not an approved moderation or operator mutation."
+    "reason": "A participant's live reaction is session- and stream-bound consumer behavior, not an approved moderation or operator mutation.",
+    "reviewedDeclarationSha256": "fcb406886a46403cd3e10f9063025c61d0355a0d25f52178ebb8c5a10217cf1a"
   },
   {
     "id": "trpc:live.relay",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No relay credential projection",
-    "reason": "Relay material is private transport configuration bound to consumer media setup and cannot be exposed through an admin data page or operation."
+    "reason": "Relay material is private transport configuration bound to consumer media setup and cannot be exposed through an admin data page or operation.",
+    "reviewedDeclarationSha256": "0daf5278e76630066362829e36819bff9c59726fc5b8c5e53e8644e782c5954b"
   },
   {
     "id": "trpc:live.removeChat",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin chat removal",
-    "reason": "Exact-stream moderator chat message removal. Live chat content stays a consumer boundary with no admin browse or delete."
+    "reason": "Exact-stream moderator chat message removal. Live chat content stays a consumer boundary with no admin browse or delete.",
+    "reviewedDeclarationSha256": "0a7b3d809a63f32f649ad86052715680d1ed74c1069555281a809c81a425d401"
   },
   {
     "id": "trpc:live.sendChat",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin live-chat send",
-    "reason": "Chat send derives participant/profile identity under stream locks; policy permits scoped review only and no global or arbitrary operator message mutation."
+    "reason": "Chat send derives participant/profile identity under stream locks; policy permits scoped review only and no global or arbitrary operator message mutation.",
+    "reviewedDeclarationSha256": "d761454870dcbe3aee595d72b07a84a4a7a2dcbfb0783acbd3fe2db629952782"
   },
   {
     "id": "trpc:live.signal",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected WebRTC signaling metadata",
-    "reason": "Signal payload, routing, recipient topology, and generation are private transport state with no row browser or admin signaling operation."
+    "reason": "Signal payload, routing, recipient topology, and generation are private transport state with no row browser or admin signaling operation.",
+    "reviewedDeclarationSha256": "747f7f15b2a1f56879a391a7178548837c635f32d67f49c5bc65ace0f94e5391"
   },
   {
     "id": "trpc:live.signals",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected WebRTC signaling metadata",
-    "reason": "Current-generation signal retrieval is participant-bound and is never an administrative projection, including for moderators or platform administrators."
+    "reason": "Current-generation signal retrieval is participant-bound and is never an administrative projection, including for moderators or platform administrators.",
+    "reviewedDeclarationSha256": "a02e1d2b0d4c5ae8850421f40fe1619b420fd42ac985be2ca9a809973bd1d87e"
   },
   {
     "id": "trpc:moderation.decideAppeal",
     "domain": "moderation",
     "disposition": "native-operation",
     "counterpart": "moderation.resolve",
-    "reason": "Exact-circle moderator decides an appeal, using the same reviewed exact-circle moderation authority as a decision. No broader operator overlay."
+    "reason": "Exact-circle moderator decides an appeal, using the same reviewed exact-circle moderation authority as a decision. No broader operator overlay.",
+    "reviewedDeclarationSha256": "513f72402283acb3307f3ee46ab4d493d319a98d8354ae314170d1311c0ae7f2"
   },
   {
     "id": "trpc:moderation.detail",
     "domain": "moderation",
     "disposition": "source-projection",
     "counterpart": "Exact-circle case/action projection",
-    "reason": "The approved operator counterpart is a case-scoped/circle-scoped projection with current owner/moderator authority, not the consumer detail screen or broad reporter identity view."
+    "reason": "The approved operator counterpart is a case-scoped/circle-scoped projection with current owner/moderator authority, not the consumer detail screen or broad reporter identity view.",
+    "reviewedDeclarationSha256": "31265a34a97fc2638fa391899ba7c2dfc1b47b7f4a5cae32c5ece8a3fff79d16"
   },
   {
     "id": "trpc:moderation.list",
     "domain": "moderation",
     "disposition": "source-projection",
     "counterpart": "Exact-circle moderation case queue",
-    "reason": "Cases and approved reason aggregates are available only for a selected currently authorized Circle; no global moderation queue or reporter identity projection is approved."
+    "reason": "Cases and approved reason aggregates are available only for a selected currently authorized Circle; no global moderation queue or reporter identity projection is approved.",
+    "reviewedDeclarationSha256": "e109d801e1cd50dd2c9f526f4a184815a82175de1db331c061641697fb653a41"
   },
   {
     "id": "trpc:moderation.resolve",
     "domain": "moderation",
     "disposition": "native-operation",
     "counterpart": "moderation.resolve",
-    "reason": "The named native resolver is exact Circle/case scoped, current owner/moderator authorized, self-review denying, auditable, and not a global delete power. MOD-NOTE-OPTIONALITY remains a tracked semantic repair."
+    "reason": "The named native resolver is exact Circle/case scoped, current owner/moderator authorized, self-review denying, auditable, and not a global delete power. MOD-NOTE-OPTIONALITY remains a tracked semantic repair.",
+    "reviewedDeclarationSha256": "5a7bd91718ae8ca998d4b2027158dd3c60f18e987babbef62c96d81df9004f58"
   },
   {
     "id": "trpc:moderation.submitAppeal",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin appeal submission",
-    "reason": "A moderated member files their own appeal. The console has no appeal-on-behalf operation."
+    "reason": "A moderated member files their own appeal. The console has no appeal-on-behalf operation.",
+    "reviewedDeclarationSha256": "8522b56e53d905ba3af24d62ad2817bdfadbc7817a76da31d45fdc4359b0b6d0"
   },
   {
     "id": "trpc:onboarding.ageStatus",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding status projection",
-    "reason": "The caller's own age/onboarding readiness. Admin never reads an individual's onboarding state."
+    "reason": "The caller's own age/onboarding readiness. Admin never reads an individual's onboarding state.",
+    "reviewedDeclarationSha256": "7a7ae3ccf671852a58d09df2535d85fda16ed0242069411a87783fcf768d2db1"
   },
   {
     "id": "trpc:onboarding.confirmAge",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin onboarding mutation",
-    "reason": "Self-declared age confirmation for the caller. The console cannot set or correct onboarding state."
+    "reason": "Self-declared age confirmation for the caller. The console cannot set or correct onboarding state.",
+    "reviewedDeclarationSha256": "c07f6b893e8c358b71b22db4996e4706207e3ec9df47309948999070d47ad9fd"
   },
   {
     "id": "trpc:onboarding.finish",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin onboarding completion control",
-    "reason": "Completion is caller-owned private profile state; policy excludes onboarding fields from all directory and correction projections."
+    "reason": "Completion is caller-owned private profile state; policy excludes onboarding fields from all directory and correction projections.",
+    "reviewedDeclarationSha256": "ea3b6f1b9aeee42c8c936dbfe21b301dbba1252fd8c0251d6d2c5ae6981fdb5a"
   },
   {
     "id": "trpc:onboarding.introductionTarget",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding eligibility projection",
-    "reason": "Introduction eligibility combines caller completion and membership facts and is neither an administrative directory field nor a moderation authority."
+    "reason": "Introduction eligibility combines caller completion and membership facts and is neither an administrative directory field nor a moderation authority.",
+    "reviewedDeclarationSha256": "bc89c237fb06365b118c6ef695d3e2535ac96dab6e87543ef708a4d0fd4c0703"
   },
   {
     "id": "trpc:onboarding.recommendations",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding recommendation projection",
-    "reason": "Recommendations use current user's private interests and public circles; no administrator needs or receives the caller preference graph."
+    "reason": "Recommendations use current user's private interests and public circles; no administrator needs or receives the caller preference graph.",
+    "reviewedDeclarationSha256": "58d5d15d599684e3eaa6bb72688de6bdf7b9682e9e4ee80dd0a57fe1354b2523"
   },
   {
     "id": "trpc:onboarding.save",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin onboarding mutation",
-    "reason": "Saving interests/progress is account-scoped private self-service and must not become a support edit, profile correction, or source CRUD path."
+    "reason": "Saving interests/progress is account-scoped private self-service and must not become a support edit, profile correction, or source CRUD path.",
+    "reviewedDeclarationSha256": "7ac4b9985f8ec3057034e948833c4b4b3ee579ff85265f87f731df83835311aa"
   },
   {
     "id": "trpc:onboarding.status",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding status projection",
-    "reason": "Caller-specific progress, interests, and completion state are intentionally absent from profiles policy and cannot be browsed or exported by administrators."
+    "reason": "Caller-specific progress, interests, and completion state are intentionally absent from profiles policy and cannot be browsed or exported by administrators.",
+    "reviewedDeclarationSha256": "c4e4c768711ab50ec77137073ee44f5f8576f5606a9492ef078847ca3d88fe53"
   },
   {
     "id": "trpc:platform.status",
     "domain": "operations",
     "disposition": "operational-counterpart",
     "counterpart": "Separate feature-reader/readiness status",
-    "reason": "The public bounded feature DTO has no admin configuration mutation; feature-reader installation and opt-in remain separate prepared/unverified operational facts."
+    "reason": "The public bounded feature DTO has no admin configuration mutation; feature-reader installation and opt-in remain separate prepared/unverified operational facts.",
+    "reviewedDeclarationSha256": "5e1159e7e84a26bafcd819c02fed0ecebc0e8bc0033e78ded3228956be79db40"
   },
   {
     "id": "trpc:push.register",
     "domain": "operations",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin push token control",
-    "reason": "Registers the caller's own device token. Admin has no push-token inventory, targeting, or deregistration."
+    "reason": "Registers the caller's own device token. Admin has no push-token inventory, targeting, or deregistration.",
+    "reviewedDeclarationSha256": "618fd9a1451e337d46cd72b91d056635fb7b9aa61551dee2a57c0a7b69bf0b30"
   },
   {
     "id": "trpc:push.unregister",
     "domain": "operations",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin push token control",
-    "reason": "Removes the caller's own device token. No admin counterpart exists for another person's device."
+    "reason": "Removes the caller's own device token. No admin counterpart exists for another person's device.",
+    "reviewedDeclarationSha256": "2bc2db8cfc5ff96b5277c3fd9a0b2b50f6c38f2132206a94fec77edc590f1bdd"
   },
   {
     "id": "trpc:safety.adminQueue",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin safety-report queue",
-    "reason": "App-side administrator report queue. Console report resolvers are retired with HTTP 410, so no admin queue counterpart is claimed."
+    "reason": "App-side administrator report queue. Console report resolvers are retired with HTTP 410, so no admin queue counterpart is claimed.",
+    "reviewedDeclarationSha256": "3b2f1790fcb7e7a3bd80cd178ce82e7ca3648e42a13b3e9433270a25b984ade9"
   },
   {
     "id": "trpc:safety.adminResolve",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin report decision",
-    "reason": "App-side administrator resolves a safety report. The console's report.resolve overlay is retired, so this is deliberately unmirrored."
+    "reason": "App-side administrator resolves a safety report. The console's report.resolve overlay is retired, so this is deliberately unmirrored.",
+    "reviewedDeclarationSha256": "46b684edd83d33fa9f469740e373c4a5c54cdcc2e77a2d3fc3dfb2d61500405d"
   },
   {
     "id": "trpc:safety.adminRestore",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin restore overlay",
-    "reason": "App-side administrator restore. Console status overlays are retired, so there is no restore-on-behalf operation."
+    "reason": "App-side administrator restore. Console status overlays are retired, so there is no restore-on-behalf operation.",
+    "reviewedDeclarationSha256": "aac7bba06d25f9bcd4c6678aa7b17a3c3bc8b423969d60aebf39028b4751bfea"
   },
   {
     "id": "trpc:safety.adminSuspend",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin account suspension",
-    "reason": "App-side administrator suspension. Console user.status is retired with HTTP 410, so no suspension counterpart is claimed."
+    "reason": "App-side administrator suspension. Console user.status is retired with HTTP 410, so no suspension counterpart is claimed.",
+    "reviewedDeclarationSha256": "e9efe88bb9619bf0ceaaa432336b044d8825784c7f1ea222423da0d5dd12d60d"
   },
   {
     "id": "trpc:safety.adminTakedown",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin takedown overlay",
-    "reason": "App-side administrator takedown. Console user/post/circle status overlays are retired with HTTP 410; no takedown counterpart is claimed."
+    "reason": "App-side administrator takedown. Console user/post/circle status overlays are retired with HTTP 410; no takedown counterpart is claimed.",
+    "reviewedDeclarationSha256": "fcedbfbc6f41f380bf1a71330f37ff62c6c8ddf0d1b29842f2fac28cfaa424bd"
   },
   {
     "id": "trpc:safety.adminUnsuspend",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin account reinstatement",
-    "reason": "App-side administrator reinstatement. Console user.status is retired, so no reinstatement path exists."
+    "reason": "App-side administrator reinstatement. Console user.status is retired, so no reinstatement path exists.",
+    "reviewedDeclarationSha256": "365083f6a1553cffb138d92235616844951ae028ffce2ddffc7a5dcee2b6df23"
   },
   {
     "id": "trpc:safety.report",
     "domain": "moderation",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin report submission",
-    "reason": "A member files a safety report. Admin never files reports as a person; the retired report overlays remain 410."
+    "reason": "A member files a safety report. Admin never files reports as a person; the retired report overlays remain 410.",
+    "reviewedDeclarationSha256": "322f0c594a1b34ca079002d5c4481a598e731f057874e294a10a6495fbd57054"
   },
   {
     "id": "trpc:social.approveMember",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.approve",
-    "reason": "The named native operation is only pending-to-member in a selected Circle for a current source owner/moderator, while preserving private preference/mute behavior internally."
+    "reason": "The named native operation is only pending-to-member in a selected Circle for a current source owner/moderator, while preserving private preference/mute behavior internally.",
+    "reviewedDeclarationSha256": "7f037ec033d1ac8750f1c0d20adb7aa3c1dddabd984919379377b563fbb91d1a"
   },
   {
     "id": "trpc:social.block",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin block list",
-    "reason": "The caller blocks someone for their own safety. Blocks are personal and never admin-managed or audited as content."
+    "reason": "The caller blocks someone for their own safety. Blocks are personal and never admin-managed or audited as content.",
+    "reviewedDeclarationSha256": "b8c7a8dcc7ad6289432178fe49df26b37a0760aded76d35a517cf9e4e2215a59"
   },
   {
     "id": "trpc:social.blockedUsers",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin block list",
-    "reason": "The caller's own block list. Not projected to the console."
+    "reason": "The caller's own block list. Not projected to the console.",
+    "reviewedDeclarationSha256": "cfb53aa2f2f6e404444f06922d2d01303f6d79ea6b1213d87928432c7190eb4a"
   },
   {
     "id": "trpc:social.circle",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Circle directory/exact-scope projection",
-    "reason": "The admin counterpart is a reduced public directory with private metadata gated by exact current Circle authority, not consumer discovery or a broad private-circle view."
+    "reason": "The admin counterpart is a reduced public directory with private metadata gated by exact current Circle authority, not consumer discovery or a broad private-circle view.",
+    "reviewedDeclarationSha256": "d70b47453409120d16e5b2e69db9439edf0dec54bb5ceee1428599d5b1e4740b"
   },
   {
     "id": "trpc:social.circles",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Circle directory projection",
-    "reason": "A bounded public-circle operational directory is approved; private teasers, consumer discovery state, and creation authority are not projected."
+    "reason": "A bounded public-circle operational directory is approved; private teasers, consumer discovery state, and creation authority are not projected.",
+    "reviewedDeclarationSha256": "17f05b3fd651a25da787eb86c2b99099a2833de31dce7ab7dbe02978be562f66"
   },
   {
     "id": "trpc:social.circlesPage",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Bounded Circle directory projection",
-    "reason": "Admin uses independently bounded operator paging and allowed directory fields, not a clone of the consumer cursor/discovery contract."
+    "reason": "Admin uses independently bounded operator paging and allowed directory fields, not a clone of the consumer cursor/discovery contract.",
+    "reviewedDeclarationSha256": "db360897d03f28e191665a830c2c5716f26d0d82d7596dbec3ac1b90207843c7"
   },
   {
     "id": "trpc:social.comment",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin comment creation",
-    "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation."
+    "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation.",
+    "reviewedDeclarationSha256": "cab4d5a7b55e3c832fd696178b8fe2273182b296526f668bddcf1dae4f495cb2"
   },
   {
     "id": "trpc:social.commentsPage",
     "domain": "content",
     "disposition": "source-projection",
     "counterpart": "Exact-post comment projection",
-    "reason": "Bounded cursor page of an exact post's comments, replacing the previous unbounded reader. Same exact-post scope, no admin comment browsing."
+    "reason": "Bounded cursor page of an exact post's comments, replacing the previous unbounded reader. Same exact-post scope, no admin comment browsing.",
+    "reviewedDeclarationSha256": "27b54915c2555042e8f474116cb9a8b803cb9f05d97e38be8549700e88815ca4"
   },
   {
     "id": "trpc:social.conversations",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected conversation metadata",
-    "reason": "Conversation topology, per-user participation, and latest-message state are private; no admin conversation browser, aggregate, or open operation is approved."
+    "reason": "Conversation topology, per-user participation, and latest-message state are private; no admin conversation browser, aggregate, or open operation is approved.",
+    "reviewedDeclarationSha256": "8a02481a77e27b48de6be9551888e8195c111ff76d7c99ed1add9e2f10718ad3"
   },
   {
     "id": "trpc:social.conversationsPage",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected conversation metadata",
-    "reason": "Bounded cursor page of the caller's conversations, replacing the unbounded reader. No admin conversation browsing."
+    "reason": "Bounded cursor page of the caller's conversations, replacing the unbounded reader. No admin conversation browsing.",
+    "reviewedDeclarationSha256": "e1dd46590a1e27620b14a46cb182d1808ee4209211d0464428a2c6ea81465f0a"
   },
   {
     "id": "trpc:social.createCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle creation",
-    "reason": "Consumer Circle creation bootstraps owner membership and media/feature semantics; policy approves only Home, pin, and scoped membership operations."
+    "reason": "Consumer Circle creation bootstraps owner membership and media/feature semantics; policy approves only Home, pin, and scoped membership operations.",
+    "reviewedDeclarationSha256": "18aef8008582418ea4aa9e8d43aedef636be1721aa6589bb540ae70351a1ee01"
   },
   {
     "id": "trpc:social.createPost",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin post creation",
-    "reason": "Post creation is a current-user authoring and media-ownership operation; no generic post insert or operator impersonation is an approved counterpart."
+    "reason": "Post creation is a current-user authoring and media-ownership operation; no generic post insert or operator impersonation is an approved counterpart.",
+    "reviewedDeclarationSha256": "f2304dfa88027af968a8e92a3f3a352bc36a06d1e4d55ecbceeaa01da11bd881"
   },
   {
     "id": "trpc:social.deleteCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle deletion",
-    "reason": "Owner-initiated Circle deletion. Admin Circle actions are retired; there is no delete-on-behalf path."
+    "reason": "Owner-initiated Circle deletion. Admin Circle actions are retired; there is no delete-on-behalf path.",
+    "reviewedDeclarationSha256": "ba97b2640248521654c78b1bed46a52e9eb14b5833718dfbc870503555d541b1"
   },
   {
     "id": "trpc:social.deleteComment",
     "domain": "content",
     "disposition": "native-operation",
     "counterpart": "moderation.resolve remove",
-    "reason": "Exact-circle moderator comment removal, mapped to the reviewed removal decision rather than a raw delete overlay."
+    "reason": "Exact-circle moderator comment removal, mapped to the reviewed removal decision rather than a raw delete overlay.",
+    "reviewedDeclarationSha256": "ad86e11ddef9edbc4ca62cb933bde3d19cfe88afba06a761cd5909a5c9659ed3"
   },
   {
     "id": "trpc:social.deleteMessage",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin message deletion",
-    "reason": "The sender removes their own message. Admin has no read, edit, or delete path into direct messages."
+    "reason": "The sender removes their own message. Admin has no read, edit, or delete path into direct messages.",
+    "reviewedDeclarationSha256": "5c922dfe9a39d5a07d88d99e707f0c505a8e35f0699a26720d21d4803f14d8a8"
   },
   {
     "id": "trpc:social.deletePost",
     "domain": "content",
     "disposition": "native-operation",
     "counterpart": "moderation.resolve remove",
-    "reason": "Consumer author self-delete is not impersonated. Only a separate exact Circle/current-authority native removal inside an open moderation case is approved; it is not generic post deletion."
+    "reason": "Consumer author self-delete is not impersonated. Only a separate exact Circle/current-authority native removal inside an open moderation case is approved; it is not generic post deletion.",
+    "reviewedDeclarationSha256": "07d2fc16bfe92e8232ed9159fc3796291bfeb4c6ea99f8c89873b9b2c8a9ef72"
   },
   {
     "id": "trpc:social.discardUpload",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin upload discard",
-    "reason": "Unused-upload revocation is owner-, canonical-reference-, and claim-bound consumer storage authorization; policy permits aggregate health only, never destructive provenance control."
+    "reason": "Unused-upload revocation is owner-, canonical-reference-, and claim-bound consumer storage authorization; policy permits aggregate health only, never destructive provenance control.",
+    "reviewedDeclarationSha256": "5b836a5ea2da163f7d22d280369f0d336087ab9c7e41bfa2f77d32072683d020"
   },
   {
     "id": "trpc:social.feedPage",
     "domain": "content",
     "disposition": "source-projection",
     "counterpart": "Bounded post directory projection",
-    "reason": "Admin offset paging, literal search, and safe field projection are an approved operational browse contract, not consumer keyset/feed duplication."
+    "reason": "Admin offset paging, literal search, and safe field projection are an approved operational browse contract, not consumer keyset/feed duplication.",
+    "reviewedDeclarationSha256": "c2b85b5876ffce1405ff6080ac5f6d470beed150f82b99d632b6c5182fecc776"
   },
   {
     "id": "trpc:social.follow",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "De-identified follows aggregate only",
-    "reason": "Directed follow mutation and viewer relationship state are private; policy permits only total and created-today health without edge identities or writes."
+    "reason": "Directed follow mutation and viewer relationship state are private; policy permits only total and created-today health without edge identities or writes.",
+    "reviewedDeclarationSha256": "177ad0112359a8cf738ab3c57d9da9a1ee3a9150b8150b86de1c04d30d1784e0"
   },
   {
     "id": "trpc:social.joinCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin self-join operation",
-    "reason": "Joining is actor self-service and may create a pending application; no arbitrary operator join/create-membership operation is approved."
+    "reason": "Joining is actor self-service and may create a pending application; no arbitrary operator join/create-membership operation is approved.",
+    "reviewedDeclarationSha256": "c25ba02eae970a992b3395339a524f5950c83eb14ab787a4a033055d1747922a"
   },
   {
     "id": "trpc:social.leaveCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin self-leave operation",
-    "reason": "Leaving is current-member self-service with source terminal-owner rules; an admin counterpart would not be the same authority and is intentionally absent."
+    "reason": "Leaving is current-member self-service with source terminal-owner rules; an admin counterpart would not be the same authority and is intentionally absent.",
+    "reviewedDeclarationSha256": "7c83676b368e0a9b8f72d78d785a31939e64d6a5416317c8916dd4e78038e7fb"
   },
   {
     "id": "trpc:social.likePost",
     "domain": "content",
     "disposition": "aggregate-only",
     "counterpart": "Exact-post reaction totals",
-    "reason": "The caller's desired-state reaction and identity remain private; operators receive only type/total aggregates for a selected authorized post."
+    "reason": "The caller's desired-state reaction and identity remain private; operators receive only type/total aggregates for a selected authorized post.",
+    "reviewedDeclarationSha256": "54fbbf645c29738944d88a0ab75970fd1cc77465c27e27fbd739c4fd705b3620"
   },
   {
     "id": "trpc:social.markRead",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin read-receipt mutation",
-    "reason": "Conversation receipt watermarks are participant-private and cannot be browsed, exported, or changed by operators."
+    "reason": "Conversation receipt watermarks are participant-private and cannot be browsed, exported, or changed by operators.",
+    "reviewedDeclarationSha256": "bef8c20f0853cc4f271a7dce9e0f1538180b1a315743f78aa31e9c49ea82fae8"
   },
   {
     "id": "trpc:social.membersPage",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Exact-circle membership projection",
-    "reason": "Member rows are exposed only under exact selected-Circle operator scope with bounded paging; pending and public discovery semantics remain source-specific."
+    "reason": "Member rows are exposed only under exact selected-Circle operator scope with bounded paging; pending and public discovery semantics remain source-specific.",
+    "reviewedDeclarationSha256": "e8ba604c61e94bd9a3d8b20506a75cba28518883876040e9addb54e6b66727fe"
   },
   {
     "id": "trpc:social.messageRequests",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected message-request metadata",
-    "reason": "The caller's own pending message requests. Not admin-readable."
+    "reason": "The caller's own pending message requests. Not admin-readable.",
+    "reviewedDeclarationSha256": "6bcea76f18871c3d8df2b5f2c2d9d162fcd841923694409b9e5933ee827efe54"
   },
   {
     "id": "trpc:social.messages",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected message metadata",
-    "reason": "Message bodies, attachments, author identity, nonce, and receipts are participant-private with no operator read, search, export, or mutation counterpart."
+    "reason": "Message bodies, attachments, author identity, nonce, and receipts are participant-private with no operator read, search, export, or mutation counterpart.",
+    "reviewedDeclarationSha256": "8bc380c3336d2ac1a2192034039c683fecdf0102a717982f20960a0867975881"
   },
   {
     "id": "trpc:social.mute",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected mute metadata",
-    "reason": "The caller mutes an account for their own feed. Personal preference, not admin-visible state."
+    "reason": "The caller mutes an account for their own feed. Personal preference, not admin-visible state.",
+    "reviewedDeclarationSha256": "bf5a91df61f57947e6387739d6dc7847da5aa3ddc232771e82b047f08bab4792"
   },
   {
     "id": "trpc:social.mutedUsers",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin mute list",
-    "reason": "The caller's own mute list. Not projected to the console."
+    "reason": "The caller's own mute list. Not projected to the console.",
+    "reviewedDeclarationSha256": "d5c2edd1716dd5f356baa8fe9b1771b47f84651d2217d37ed2bd3ab8ef19a745"
   },
   {
     "id": "trpc:social.openCircleChat",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle-chat open operation",
-    "reason": "Opening Circle chat is current approved-member behavior; membership native operations may change source eligibility but cannot expose or enter chat topology."
+    "reason": "Opening Circle chat is current approved-member behavior; membership native operations may change source eligibility but cannot expose or enter chat topology.",
+    "reviewedDeclarationSha256": "3cce9a9f3befc4f56c88521811490039a09031c3e41f9781a9db6f4d38718367"
   },
   {
     "id": "trpc:social.openDirect",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin direct-message open operation",
-    "reason": "Direct conversation creation is consumer identity/participant state and has no administrative open, create, or browse counterpart."
+    "reason": "Direct conversation creation is consumer identity/participant state and has no administrative open, create, or browse counterpart.",
+    "reviewedDeclarationSha256": "e8dd93bcde12c8b3b0b6152b042ea60192c9e21d4f2a21e30b2b4cf013fe337a"
   },
   {
     "id": "trpc:social.profile",
     "domain": "profiles",
     "disposition": "source-projection",
     "counterpart": "Bounded public-profile projection",
-    "reason": "The owner/admin directory exposes an allowed public-profile subset only; consumer follower counts and viewer-specific isFollowing state are not admin fields."
+    "reason": "The owner/admin directory exposes an allowed public-profile subset only; consumer follower counts and viewer-specific isFollowing state are not admin fields.",
+    "reviewedDeclarationSha256": "f65b17aacfbd3d0865d24cd1f26abda2ee36a7e7e03a30af82467226aafa707f"
   },
   {
     "id": "trpc:social.profilesPage",
     "domain": "profiles",
     "disposition": "source-projection",
     "counterpart": "Bounded public-profile directory",
-    "reason": "The operational page uses a narrower owner/admin projection and bounded paging; consumer keyset/viewer relation fields are deliberately not replicated."
+    "reason": "The operational page uses a narrower owner/admin projection and bounded paging; consumer keyset/viewer relation fields are deliberately not replicated.",
+    "reviewedDeclarationSha256": "fae62ac96a830e37a5273d0038ce365d6fd93d0eac0081eb08fcb63c47f1cf3a"
   },
   {
     "id": "trpc:social.publicationStatus",
     "domain": "content",
     "disposition": "operational-counterpart",
     "counterpart": "No admin publication probe",
-    "reason": "The composer probe reports only whether the caller's publish-receipt table is present and forced-RLS. It exposes no receipt, post, or actor. The console does not gain a receipt browser or a second readiness contract."
+    "reason": "The composer probe reports only whether the caller's publish-receipt table is present and forced-RLS. It exposes no receipt, post, or actor. The console does not gain a receipt browser or a second readiness contract.",
+    "reviewedDeclarationSha256": "ceaf1ab539a98ff7193e43b25d41a8d111ca0ac71b03f876a54eb9a14ce28820"
   },
   {
     "id": "trpc:social.registerPushToken",
     "domain": "operations",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin push token control",
-    "reason": "Legacy consumer device-token registration path. Still self-only and not admin-controllable."
+    "reason": "Legacy consumer device-token registration path. Still self-only and not admin-controllable.",
+    "reviewedDeclarationSha256": "4097ddce79eabd12dde90308ee0d2e35c84265dc2e5434029b2a3a436e7e0e39"
   },
   {
     "id": "trpc:social.removeMember",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.remove",
-    "reason": "The named operation is current Circle owner/moderator scoped, parent-locked, and preserves owner/peer protections; it is not global member management."
+    "reason": "The named operation is current Circle owner/moderator scoped, parent-locked, and preserves owner/peer protections; it is not global member management.",
+    "reviewedDeclarationSha256": "cf258ab003c5dddabce1e279811f3bc26c95185bb5202e9f81213ed6ae606649"
   },
   {
     "id": "trpc:social.report",
     "domain": "moderation",
     "disposition": "source-projection",
     "counterpart": "Exact-post report-reason/case projection",
-    "reason": "Consumer report creation is not duplicated. The narrower operator counterpart exposes approved reasons only for a selected authorized post and never reporter identity, then uses named case resolution."
+    "reason": "Consumer report creation is not duplicated. The narrower operator counterpart exposes approved reasons only for a selected authorized post and never reporter identity, then uses named case resolution.",
+    "reviewedDeclarationSha256": "298e62ad0f2e2e396d05b3867f3026391ec22b7b0ac93882b8e3e65841a3513f"
   },
   {
     "id": "trpc:social.respondMessageRequest",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin message-request decision",
-    "reason": "The recipient accepts or declines their own request. The console cannot decide for a person."
+    "reason": "The recipient accepts or declines their own request. The console cannot decide for a person.",
+    "reviewedDeclarationSha256": "c23845b1676fb78bf841dac1b94eb2bdf5628e5ce0b0827802865f12a4a78820"
   },
   {
     "id": "trpc:social.savePost",
     "domain": "content",
     "disposition": "aggregate-only",
     "counterpart": "Exact-post bookmark total",
-    "reason": "Saved state and bookmark identity are private to the consumer; the sole counterpart is a total for one currently authorized visible post."
+    "reason": "Saved state and bookmark identity are private to the consumer; the sole counterpart is a total for one currently authorized visible post.",
+    "reviewedDeclarationSha256": "8a5c4fb83e0762f7cf02798be1eb00fa2174f29e4cca4b06856e710bed4f2356"
   },
   {
     "id": "trpc:social.sendMessage",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin message send",
-    "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved."
+    "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved.",
+    "reviewedDeclarationSha256": "82c5baa49d90ab670ec9c9854cb9b79c55f7e019396d7b785c3759b6ccbbf1b7"
   },
   {
     "id": "trpc:social.setMembership",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin self-membership toggle",
-    "reason": "This is the current actor's join/leave convenience mutation. Its authority differs from the only approved named pending-approval, role, and removal operations."
+    "reason": "This is the current actor's join/leave convenience mutation. Its authority differs from the only approved named pending-approval, role, and removal operations.",
+    "reviewedDeclarationSha256": "5754650ed4b9da7b024140b53bcbd5dff95afb7685667f861c18564bcd445ae2"
   },
   {
     "id": "trpc:social.setRole",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.role",
-    "reason": "The native counterpart is narrower: only exact Circle owner authority may make allowed member/moderator transitions under source locks, never generic role CRUD or owner escalation."
+    "reason": "The native counterpart is narrower: only exact Circle owner authority may make allowed member/moderator transitions under source locks, never generic role CRUD or owner escalation.",
+    "reviewedDeclarationSha256": "740cd7dd5a81882c4292776fe8432246308a801529a7860a662f4812774e8077"
   },
   {
     "id": "trpc:social.sharePost",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin post share",
-    "reason": "Consumer reshares a post into their own spaces. The console has no share or amplify operation."
+    "reason": "Consumer reshares a post into their own spaces. The console has no share or amplify operation.",
+    "reviewedDeclarationSha256": "5767c14658b3135c87f653d47c321de4eba49259ede28f79907bb2b4232dd4e4"
   },
   {
     "id": "trpc:social.transferCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin ownership transfer",
-    "reason": "Owner-initiated ownership transfer inside an exact Circle. The console has no ownership-transfer authority."
+    "reason": "Owner-initiated ownership transfer inside an exact Circle. The console has no ownership-transfer authority.",
+    "reviewedDeclarationSha256": "f38cf0fabd8a38b27a1922d95508d0f4ca0e7729b17ddf0910918d68ac404421"
   },
   {
     "id": "trpc:social.typing",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin typing state",
-    "reason": "Ephemeral typing indicator between two participants. No admin visibility exists."
+    "reason": "Ephemeral typing indicator between two participants. No admin visibility exists.",
+    "reviewedDeclarationSha256": "564de7baaf75bf051a1271fa03f57053f1a2e1133e3e2034836f51a65b8b7385"
   },
   {
     "id": "trpc:social.unbanMember",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin member reinstatement",
-    "reason": "Exact-circle owner/moderator reinstatement of a previously banned member. Distinct from admin approval and not mirrored."
+    "reason": "Exact-circle owner/moderator reinstatement of a previously banned member. Distinct from admin approval and not mirrored.",
+    "reviewedDeclarationSha256": "fddb98f0758cfd9117682cf2b54d04e59a520a53a4562c7cda62caa3a7d97b80"
   },
   {
     "id": "trpc:social.unblock",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin block list",
-    "reason": "The caller lifts their own block. No admin counterpart."
+    "reason": "The caller lifts their own block. No admin counterpart.",
+    "reviewedDeclarationSha256": "c40a5654e42c9c37e52a62899351cb32010f2a4374f8e35e042f5185b7857d3a"
   },
   {
     "id": "trpc:social.unmute",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected mute metadata",
-    "reason": "The caller unmutes an account. Personal preference with no admin path."
+    "reason": "The caller unmutes an account. Personal preference with no admin path.",
+    "reviewedDeclarationSha256": "d354d098999c7c5bbc459a09a56e4d2684e45d110f121c44ee2221df056dbe4b"
   },
   {
     "id": "trpc:social.updateCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle profile edit",
-    "reason": "Owner-authored Circle name/description/category/privacy. Admin may not impersonate an owner to edit consumer Circle profile fields."
+    "reason": "Owner-authored Circle name/description/category/privacy. Admin may not impersonate an owner to edit consumer Circle profile fields.",
+    "reviewedDeclarationSha256": "f4e5385e1b8d9bedfba041164c74b0e97116f4efef29433da2845e9450b2574c"
   },
   {
     "id": "trpc:social.updateProfile",
     "domain": "profiles",
     "disposition": "native-operation",
     "counterpart": "profile.correct",
-    "reason": "Consumer self-edit is never impersonated. The distinct owner/admin support correction is limited to a protected numeric target and public name/handle/bio allowlist; PROFILE-ADM-001 remains tracked."
+    "reason": "Consumer self-edit is never impersonated. The distinct owner/admin support correction is limited to a protected numeric target and public name/handle/bio allowlist; PROFILE-ADM-001 remains tracked.",
+    "reviewedDeclarationSha256": "588343376f96eb4c73e1ad3435ecb03becbd0687fa53a617f1efd56c67dfb554"
   },
   {
     "id": "trpc:social.upload",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Upload-health aggregate only",
-    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health."
+    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health.",
+    "reviewedDeclarationSha256": "97517f290b54dc1593add36042b2e2976deb6bc09e1146f13afae58d7117bc94"
   },
   {
     "id": "trpc:stories.author",
     "domain": "content",
     "disposition": "source-projection",
     "counterpart": "Exact-author story projection",
-    "reason": "Stories for one exact author with the caller's verified viewer scope. Never a global story directory."
+    "reason": "Stories for one exact author with the caller's verified viewer scope. Never a global story directory.",
+    "reviewedDeclarationSha256": "1c02390f762af969d67edd3126fcb68b3d58fc054ea5ea5e8394cabf472c0752"
   },
   {
     "id": "trpc:stories.create",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin story creation",
-    "reason": "Consumer creates their own story with a verified viewer scope. The console cannot post as a person."
+    "reason": "Consumer creates their own story with a verified viewer scope. The console cannot post as a person.",
+    "reviewedDeclarationSha256": "0b099fa95d2b02b383e90e36066f0dbd21333ec504e22046329f4ff9018d3d13"
   },
   {
     "id": "trpc:stories.delete",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin story deletion",
-    "reason": "Author-only deletion of their own story. Admin has no delete-on-behalf story path."
+    "reason": "Author-only deletion of their own story. Admin has no delete-on-behalf story path.",
+    "reviewedDeclarationSha256": "6286719d8e9529664a5ab9027bd3c6022f4db4fafe3758e26e8263ccb3b37651"
   },
   {
     "id": "trpc:stories.rail",
     "domain": "content",
     "disposition": "source-projection",
     "counterpart": "Bounded story rail projection",
-    "reason": "Bounded, viewer-scoped story rail. Admin has no story rail or raw story browsing."
+    "reason": "Bounded, viewer-scoped story rail. Admin has no story rail or raw story browsing.",
+    "reviewedDeclarationSha256": "b71a37c7597cf759579da393be7d1f7af49da2f330b87ee59f8575a9480c913c"
   },
   {
     "id": "trpc:stories.status",
     "domain": "content",
     "disposition": "operational-counterpart",
     "counterpart": "No admin story directory probe",
-    "reason": "Stories feature readiness for the calling app surface only; it exposes no story content and no admin counterpart."
+    "reason": "Stories feature readiness for the calling app surface only; it exposes no story content and no admin counterpart.",
+    "reviewedDeclarationSha256": "83f009d1942a441e2645dcd361e90c7d467bf455d80f609f1ddaaf1405c5ca25"
   },
   {
     "id": "trpc:stories.watch",
     "domain": "content",
     "disposition": "aggregate-only",
     "counterpart": "No admin story viewer identity",
-    "reason": "Records that the caller watched a story; admin sees no per-story viewer identity."
+    "reason": "Records that the caller watched a story; admin sees no per-story viewer identity.",
+    "reviewedDeclarationSha256": "ac4efec5432f9dc0b4de6d11dd36f21abf8e9a2cdb734523c9da868425f3ec18"
   },
   {
     "id": "trpc:system.health",
     "domain": "operations",
     "disposition": "operational-counterpart",
     "counterpart": "Admin source/readiness status",
-    "reason": "The app's public liveness response and admin source/native readiness are separate operational signals; neither imports the other's identity, provider, or live deployment conclusion."
+    "reason": "The app's public liveness response and admin source/native readiness are separate operational signals; neither imports the other's identity, provider, or live deployment conclusion.",
+    "reviewedDeclarationSha256": "865eb31941603bceda392eff309e4bc6aabfd8879fe104817a2798b8f4536cf5"
   },
   {
     "id": "trpc:system.notifyOwner",
     "domain": "operations",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No broad admin notification console",
-    "reason": "The app procedure is gated by its own adminProcedure and owner-notification transport. No reviewed policy/native operation authorizes a broad console notify/send capability or substitutes panel role for app authority."
+    "reason": "The app procedure is gated by its own adminProcedure and owner-notification transport. No reviewed policy/native operation authorizes a broad console notify/send capability or substitutes panel role for app authority.",
+    "reviewedDeclarationSha256": "cbac1aa316dd08359cfbdac5081beccd0c341641f259f65460bf3ba042326667"
   }
 ]
