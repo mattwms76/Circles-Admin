@@ -625,6 +625,7 @@ export function Console() {
                         data={data}
                         search={recordSearch}
                         title={PAGE_TITLES[p]}
+                        autoLoad
                         initialTable={
                           (
                             {

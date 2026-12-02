@@ -2,6 +2,8 @@ import {
   ASSIGNMENT_FILTERS,
   ASSIGNMENT_FILTER_LABELS,
   matchesAssignment,
+  reportContextForDetail,
+  reportSlaState,
   REPORT_SORTS,
   REPORT_SORT_LABELS,
   sortReports,
@@ -212,6 +214,11 @@ export function ReportsPage({
   );
   const pageData = pageItems(sorted, page);
   const detail = data.reports.find(report => report.id === detailId) ?? null;
+  const detailSla = detail ? reportSlaState(detail, Date.now()) : null;
+  const detailContext = React.useMemo(
+    () => (detail ? reportContextForDetail(detail, data.reports) : null),
+    [data.reports, detail]
+  );
   const currentPost = detail
     ? (data.posts.find(post => post.id === detail.postId) ?? null)
     : null;
@@ -507,6 +514,13 @@ export function ReportsPage({
               <Badge tone={toneForStatus(detail.status)}>
                 {titleCase(detail.status)}
               </Badge>
+              {detailSla && detailSla.label ? (
+                <Badge
+                  tone={detailSla.state === "breached-sla" ? "coral" : "amber"}
+                >
+                  {detailSla.label}
+                </Badge>
+              ) : null}
               <span className="muted">
                 {detail.count} report{detail.count === 1 ? "" : "s"}
               </span>
@@ -533,6 +547,27 @@ export function ReportsPage({
               <span className="field-label">Report details</span>
               <p>{detail.details || "No additional details were provided."}</p>
             </div>
+            {detailContext &&
+            (detailContext.samePostReports.length > 0 ||
+              detailContext.sameSubjectReports.length > 0) ? (
+              <div
+                className="field"
+                role="region"
+                aria-label="Related case context"
+              >
+                <span className="field-label">Related case context</span>
+                <p className="muted">
+                  {detailContext.samePostReports.length} other report
+                  {detailContext.samePostReports.length === 1 ? "" : "s"} on
+                  this post ({detailContext.openOnPost} open) ·{" "}
+                  {detailContext.sameSubjectReports.length} other report
+                  {detailContext.sameSubjectReports.length === 1
+                    ? ""
+                    : "s"} on {detail.subject} (
+                  {detailContext.priorResolvedOnSubject} resolved).
+                </p>
+              </div>
+            ) : null}
             <div className="divider" />
             <h3>Current post</h3>
             {currentPost ? (
