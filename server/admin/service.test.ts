@@ -836,3 +836,95 @@ describe("admin action serialization retry and idempotent replay", () => {
     });
   });
 });
+
+describe("payload-aware idempotent replay", () => {
+  const baseAction = {
+    type: "settings.update" as const,
+    value: { ...settings, appName: "Renamed" },
+    note: "Rename",
+  };
+
+  function auditRow(payloadHash: string | null) {
+    return {
+      action: "settings.update",
+      target_id: "settings",
+      payload_hash: payloadHash,
+    };
+  }
+
+  it("rejects a reused request id whose action values differ from the recorded row", async () => {
+    const { actionFingerprint } = await import("./service");
+    const { pool } = poolFor(sql => {
+      if (sql.includes("BEGIN")) return [];
+      if (sql.includes("status = 'active'")) return liveActor("admin");
+      if (sql.includes("FROM circles_admin.audit"))
+        return [auditRow(actionFingerprint(baseAction))];
+      return [];
+    });
+    await expect(
+      executeAdminAction(
+        pool,
+        actor,
+        { ...baseAction, note: "Different reason" },
+        requestId(),
+        true
+      )
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("replays a retried request whose values match the recorded row", async () => {
+    const { actionFingerprint } = await import("./service");
+    const { pool } = poolFor(sql => {
+      if (sql.includes("BEGIN")) return [];
+      if (sql.includes("status = 'active'")) return liveActor("admin");
+      if (sql.includes("FROM circles_admin.audit"))
+        return [auditRow(actionFingerprint(baseAction))];
+      return [];
+    });
+    const result = await executeAdminAction(
+      pool,
+      actor,
+      baseAction,
+      requestId(),
+      true
+    );
+    expect(result).toMatchObject({
+      idempotent: true,
+      action: "settings.update",
+    });
+  });
+
+  it("treats a legacy row without a fingerprint as a replay", async () => {
+    const { pool } = poolFor(sql => {
+      if (sql.includes("BEGIN")) return [];
+      if (sql.includes("status = 'active'")) return liveActor("admin");
+      if (sql.includes("FROM circles_admin.audit")) return [auditRow(null)];
+      return [];
+    });
+    const result = await executeAdminAction(
+      pool,
+      actor,
+      baseAction,
+      requestId(),
+      true
+    );
+    expect(result).toMatchObject({ idempotent: true });
+  });
+
+  it("fingerprints differ when the value or note differs", async () => {
+    const { actionFingerprint } = await import("./service");
+    expect(actionFingerprint(baseAction)).not.toBe(
+      actionFingerprint({ ...baseAction, note: "Other" })
+    );
+    expect(actionFingerprint(baseAction)).not.toBe(
+      actionFingerprint({
+        type: "settings.update",
+        value: { ...settings, appName: "Other" },
+        note: "Rename",
+      })
+    );
+    expect(actionFingerprint(baseAction)).toBe(
+      actionFingerprint({ ...baseAction })
+    );
+  });
+});
