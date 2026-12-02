@@ -22,6 +22,18 @@ import type { AdminIdentity, AdminTransactionalPool } from "./types";
 /** Upper bound on rows one request may touch. */
 export const BULK_REPORT_LIMIT = 50;
 
+/**
+ * The reason shown for one failed item. Only our own service errors carry a numeric status and an
+ * authored message. Anything else (a driver error, for instance) may hold SQL text or hostnames,
+ * so it gets a fixed reason.
+ */
+export function itemFailureReason(error: unknown): string {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && error instanceof Error
+    ? error.message
+    : "The item could not be updated.";
+}
+
 /** Report states a bulk request may set. */
 export const BULK_REPORT_VALUES = [
   "reviewing",
@@ -145,10 +157,7 @@ export async function bulkResolveReports(
       results.push({ id, status: "applied" });
     } catch (error) {
       const status = (error as { status?: unknown }).status;
-      const message =
-        error instanceof Error
-          ? error.message
-          : "The item could not be updated.";
+      const message = itemFailureReason(error);
       if (status === 403 || status === 404) {
         // Not this operator's to change, or no longer open: a skip, not a fault.
         results.push({ id, status: "skipped", reason: message });

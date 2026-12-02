@@ -1,3 +1,7 @@
+// Drift guard, not the proof. The behaviour of this migration is executed by
+// scripts/rehearse-admin-audit.ts (run by `pnpm check:db`). This file stays only so that main's
+// unit gate notices if the SQL text changes before the database gate runs in CI. Delete it once
+// that gate is required on main.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

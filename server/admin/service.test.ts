@@ -232,8 +232,7 @@ describe("admin action transactions", () => {
       if (sql.includes("FROM circles_admin.operators WHERE id"))
         return liveActor();
       if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("source_user_id_for_open_id"))
-        return [{ id: "42" }];
+      if (sql.includes("source_user_id_for_open_id")) return [{ id: "42" }];
       if (sql.includes("SELECT id FROM circles_admin.operators WHERE open_id"))
         return [];
       return [];
@@ -307,9 +306,7 @@ describe("admin action transactions", () => {
       )
     ).toBe(false);
     expect(
-      client.calls.some(call =>
-        call.sql.includes("source_user_id_for_open_id")
-      )
+      client.calls.some(call => call.sql.includes("source_user_id_for_open_id"))
     ).toBe(false);
   });
 
@@ -344,9 +341,7 @@ describe("admin action transactions", () => {
       )
     ).rejects.toMatchObject({ status: 409 });
     expect(
-      client.calls.some(call =>
-        call.sql.includes("source_user_id_for_open_id")
-      )
+      client.calls.some(call => call.sql.includes("source_user_id_for_open_id"))
     ).toBe(false);
     expect(
       client.calls.some(call =>
@@ -650,8 +645,7 @@ describe("sensitive administrative action alerting", () => {
       if (sql.includes("status = 'active'")) return liveActor("owner");
       if (sql.includes("role, open_id FROM circles_admin.operators"))
         return [{ role: "moderator", open_id: "operator-open-id" }];
-      if (sql.includes("source_user_id_for_open_id"))
-        return [{ id: "42" }];
+      if (sql.includes("source_user_id_for_open_id")) return [{ id: "42" }];
       if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
       if (sql.includes("ROLLBACK")) return [];
       return [];
@@ -690,8 +684,7 @@ describe("sensitive administrative action alerting", () => {
       if (sql.includes("status = 'active'")) return liveActor("owner");
       if (sql.includes("role, open_id FROM circles_admin.operators"))
         return [{ role: "moderator", open_id: "operator-open-id" }];
-      if (sql.includes("source_user_id_for_open_id"))
-        return [{ id: "42" }];
+      if (sql.includes("source_user_id_for_open_id")) return [{ id: "42" }];
       if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
       if (sql.includes("ROLLBACK")) return [];
       return [];
