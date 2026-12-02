@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AdminReport } from "../../shared/admin";
-import { sortReports } from "../../client/src/pages/admin/operations/report-sort";
+import {
+  matchesAssignment,
+  sortReports,
+} from "../../client/src/pages/admin/operations/report-sort";
 
 function report(id: string, overrides: Partial<AdminReport>): AdminReport {
   return {
@@ -66,5 +69,35 @@ describe("report queue sort", () => {
     const copy = [...reports];
     sortReports(reports, "oldest");
     expect(reports).toEqual(copy);
+  });
+});
+
+describe("assignment view filter", () => {
+  const mine = { reviewer: "Ana" } as Pick<AdminReport, "reviewer">;
+  const theirs = { reviewer: "Ben" } as Pick<AdminReport, "reviewer">;
+  const free = { reviewer: "" } as Pick<AdminReport, "reviewer">;
+
+  it("shows only the viewing operator's reports for mine", () => {
+    expect(
+      [mine, theirs, free].filter(r => matchesAssignment(r, "mine", "Ana"))
+    ).toEqual([mine]);
+  });
+
+  it("shows only reports nobody holds for unassigned", () => {
+    expect(
+      [mine, theirs, free].filter(r =>
+        matchesAssignment(r, "unassigned", "Ana")
+      )
+    ).toEqual([free]);
+  });
+
+  it("never matches an unassigned report to a blank viewer name as mine", () => {
+    expect(matchesAssignment(free, "mine", "")).toBe(false);
+  });
+
+  it("leaves everything in for any assignee", () => {
+    expect(
+      [mine, theirs, free].every(r => matchesAssignment(r, "all", "Ana"))
+    ).toBe(true);
   });
 });
