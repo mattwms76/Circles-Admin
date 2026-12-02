@@ -152,7 +152,7 @@ export function UsersPage({
       {filtered.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th className="checkbox-cell">
@@ -187,7 +187,7 @@ export function UsersPage({
                           onChange={() => toggleSelection(user.id)}
                         />
                       </td>
-                      <td>
+                      <td className="primary-cell">
                         <button
                           className="person person-button"
                           type="button"
@@ -204,7 +204,7 @@ export function UsersPage({
                           </span>
                         </button>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Badge tone={toneForStatus(user.status)}>
                           {titleCase(user.status)}
                         </Badge>
@@ -219,11 +219,11 @@ export function UsersPage({
                           </span>
                         ) : null}
                       </td>
-                      <td>
+                      <td data-label="Activity">
                         <span>{formatDate(user.lastActiveAt, true)}</span>
                         <small>Joined {formatDate(user.joinedAt)}</small>
                       </td>
-                      <td>
+                      <td data-label="Participation">
                         {user.posts} posts <span className="muted">·</span>{" "}
                         {user.circles} circles
                       </td>
@@ -303,7 +303,11 @@ export function UsersPage({
               </div>
             </div>
             <div className="divider" />
-            <RecordHistory targetKind="user" targetId={detail.id} />
+            <RecordHistory
+              targetKind="user"
+              targetId={detail.id}
+              live={data.connection.mode === "live"}
+            />
             {selfDetail ? (
               <p className="page-note">
                 You cannot change your own account from the administrator

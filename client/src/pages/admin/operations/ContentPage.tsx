@@ -198,7 +198,7 @@ const ContentPage = ({
                       Review
                     </button>
                     <button
-                      className={`btn ${post.status === "published" ? "btn-danger" : "btn-secondary"}`}
+                      className={`btn ${post.status === "published" ? "btn-danger-quiet" : "btn-secondary"}`}
                       type="button"
                       disabled={busy || !canChange}
                       onClick={() => setConfirmId(post.id)}

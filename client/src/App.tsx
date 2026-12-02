@@ -1,6 +1,6 @@
 import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import {
   LayoutDashboard,
@@ -36,16 +36,20 @@ import {
 } from "@/components/ui/dialog";
 import ErrorBoundary from "./components/ErrorBoundary";
 import NotFound from "@/pages/NotFound";
-const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
-const Operations = lazy(() => import("@/pages/admin/Operations"));
-const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
+import { ChunkBoundary } from "./components/ChunkBoundary";
+import { lazyWithReload } from "@/lib/lazy-with-reload";
+const Dashboard = lazyWithReload(() => import("@/pages/admin/Dashboard"));
+const Operations = lazyWithReload(() => import("@/pages/admin/Operations"));
+const DataWorkspace = lazyWithReload(
+  () => import("@/pages/admin/DataWorkspace")
+);
 import { useAdmin } from "@/admin/useAdmin";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 import { GlobalSearch } from "@/admin/GlobalSearch";
 import { ThemeToggle } from "@/admin/ThemeToggle";
 import { WorkspaceDialogs } from "@/admin/WorkspaceDialogs";
 export { GlobalSearch } from "@/admin/GlobalSearch";
-const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
+const SupabaseLogin = lazyWithReload(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
 const navigation: [PageKey, typeof Users][] = [
@@ -303,8 +307,8 @@ export function Console() {
               <Circle size={18} />
               <ShieldCheck size={20} />
             </div>
-            <h3>A safe space for everyone.</h3>
-            <p>Your care makes the difference.</p>
+            <h3>Moderation guide</h3>
+            <p>Roles, decisions and escalation steps.</p>
             <button onClick={() => openDrawerDialog("help")}>
               Admin guide
               <ArrowUpRight size={14} />
@@ -642,18 +646,22 @@ export function Console() {
               </button>
             </div>
             {connection && (
-              <Suspense
-                fallback={<p className="page-note">Loading secure sign-in…</p>}
-              >
-                <SupabaseLogin
-                  onSuccess={async () => {
-                    clearSessionExpired();
-                    setConnectionError("");
-                    await admin.connectLive();
-                    setConnection(false);
-                  }}
-                />
-              </Suspense>
+              <ChunkBoundary label="Secure sign-in">
+                <Suspense
+                  fallback={
+                    <p className="page-note">Loading secure sign-in…</p>
+                  }
+                >
+                  <SupabaseLogin
+                    onSuccess={async () => {
+                      clearSessionExpired();
+                      setConnectionError("");
+                      await admin.connectLive();
+                      setConnection(false);
+                    }}
+                  />
+                </Suspense>
+              </ChunkBoundary>
             )}
           </div>
           {connection && data.connection.mode === "live" ? (
@@ -707,17 +715,19 @@ export function Console() {
               again to confirm it; the action is retried right after.
             </DialogDescription>
           </DialogHeader>
-          <Suspense
-            fallback={<p className="page-note">Loading secure sign-in…</p>}
-          >
-            <SupabaseLogin
-              verifyOnly
-              onSuccess={async () => {
-                await admin.connectLive();
-              }}
-              onVerified={token => admin.retryStepUp(token)}
-            />
-          </Suspense>
+          <ChunkBoundary label="Secure sign-in">
+            <Suspense
+              fallback={<p className="page-note">Loading secure sign-in…</p>}
+            >
+              <SupabaseLogin
+                verifyOnly
+                onSuccess={async () => {
+                  await admin.connectLive();
+                }}
+                onVerified={token => admin.retryStepUp(token)}
+              />
+            </Suspense>
+          </ChunkBoundary>
         </DialogContent>
       </Dialog>
       <WorkspaceDialogs
