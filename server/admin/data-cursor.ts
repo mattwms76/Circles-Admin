@@ -1,3 +1,4 @@
+import { codePointLength } from "../../shared/enhancements/saved-views";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AdminServiceError } from "./service";
 import { deriveCursorKey } from "./cursor-key";
@@ -42,10 +43,6 @@ function invalid(): never {
     400,
     "cursor is invalid or does not match this data page"
   );
-}
-
-function codePointLength(value: string): number {
-  return Array.from(value).length;
 }
 
 function isCanonicalUtcMilliseconds(value: string): boolean {

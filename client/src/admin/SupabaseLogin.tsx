@@ -18,13 +18,6 @@ type PublicAuthConfig = {
 };
 type Factor = { id: string; label: string };
 
-function removeLegacyAuthStorage() {
-  try {
-  } catch {
-    /* The cookie-backed session remains authoritative. */
-  }
-}
-
 export default function SupabaseLogin({
   onSuccess,
   onVerified,
@@ -60,7 +53,6 @@ export default function SupabaseLogin({
   useEffect(() => {
     mounted.current = true;
     // Scrub the retired entry before config or sign-in traffic; it is never read.
-    removeLegacyAuthStorage();
     const controller = new AbortController();
     void api<PublicAuthConfig>("/api/admin/supabase/config", {
       signal: controller.signal,
