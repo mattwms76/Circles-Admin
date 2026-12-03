@@ -283,7 +283,7 @@ async function requireLiveReader(
        source_user.role::text AS source_user_role
      FROM circles_admin.sessions s
      JOIN circles_admin.operators o ON o.id = s.operator_id
-     LEFT JOIN circles_app.users source_user ON source_user."openId" = o.open_id
+     LEFT JOIN circles_app.users source_user ON source_user.id = circles_admin.source_user_id_for_open_id(o.open_id)
      WHERE o.id = $1::uuid
        AND o.open_id = $2
        AND s.fingerprint = $3
@@ -667,12 +667,26 @@ async function loadDataPageForReader(
 
   switch (page.table) {
     case "users": {
+      // Suspension state comes from migration 0011. Until it is installed the
+      // column is unknown (NULL), so the directory still loads.
+      const suspensionInstalled =
+        (
+          await nativeRows(
+            client,
+            `SELECT EXISTS (
+             SELECT 1 FROM pg_catalog.pg_proc p
+             JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'circles_admin' AND p.proname = 'native_user_suspended'
+           ) AS present`
+          )
+        )[0]?.present === true;
       const select = `SELECT u.id, COALESCE(u.name, '') AS name, u.role::text AS role,
            u."createdAt" AS "createdAt", u."lastSignedIn" AS "lastSignedIn",
            COALESCE(p.name, '') AS "profileName", COALESCE(p.handle, '') AS handle,
            COALESCE(p.avatar, '') AS avatar,
            (SELECT count(*)::int FROM circles_app.posts po WHERE po."authorId" = u.id) AS "postCount",
-           (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount"
+           (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount",
+           ${suspensionInstalled ? "circles_admin.native_user_suspended(u.id)" : "NULL::boolean"} AS suspended
          FROM circles_app.users u
          LEFT JOIN circles_app.profiles p ON p."userId" = u.id`;
       const where = `WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`;
@@ -1336,6 +1350,15 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
         note,
       };
     }
+    case "user.suspend":
+    case "user.unsuspend": {
+      requireExactKeys(body, ["type", "userId", "note"]);
+      return {
+        type,
+        userId: String(positiveId(body.userId, "member user identifier")),
+        note: normalizedNote(body.note),
+      };
+    }
     default:
       throw new AdminServiceError(400, "Unsupported native action");
   }
@@ -1364,6 +1387,8 @@ function targetId(action: ParsedNativeAction): string {
     case "membership.approve":
     case "membership.role":
     case "membership.remove":
+    case "user.suspend":
+    case "user.unsuspend":
       return action.userId;
     default:
       return action.id;
@@ -1500,6 +1525,37 @@ async function callNativeOperation(
         [...context, positiveId(action.id, "stream identifier")]
       );
       return;
+    case "user.suspend":
+    case "user.unsuspend": {
+      // The routine is installer-owned (migration 0011). If it is not installed
+      // yet, refuse before any state changes rather than surface a raw error.
+      const installed = await nativeRows(
+        client,
+        `SELECT EXISTS (
+           SELECT 1 FROM pg_catalog.pg_proc p
+           JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'circles_admin' AND p.proname = $1
+         ) AS present`,
+        [
+          action.type === "user.suspend"
+            ? "native_user_suspend"
+            : "native_user_unsuspend",
+        ]
+      );
+      if (installed[0]?.present !== true)
+        throw new AdminServiceError(
+          503,
+          "Account suspension is not available until its migration is applied"
+        );
+      await nativeRows(
+        client,
+        action.type === "user.suspend"
+          ? `SELECT circles_admin.native_user_suspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`
+          : `SELECT circles_admin.native_user_unsuspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
+        [...context, positiveId(action.userId, "member user identifier")]
+      );
+      return;
+    }
   }
 }
 
