@@ -215,12 +215,13 @@ const SettingsPage = ({
           <label className="field">
             <span className="field-label">Report threshold</span>
             <input
-              className="input"
+              className="input read-only-field"
               type="number"
               min={1}
               max={100}
               value={draft.reportThreshold}
-              disabled
+              readOnly
+              aria-readonly="true"
             />
             <small className="muted">
               Report threshold is not implemented in this console and cannot be
