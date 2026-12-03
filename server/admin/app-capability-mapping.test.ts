@@ -31,6 +31,21 @@ describe("reviewed app capability source mapping", () => {
     }
   });
 
+  it("maps platform suspension to native operations, pending approval, not to a retired action", () => {
+    expect(byId.get("trpc:safety.adminSuspend")?.disposition).toBe(
+      "native-operation"
+    );
+    expect(byId.get("trpc:safety.adminSuspend")?.counterpart).toMatch(
+      /^user\.suspend/
+    );
+    expect(byId.get("trpc:safety.adminUnsuspend")?.counterpart).toMatch(
+      /^user\.unsuspend/
+    );
+    expect(byId.get("trpc:safety.adminSuspend")?.reason).toMatch(
+      /executor approval/
+    );
+  });
+
   it("does not infer unsafe consumer or broad operator counterparts", () => {
     expect(byId.get("rest:GET:/api/media/*")?.disposition).toBe(
       "protected-consumer-boundary"

@@ -309,8 +309,9 @@ export const TABLE_POLICIES: Record<MobileTable, TablePolicy> = {
       "avatar",
       "postCount",
       "circleCount",
+      "suspended",
     ],
-    nativeActions: [],
+    nativeActions: ["user.suspend", "user.unsuspend"],
   },
 };
 
@@ -327,6 +328,8 @@ const expectedNativeActions: NativeAction["type"][] = [
   "membership.remove",
   "moderation.resolve",
   "stream.forceEnd",
+  "user.suspend",
+  "user.unsuspend",
 ];
 for (const action of expectedNativeActions) {
   if (!policyNativeActions.has(action)) {

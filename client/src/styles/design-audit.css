@@ -1,0 +1,186 @@
+/* Design audit P0-P2 (Dec 2026). */
+
+/* An inline retry when a code-split panel cannot load. */
+.chunk-error {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px 16px;
+  border: 1px solid #f1d3cb;
+  border-radius: 8px;
+  background: #fff7f4;
+  color: #6b3b31;
+  font-size: 13px;
+}
+
+/*
+ * Row- and card-level triggers for destructive actions. They open a confirm
+ * dialog, so they stay quiet in a list; the solid red is kept for the confirm.
+ */
+.btn-danger-quiet {
+  background: #fff;
+  border-color: #ecc9c1;
+  color: #a5362a;
+}
+.btn-danger-quiet:hover:not(:disabled) {
+  background: #fdf0ec;
+  border-color: #dfa596;
+}
+.btn-danger-quiet:disabled {
+  color: #b9a39e;
+  border-color: #eee3e0;
+}
+
+/* Row selection checkboxes were 12px; 18px reads and hits reliably. */
+.checkbox-cell input,
+.select-cell input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #c2452f;
+}
+
+:root.dark .chunk-error {
+  border-color: #5a2f27;
+  background: #2a1d1a;
+  color: #f1c9bf;
+}
+:root.dark .btn-danger-quiet {
+  background: transparent;
+  border-color: #6b3328;
+  color: #f19a88;
+}
+:root.dark .btn-danger-quiet:hover:not(:disabled) {
+  background: #2a1d1a;
+  border-color: #8c4535;
+}
+:root.dark .btn-danger-quiet:disabled {
+  color: #6f625f;
+  border-color: #3a302e;
+}
+
+@media (max-width: 760px) {
+  /* Touch targets: 44px for buttons, tabs and toolbar icons on touch widths. */
+  .btn,
+  .card-actions .btn,
+  .tab,
+  .icon-button,
+  .topbar-avatar,
+  .person-button,
+  .report-link,
+  [data-slot="dialog-close"] {
+    min-height: 44px;
+  }
+  [data-slot="dialog-close"] {
+    min-width: 44px;
+  }
+  .icon-button,
+  .topbar-avatar {
+    min-width: 44px;
+  }
+  .tab {
+    display: inline-flex;
+    align-items: center;
+  }
+  .environment-strip button {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+  .checkbox-cell input,
+  .select-cell input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+  /* Keyboard shortcuts do not apply on touch screens. */
+  .hotkey-hint-row {
+    display: none;
+  }
+}
+
+/*
+ * Phone widths: tables become stacked rows so the record and its actions are
+ * visible without horizontal scrolling. The first cell is the record, the
+ * action cell sits beside it, and every other cell carries its column label.
+ */
+@media (max-width: 640px) {
+  .table-wrap:has(> .responsive-table)::after {
+    content: none;
+  }
+  .data-table.responsive-table {
+    min-width: 0;
+    white-space: normal;
+  }
+  .responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .responsive-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 8px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .responsive-table tbody tr:last-child {
+    border-bottom: none;
+  }
+  .responsive-table tbody tr:not(:has(> .checkbox-cell, > .select-cell)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .data-table.responsive-table td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .responsive-table td.checkbox-cell,
+  .responsive-table td.select-cell {
+    grid-row: 1;
+  }
+  .responsive-table td.primary-cell {
+    grid-row: 1;
+    overflow-wrap: anywhere;
+  }
+  .responsive-table td.action-cell {
+    grid-row: 1;
+    grid-column: -2 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  /* Rows with more than one action put them on their own line, full width. */
+  .responsive-table td.action-cell:has(> :nth-child(2)) {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+  .responsive-table td.action-cell:has(> :nth-child(2)) > * {
+    flex: 1 1 0;
+  }
+  .responsive-table td[data-label] {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  .responsive-table tr:has(> .checkbox-cell, > .select-cell) td[data-label] {
+    grid-column: 2 / -1;
+  }
+  .responsive-table td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 88px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .responsive-table td[data-label] > small {
+    flex-basis: 100%;
+    margin: 0 0 0 98px;
+  }
+}

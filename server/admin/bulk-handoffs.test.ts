@@ -44,7 +44,7 @@ describe("bulk handoff claim requests", () => {
     ).toThrow(/at most/i);
   });
 
-  it("refuses a client-chosen assignee", () => {
+  it("refuses an assignee that is not an operator id", () => {
     expect(() =>
       parseBulkHandoffRequest({
         circleId: "10",
@@ -53,6 +53,45 @@ describe("bulk handoff claim requests", () => {
         assigneeOperatorId: "someone",
       })
     ).toThrow(AdminServiceError);
+  });
+
+  it("accepts a valid assignee and sends each case as an assignment", async () => {
+    const seen: { action: string; assigneeOperatorId?: string }[] = [];
+    const claim = (async (
+      _p: unknown,
+      _a: unknown,
+      input: { action: string; assigneeOperatorId?: string }
+    ) => {
+      seen.push(input);
+      return { action: input.action };
+    }) as never;
+    const teammate = "22222222-2222-4222-8222-222222222222";
+    const result = await bulkClaimHandoffs(
+      pool,
+      actor,
+      {
+        circleId: "10",
+        caseIds: ["1", "2"],
+        batchId,
+        assigneeOperatorId: teammate,
+      },
+      claim
+    );
+    expect(result.applied).toBe(2);
+    expect(seen).toEqual([
+      {
+        circleId: "10",
+        caseId: "1",
+        action: "assign",
+        assigneeOperatorId: teammate,
+      },
+      {
+        circleId: "10",
+        caseId: "2",
+        action: "assign",
+        assigneeOperatorId: teammate,
+      },
+    ]);
   });
 });
 
