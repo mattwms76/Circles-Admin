@@ -79,7 +79,13 @@ export type NativeAction =
       value: "keep" | "remove";
       note: string;
     }
-  | { type: "stream.forceEnd"; id: string; note: string };
+  | { type: "stream.forceEnd"; id: string; note: string }
+  /**
+   * Platform suspension, matching the app's safety.adminSuspend. Owners and
+   * admins only, always with a fresh provider re-verification on the request.
+   */
+  | { type: "user.suspend"; userId: string; note: string }
+  | { type: "user.unsuspend"; userId: string; note: string };
 /**
  * Which console roles may run each native source operation. This is the single
  * rule both the UI (which actions to offer) and the server (which requests to

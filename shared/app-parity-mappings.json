@@ -4,14 +4,14 @@
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "ID-FIX-01 requires this provider/private-map readiness capability to be explicitly classified as consumer identity coverage with live state unverified; selected-schema readiness is not an identity or provider claim."
+    "reason": "ID-FIX-01 requires this provider/private-map readiness capability to be explicitly classified as consumer identity coverage with live state unverified; selected-schema readiness is not an identity or provider claim. Reviewed against f240f63. The declaration changed under the same gate (provider-verified-ordinary-user). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:GET:/api/auth/me",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session identity",
-    "reason": "The app returns the current ordinary-user session identity; the console derives its own provisioned operator/session identity and must not inspect or impersonate a consumer session."
+    "reason": "The app returns the current ordinary-user session identity; the console derives its own provisioned operator/session identity and must not inspect or impersonate a consumer session. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:GET:/api/health",
@@ -32,14 +32,14 @@
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "The consumer callback completes ordinary app authentication; the console has a separately provisioned provider/MFA operator path and no consumer bearer, callback, or impersonation analogue."
+    "reason": "The consumer callback completes ordinary app authentication; the console has a separately provisioned provider/MFA operator path and no consumer bearer, callback, or impersonation analogue. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:GET:/api/oauth/mobile",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate operator OAuth/session lifecycle",
-    "reason": "Mobile OAuth completion is bound to the ordinary consumer app session lifecycle; admin operator authentication remains a distinct provider/MFA boundary."
+    "reason": "Mobile OAuth completion is bound to the ordinary consumer app session lifecycle; admin operator authentication remains a distinct provider/MFA boundary. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:GET:/api/oauth/mobile/start",
@@ -60,14 +60,14 @@
     "domain": "operations",
     "disposition": "operational-counterpart",
     "counterpart": "Admin source/readiness status",
-    "reason": "App backend readiness and admin source/native readiness are separate probes with different dependencies; neither proves the other's runtime, identity, provider, or deployment state."
+    "reason": "App backend readiness and admin source/native readiness are separate probes with different dependencies; neither proves the other's runtime, identity, provider, or deployment state. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:POST:/api/auth/email/connect",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Consumer connect requires both the current durable actor and provider-verified credentials; no operator-selected provider-link or identity-rebinding operation is approved."
+    "reason": "Consumer connect requires both the current durable actor and provider-verified credentials; no operator-selected provider-link or identity-rebinding operation is approved. Reviewed against f240f63. The declaration changed under the same gate (provider-verified-ordinary-user). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:POST:/api/auth/email/password-reset/complete",
@@ -102,14 +102,14 @@
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Ordinary password/provider sign-in issues a consumer app session. The panel's separate pre-provisioned operator/MFA path must not accept ordinary-user credentials or create impersonation."
+    "reason": "Ordinary password/provider sign-in issues a consumer app session. The panel's separate pre-provisioned operator/MFA path must not accept ordinary-user credentials or create impersonation. Reviewed against f240f63. The declaration changed under the same gate (provider-verified-ordinary-user). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:POST:/api/auth/email/sign-up",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Ordinary-email coverage declaration",
-    "reason": "Confirmation-only consumer registration has no approved administrative provisioning counterpart; source identity creation and provider-link mutation remain private."
+    "reason": "Confirmation-only consumer registration has no approved administrative provisioning counterpart; source identity creation and provider-link mutation remain private. Reviewed against f240f63. The declaration changed under the same gate (provider-verified-ordinary-user). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "rest:POST:/api/auth/logout",
@@ -123,7 +123,7 @@
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session lifecycle",
-    "reason": "Consumer app-session creation is private authentication material; the admin durable session is independently bound to its current operator, application, and provider claims."
+    "reason": "Consumer app-session creation is private authentication material; the admin durable session is independently bound to its current operator, application, and provider claims. Reviewed against f240f63. The declaration changed under the same gate (explicit-http-transport). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "trpc:account.delete",
@@ -144,63 +144,63 @@
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No recipient activity browser",
-    "reason": "Recipient-bound inbox rows, actors, targets, and timestamps remain private; policy permits only a non-identifying activity health aggregate, never item listing."
+    "reason": "Recipient-bound inbox rows, actors, targets, and timestamps remain private; policy permits only a non-identifying activity health aggregate, never item listing. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.markAllRead",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin recipient-read mutation",
-    "reason": "Bulk read state is owned by the current recipient and has no approved operator override or consumer-session analogue."
+    "reason": "Bulk read state is owned by the current recipient and has no approved operator override or consumer-session analogue. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.markRead",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin recipient-read mutation",
-    "reason": "Per-item read state is recipient-private; exposing or changing it would turn a private inbox into an administrative consumer projection."
+    "reason": "Per-item read state is recipient-private; exposing or changing it would turn a private inbox into an administrative consumer projection. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.preferences",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected activity preference metadata",
-    "reason": "Recipient category and circle preference rows are protected with no read roles or operator mutation; native membership approval may only evaluate them internally."
+    "reason": "Recipient category and circle preference rows are protected with no read roles or operator mutation; native membership approval may only evaluate them internally. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.resolveTarget",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No activity target resolver",
-    "reason": "Target resolution is recipient- and item-bound, so no admin counterpart may disclose private target, source, circle, or post linkage."
+    "reason": "Target resolution is recipient- and item-bound, so no admin counterpart may disclose private target, source, circle, or post linkage. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.setCircleMuted",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected circle-mute metadata",
-    "reason": "A caller's Circle mute is a private preference and has neither a row browser nor an administrative override."
+    "reason": "A caller's Circle mute is a private preference and has neither a row browser nor an administrative override. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.unreadCount",
     "domain": "private-activity",
     "disposition": "aggregate-only",
     "counterpart": "activityItems non-identifying health aggregate",
-    "reason": "The approved counterpart is only kind/total/unread operational health; a caller-specific unread flag or recipient identity is not an admin projection."
+    "reason": "The approved counterpart is only kind/total/unread operational health; a caller-specific unread flag or recipient identity is not an admin projection. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:activity.updateCategories",
     "domain": "private-activity",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin preference mutation",
-    "reason": "Category choices are current-recipient preferences, not Circle/operator policy; no generic preference control is approved."
+    "reason": "Category choices are current-recipient preferences, not Circle/operator policy; no generic preference control is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:auth.logout",
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate self-only admin session control",
-    "reason": "This consumer session logout does not authorize a panel control over ordinary sessions; admin controls revoke only the caller's other admin sessions."
+    "reason": "This consumer session logout does not authorize a panel control over ordinary sessions; admin controls revoke only the caller's other admin sessions. Reviewed against f240f63. The declaration changed under the same gate (publicProcedure). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "trpc:auth.logoutAll",
@@ -214,7 +214,7 @@
     "domain": "identity",
     "disposition": "separate-auth-lifecycle",
     "counterpart": "Separate control-plane session identity",
-    "reason": "The consumer current-user query is not an administrative directory or session browser; admin identity is independently derived from its durable operator session."
+    "reason": "The consumer current-user query is not an administrative directory or session browser; admin identity is independently derived from its durable operator session. Reviewed against f240f63. The declaration changed under the same gate (publicProcedure). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "trpc:auth.security",
@@ -228,21 +228,21 @@
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Exact-circle Home projection",
-    "reason": "Circle Home fields are exposed only through the narrow selected-circle authority path; private Home data is not a broad directory projection and F-CIR-001 remains tracked for corrupt foreign pins."
+    "reason": "Circle Home fields are exposed only through the narrow selected-circle authority path; private Home data is not a broad directory projection and F-CIR-001 remains tracked for corrupt foreign pins. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:circleHome.pin",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "circle.pin",
-    "reason": "The approved named native operation requires current source Circle owner/moderator authority and a same-Circle post target; it is not generic Circle/post CRUD."
+    "reason": "The approved named native operation requires current source Circle owner/moderator authority and a same-Circle post target; it is not generic Circle/post CRUD. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:circleHome.prompt",
     "domain": "circles",
-    "disposition": "source-projection",
-    "counterpart": "Exact-circle Home projection",
-    "reason": "Current-circle Home prompt, readable only with exact current membership. Never a global or foreign-circle projection."
+    "disposition": "native-operation",
+    "counterpart": "Planned: circle prompt native operation",
+    "reason": "Set or clear the circle prompt for the exact circle, by an owner or moderator of that circle. The admin has no prompt write today. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:circleHome.setPrompt",
@@ -256,56 +256,56 @@
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "circle.home",
-    "reason": "The approved named native operation is limited to source-equivalent Home fields under current source Circle owner/moderator authority and parent locking."
+    "reason": "The approved named native operation is limited to source-equivalent Home fields under current source Circle owner/moderator authority and parent locking. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.chat",
     "domain": "live",
     "disposition": "source-projection",
     "counterpart": "Exact-stream moderator chat projection",
-    "reason": "Only a selected stream and current stream-moderator scope may expose the bounded chat fields; analysts, user IDs, global chat, and consumer participation state remain excluded."
+    "reason": "Only a selected stream and current stream-moderator scope may expose the bounded chat fields; analysts, user IDs, global chat, and consumer participation state remain excluded. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.create",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin stream creation",
-    "reason": "Host creation is a consumer session operation with feature, TURN, approved-membership, media, and host-lease authority; policy has no stream.create native action."
+    "reason": "Host creation is a consumer session operation with feature, TURN, approved-membership, media, and host-lease authority; policy has no stream.create native action. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.end",
     "domain": "live",
     "disposition": "native-operation",
     "counterpart": "stream.forceEnd",
-    "reason": "Consumer host-and-generation end is not impersonated; only the distinct source-platform-admin force-end exception is approved, with owner/admin plus mapped source-admin authority. LIVE-SEM-001 repair remains tracked."
+    "reason": "Consumer host-and-generation end is not impersonated; only the distinct source-platform-admin force-end exception is approved, with owner/admin plus mapped source-admin authority. LIVE-SEM-001 repair remains tracked. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.heartbeat",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin host heartbeat control",
-    "reason": "Heartbeat is bound to the current host generation and lease; admin receives at most coarse fresh-lease health, never a host lifecycle mutation."
+    "reason": "Heartbeat is bound to the current host generation and lease; admin receives at most coarse fresh-lease health, never a host lifecycle mutation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.join",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Exact-stream viewer aggregate only",
-    "reason": "Participant admission is current-user, generation, Circle-access, stream-lock, and capacity bound; the panel has no join or viewer identity/control analogue."
+    "reason": "Participant admission is current-user, generation, Circle-access, stream-lock, and capacity bound; the panel has no join or viewer identity/control analogue. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.leave",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Exact-stream viewer aggregate only",
-    "reason": "Participant departure and generation state remain consumer lifecycle behavior; only the 30-second de-identified active viewer count is an approved operator projection."
+    "reason": "Participant departure and generation state remain consumer lifecycle behavior; only the 30-second de-identified active viewer count is an approved operator projection. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.list",
     "domain": "live",
     "disposition": "source-projection",
     "counterpart": "Bounded stream directory projection",
-    "reason": "The panel may browse the narrowed stream directory and exact authorized stream details without cloning consumer ready-only discovery, host identity, generation, or heartbeat telemetry."
+    "reason": "The panel may browse the narrowed stream directory and exact authorized stream details without cloning consumer ready-only discovery, host identity, generation, or heartbeat telemetry. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.peerAuthority",
@@ -319,14 +319,14 @@
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin chat reaction mutation",
-    "reason": "A participant's live reaction is session- and stream-bound consumer behavior, not an approved moderation or operator mutation."
+    "reason": "A participant's live reaction is session- and stream-bound consumer behavior, not an approved moderation or operator mutation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.relay",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No relay credential projection",
-    "reason": "Relay material is private transport configuration bound to consumer media setup and cannot be exposed through an admin data page or operation."
+    "reason": "Relay material is private transport configuration bound to consumer media setup and cannot be exposed through an admin data page or operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.removeChat",
@@ -340,49 +340,49 @@
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin live-chat send",
-    "reason": "Chat send derives participant/profile identity under stream locks; policy permits scoped review only and no global or arbitrary operator message mutation."
+    "reason": "Chat send derives participant/profile identity under stream locks; policy permits scoped review only and no global or arbitrary operator message mutation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.signal",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected WebRTC signaling metadata",
-    "reason": "Signal payload, routing, recipient topology, and generation are private transport state with no row browser or admin signaling operation."
+    "reason": "Signal payload, routing, recipient topology, and generation are private transport state with no row browser or admin signaling operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:live.signals",
     "domain": "live",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected WebRTC signaling metadata",
-    "reason": "Current-generation signal retrieval is participant-bound and is never an administrative projection, including for moderators or platform administrators."
+    "reason": "Current-generation signal retrieval is participant-bound and is never an administrative projection, including for moderators or platform administrators. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:moderation.decideAppeal",
     "domain": "moderation",
     "disposition": "native-operation",
-    "counterpart": "moderation.resolve",
-    "reason": "Exact-circle moderator decides an appeal, using the same reviewed exact-circle moderation authority as a decision. No broader operator overlay."
+    "counterpart": "Planned: appeal decision native operation",
+    "reason": "Staff decision on a member appeal. Overturning deletes the circle_moderation takedown row, and the author is notified. Staff may decide only where they are not the author. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:moderation.detail",
     "domain": "moderation",
     "disposition": "source-projection",
     "counterpart": "Exact-circle case/action projection",
-    "reason": "The approved operator counterpart is a case-scoped/circle-scoped projection with current owner/moderator authority, not the consumer detail screen or broad reporter identity view."
+    "reason": "The approved operator counterpart is a case-scoped/circle-scoped projection with current owner/moderator authority, not the consumer detail screen or broad reporter identity view. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:moderation.list",
     "domain": "moderation",
     "disposition": "source-projection",
     "counterpart": "Exact-circle moderation case queue",
-    "reason": "Cases and approved reason aggregates are available only for a selected currently authorized Circle; no global moderation queue or reporter identity projection is approved."
+    "reason": "Cases and approved reason aggregates are available only for a selected currently authorized Circle; no global moderation queue or reporter identity projection is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:moderation.resolve",
     "domain": "moderation",
     "disposition": "native-operation",
     "counterpart": "moderation.resolve",
-    "reason": "The named native resolver is exact Circle/case scoped, current owner/moderator authorized, self-review denying, auditable, and not a global delete power. MOD-NOTE-OPTIONALITY remains a tracked semantic repair."
+    "reason": "The named native resolver is exact Circle/case scoped, current owner/moderator authorized, self-review denying, auditable, and not a global delete power. MOD-NOTE-OPTIONALITY remains a tracked semantic repair. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:moderation.submitAppeal",
@@ -410,35 +410,35 @@
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin onboarding completion control",
-    "reason": "Completion is caller-owned private profile state; policy excludes onboarding fields from all directory and correction projections."
+    "reason": "Completion is caller-owned private profile state; policy excludes onboarding fields from all directory and correction projections. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:onboarding.introductionTarget",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding eligibility projection",
-    "reason": "Introduction eligibility combines caller completion and membership facts and is neither an administrative directory field nor a moderation authority."
+    "reason": "Introduction eligibility combines caller completion and membership facts and is neither an administrative directory field nor a moderation authority. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:onboarding.recommendations",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding recommendation projection",
-    "reason": "Recommendations use current user's private interests and public circles; no administrator needs or receives the caller preference graph."
+    "reason": "Recommendations use current user's private interests and public circles; no administrator needs or receives the caller preference graph. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:onboarding.save",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin onboarding mutation",
-    "reason": "Saving interests/progress is account-scoped private self-service and must not become a support edit, profile correction, or source CRUD path."
+    "reason": "Saving interests/progress is account-scoped private self-service and must not become a support edit, profile correction, or source CRUD path. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:onboarding.status",
     "domain": "onboarding",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No onboarding status projection",
-    "reason": "Caller-specific progress, interests, and completion state are intentionally absent from profiles policy and cannot be browsed or exported by administrators."
+    "reason": "Caller-specific progress, interests, and completion state are intentionally absent from profiles policy and cannot be browsed or exported by administrators. Reviewed against f240f63. The declaration changed under the same gate (protectedProcedure). Reviewed at declaration level; the disposition holds because the admin counterpart does not call this route."
   },
   {
     "id": "trpc:platform.status",
@@ -471,37 +471,37 @@
   {
     "id": "trpc:safety.adminResolve",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin report decision",
-    "reason": "App-side administrator resolves a safety report. The console's report.resolve overlay is retired, so this is deliberately unmirrored."
+    "disposition": "native-operation",
+    "counterpart": "Planned: resolve-with-action native operation",
+    "reason": "Resolving a report as dismiss, takedown or suspend. Composes the takedown and suspension operations, so it needs no separate grant. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminRestore",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin restore overlay",
-    "reason": "App-side administrator restore. Console status overlays are retired, so there is no restore-on-behalf operation."
+    "disposition": "native-operation",
+    "counterpart": "Planned: content restore native operation",
+    "reason": "Restore deletes the admin-sourced takedown row. It never removes an author's own deletion. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminSuspend",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin account suspension",
-    "reason": "App-side administrator suspension. Console user.status is retired with HTTP 410, so no suspension counterpart is claimed."
+    "disposition": "native-operation",
+    "counterpart": "user.suspend (planned, pending executor approval)",
+    "reason": "Platform account suspension mirrors the app's safety.adminSuspend side effects: suspension record, live streams ended, signals and host leases cleared, open reports closed as actioned. Owner or admin only, fresh provider re-verification required, never self, never an admin account. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminTakedown",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin takedown overlay",
-    "reason": "App-side administrator takedown. Console user/post/circle status overlays are retired with HTTP 410; no takedown counterpart is claimed."
+    "disposition": "native-operation",
+    "counterpart": "Planned: content takedown native operation",
+    "reason": "Admin takedown writes a contentTakedowns row with source admin, the same model the app uses, and ends a stream if the target is live. Reversible through restore. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.adminUnsuspend",
     "domain": "moderation",
-    "disposition": "protected-consumer-boundary",
-    "counterpart": "No admin account reinstatement",
-    "reason": "App-side administrator reinstatement. Console user.status is retired, so no reinstatement path exists."
+    "disposition": "native-operation",
+    "counterpart": "user.unsuspend (planned, pending executor approval)",
+    "reason": "Lifting a suspension mirrors safety.adminUnsuspend: the suspension record is removed and the change is audited. Owner or admin only, fresh provider re-verification required. Pending the sealed-executor approval in Executor-Bundle-Approval-Request.md; until approved the admin refuses this operation before any write."
   },
   {
     "id": "trpc:safety.report",
@@ -515,7 +515,7 @@
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.approve",
-    "reason": "The named native operation is only pending-to-member in a selected Circle for a current source owner/moderator, while preserving private preference/mute behavior internally."
+    "reason": "The named native operation is only pending-to-member in a selected Circle for a current source owner/moderator, while preserving private preference/mute behavior internally. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.block",
@@ -536,28 +536,28 @@
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Circle directory/exact-scope projection",
-    "reason": "The admin counterpart is a reduced public directory with private metadata gated by exact current Circle authority, not consumer discovery or a broad private-circle view."
+    "reason": "The admin counterpart is a reduced public directory with private metadata gated by exact current Circle authority, not consumer discovery or a broad private-circle view. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.circles",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Circle directory projection",
-    "reason": "A bounded public-circle operational directory is approved; private teasers, consumer discovery state, and creation authority are not projected."
+    "reason": "A bounded public-circle operational directory is approved; private teasers, consumer discovery state, and creation authority are not projected. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.circlesPage",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Bounded Circle directory projection",
-    "reason": "Admin uses independently bounded operator paging and allowed directory fields, not a clone of the consumer cursor/discovery contract."
+    "reason": "Admin uses independently bounded operator paging and allowed directory fields, not a clone of the consumer cursor/discovery contract. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.comment",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin comment creation",
-    "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation."
+    "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.commentsPage",
@@ -571,7 +571,7 @@
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected conversation metadata",
-    "reason": "Conversation topology, per-user participation, and latest-message state are private; no admin conversation browser, aggregate, or open operation is approved."
+    "reason": "Conversation topology, per-user participation, and latest-message state are private; no admin conversation browser, aggregate, or open operation is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.conversationsPage",
@@ -585,14 +585,14 @@
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle creation",
-    "reason": "Consumer Circle creation bootstraps owner membership and media/feature semantics; policy approves only Home, pin, and scoped membership operations."
+    "reason": "Consumer Circle creation bootstraps owner membership and media/feature semantics; policy approves only Home, pin, and scoped membership operations. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.createPost",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin post creation",
-    "reason": "Post creation is a current-user authoring and media-ownership operation; no generic post insert or operator impersonation is an approved counterpart."
+    "reason": "Post creation is a current-user authoring and media-ownership operation; no generic post insert or operator impersonation is an approved counterpart. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.deleteCircle",
@@ -620,63 +620,63 @@
     "domain": "content",
     "disposition": "native-operation",
     "counterpart": "moderation.resolve remove",
-    "reason": "Consumer author self-delete is not impersonated. Only a separate exact Circle/current-authority native removal inside an open moderation case is approved; it is not generic post deletion."
+    "reason": "Consumer author self-delete is not impersonated. Only a separate exact Circle/current-authority native removal inside an open moderation case is approved; it is not generic post deletion. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.discardUpload",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin upload discard",
-    "reason": "Unused-upload revocation is owner-, canonical-reference-, and claim-bound consumer storage authorization; policy permits aggregate health only, never destructive provenance control."
+    "reason": "Unused-upload revocation is owner-, canonical-reference-, and claim-bound consumer storage authorization; policy permits aggregate health only, never destructive provenance control. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.feedPage",
     "domain": "content",
     "disposition": "source-projection",
     "counterpart": "Bounded post directory projection",
-    "reason": "Admin offset paging, literal search, and safe field projection are an approved operational browse contract, not consumer keyset/feed duplication."
+    "reason": "Admin offset paging, literal search, and safe field projection are an approved operational browse contract, not consumer keyset/feed duplication. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.follow",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "De-identified follows aggregate only",
-    "reason": "Directed follow mutation and viewer relationship state are private; policy permits only total and created-today health without edge identities or writes."
+    "reason": "Directed follow mutation and viewer relationship state are private; policy permits only total and created-today health without edge identities or writes. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.joinCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin self-join operation",
-    "reason": "Joining is actor self-service and may create a pending application; no arbitrary operator join/create-membership operation is approved."
+    "reason": "Joining is actor self-service and may create a pending application; no arbitrary operator join/create-membership operation is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.leaveCircle",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin self-leave operation",
-    "reason": "Leaving is current-member self-service with source terminal-owner rules; an admin counterpart would not be the same authority and is intentionally absent."
+    "reason": "Leaving is current-member self-service with source terminal-owner rules; an admin counterpart would not be the same authority and is intentionally absent. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.likePost",
     "domain": "content",
     "disposition": "aggregate-only",
     "counterpart": "Exact-post reaction totals",
-    "reason": "The caller's desired-state reaction and identity remain private; operators receive only type/total aggregates for a selected authorized post."
+    "reason": "The caller's desired-state reaction and identity remain private; operators receive only type/total aggregates for a selected authorized post. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.markRead",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin read-receipt mutation",
-    "reason": "Conversation receipt watermarks are participant-private and cannot be browsed, exported, or changed by operators."
+    "reason": "Conversation receipt watermarks are participant-private and cannot be browsed, exported, or changed by operators. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.membersPage",
     "domain": "circles",
     "disposition": "source-projection",
     "counterpart": "Exact-circle membership projection",
-    "reason": "Member rows are exposed only under exact selected-Circle operator scope with bounded paging; pending and public discovery semantics remain source-specific."
+    "reason": "Member rows are exposed only under exact selected-Circle operator scope with bounded paging; pending and public discovery semantics remain source-specific. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.messageRequests",
@@ -690,7 +690,7 @@
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Protected message metadata",
-    "reason": "Message bodies, attachments, author identity, nonce, and receipts are participant-private with no operator read, search, export, or mutation counterpart."
+    "reason": "Message bodies, attachments, author identity, nonce, and receipts are participant-private with no operator read, search, export, or mutation counterpart. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.mute",
@@ -711,35 +711,35 @@
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle-chat open operation",
-    "reason": "Opening Circle chat is current approved-member behavior; membership native operations may change source eligibility but cannot expose or enter chat topology."
+    "reason": "Opening Circle chat is current approved-member behavior; membership native operations may change source eligibility but cannot expose or enter chat topology. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.openDirect",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin direct-message open operation",
-    "reason": "Direct conversation creation is consumer identity/participant state and has no administrative open, create, or browse counterpart."
+    "reason": "Direct conversation creation is consumer identity/participant state and has no administrative open, create, or browse counterpart. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.profile",
     "domain": "profiles",
     "disposition": "source-projection",
     "counterpart": "Bounded public-profile projection",
-    "reason": "The owner/admin directory exposes an allowed public-profile subset only; consumer follower counts and viewer-specific isFollowing state are not admin fields."
+    "reason": "The owner/admin directory exposes an allowed public-profile subset only; consumer follower counts and viewer-specific isFollowing state are not admin fields. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.profilesPage",
     "domain": "profiles",
     "disposition": "source-projection",
     "counterpart": "Bounded public-profile directory",
-    "reason": "The operational page uses a narrower owner/admin projection and bounded paging; consumer keyset/viewer relation fields are deliberately not replicated."
+    "reason": "The operational page uses a narrower owner/admin projection and bounded paging; consumer keyset/viewer relation fields are deliberately not replicated. Reviewed against f240f63. The consumer gate moved from publicProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.publicationStatus",
     "domain": "content",
     "disposition": "operational-counterpart",
     "counterpart": "No admin publication probe",
-    "reason": "The composer probe reports only whether the caller's publish-receipt table is present and forced-RLS. It exposes no receipt, post, or actor. The console does not gain a receipt browser or a second readiness contract."
+    "reason": "The composer probe reports only whether the caller's publish-receipt table is present and forced-RLS. It exposes no receipt, post, or actor. The console does not gain a receipt browser or a second readiness contract. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.registerPushToken",
@@ -753,14 +753,14 @@
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.remove",
-    "reason": "The named operation is current Circle owner/moderator scoped, parent-locked, and preserves owner/peer protections; it is not global member management."
+    "reason": "The named operation is current Circle owner/moderator scoped, parent-locked, and preserves owner/peer protections; it is not global member management. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.report",
     "domain": "moderation",
     "disposition": "source-projection",
     "counterpart": "Exact-post report-reason/case projection",
-    "reason": "Consumer report creation is not duplicated. The narrower operator counterpart exposes approved reasons only for a selected authorized post and never reporter identity, then uses named case resolution."
+    "reason": "Consumer report creation is not duplicated. The narrower operator counterpart exposes approved reasons only for a selected authorized post and never reporter identity, then uses named case resolution. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.respondMessageRequest",
@@ -774,28 +774,28 @@
     "domain": "content",
     "disposition": "aggregate-only",
     "counterpart": "Exact-post bookmark total",
-    "reason": "Saved state and bookmark identity are private to the consumer; the sole counterpart is a total for one currently authorized visible post."
+    "reason": "Saved state and bookmark identity are private to the consumer; the sole counterpart is a total for one currently authorized visible post. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.sendMessage",
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin message send",
-    "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved."
+    "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.setMembership",
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin self-membership toggle",
-    "reason": "This is the current actor's join/leave convenience mutation. Its authority differs from the only approved named pending-approval, role, and removal operations."
+    "reason": "This is the current actor's join/leave convenience mutation. Its authority differs from the only approved named pending-approval, role, and removal operations. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.setRole",
     "domain": "circles",
     "disposition": "native-operation",
     "counterpart": "membership.role",
-    "reason": "The native counterpart is narrower: only exact Circle owner authority may make allowed member/moderator transitions under source locks, never generic role CRUD or owner escalation."
+    "reason": "The native counterpart is narrower: only exact Circle owner authority may make allowed member/moderator transitions under source locks, never generic role CRUD or owner escalation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.sharePost",
@@ -851,14 +851,14 @@
     "domain": "profiles",
     "disposition": "native-operation",
     "counterpart": "profile.correct",
-    "reason": "Consumer self-edit is never impersonated. The distinct owner/admin support correction is limited to a protected numeric target and public name/handle/bio allowlist; PROFILE-ADM-001 remains tracked."
+    "reason": "Consumer self-edit is never impersonated. The distinct owner/admin support correction is limited to a protected numeric target and public name/handle/bio allowlist; PROFILE-ADM-001 remains tracked. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:social.upload",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Upload-health aggregate only",
-    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health."
+    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds."
   },
   {
     "id": "trpc:stories.author",

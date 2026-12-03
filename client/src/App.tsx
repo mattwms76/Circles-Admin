@@ -1,3 +1,8 @@
+import {
+  cancelNativeStepUp,
+  completeNativeStepUp,
+  useNativeStepUpPending,
+} from "@/admin/native-step-up";
 import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -77,6 +82,7 @@ function Brand() {
 }
 export function Console() {
   const admin = useAdmin();
+  const nativeStepUpPending = useNativeStepUpPending();
   const { data } = admin;
   const [location, navigate] = useLocation();
   const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
@@ -698,9 +704,12 @@ export function Console() {
         </DialogContent>
       </Dialog>
       <Dialog
-        open={admin.pendingStepUp !== null}
+        open={admin.pendingStepUp !== null || nativeStepUpPending}
         onOpenChange={open => {
-          if (!open) admin.dismissStepUp();
+          if (open) return;
+          // Closing either kind of pending retry sends nothing and changes nothing.
+          if (nativeStepUpPending) cancelNativeStepUp();
+          else admin.dismissStepUp();
         }}
       >
         <DialogContent className="connection-dialog">
@@ -719,7 +728,11 @@ export function Console() {
               onSuccess={async () => {
                 await admin.connectLive();
               }}
-              onVerified={token => admin.retryStepUp(token)}
+              onVerified={token =>
+                nativeStepUpPending
+                  ? completeNativeStepUp(token)
+                  : admin.retryStepUp(token)
+              }
             />
           </Suspense>
         </DialogContent>

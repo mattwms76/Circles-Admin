@@ -475,3 +475,30 @@ describe("step-up windows on the action route", () => {
     });
   });
 });
+
+describe("platform suspension on the native route", () => {
+  const suspend = { type: "user.suspend", userId: "42", note: "spam ring" };
+
+  it("refuses suspension without a fresh provider token", async () => {
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/native-action`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(suspend),
+      });
+      expect(response.status).toBe(401);
+    });
+  });
+
+  it("refuses suspension with a token that does not verify, before any write", async () => {
+    spies.verify.mockRejectedValueOnce(new Error("expired"));
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/native-action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "stale-token" }),
+        body: JSON.stringify(suspend),
+      });
+      expect(response.status).toBe(401);
+    });
+  });
+});

@@ -1,3 +1,6 @@
+import { stepUpHeaders } from "./step-up";
+import { awaitNativeStepUp } from "./native-step-up";
+import { STEP_UP_MESSAGES } from "@shared/const";
 import type {
   DecoratedSourceParityStatus,
   SourceParityDiagnostics,
@@ -299,15 +302,40 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           "Native source actions are unavailable in the metadata-only demo."
         );
       }
-      return adminDataFetch<NativeResult>("/api/admin/native-action", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-circles-admin": "1",
-          "x-request-id": requestId,
-        },
-        body: JSON.stringify(action),
-      });
+      // Only suspension carries the fresh provider token. Other native
+      // operations never send it.
+      const needsStepUp =
+        action.type === "user.suspend" || action.type === "user.unsuspend";
+      const send = (token?: string) =>
+        adminDataFetch<NativeResult>("/api/admin/native-action", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-circles-admin": "1",
+            "x-request-id": requestId,
+            ...(token
+              ? { "x-admin-step-up": token }
+              : needsStepUp
+                ? stepUpHeaders()
+                : {}),
+          },
+          body: JSON.stringify(action),
+        });
+      try {
+        return await send();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (
+          needsStepUp &&
+          (STEP_UP_MESSAGES as readonly string[]).includes(message)
+        ) {
+          // Ask for fresh re-verification and retry this same request with the
+          // token it returns. The same request id is reused, so a retry can
+          // never apply the change twice.
+          return awaitNativeStepUp(token => send(token));
+        }
+        throw error;
+      }
     },
     [mode]
   );
