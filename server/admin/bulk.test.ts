@@ -128,6 +128,26 @@ describe("bulk report application", () => {
   });
 });
 
+describe("bulk report values", () => {
+  it("never allows a bulk resolve, which must stay single-item", async () => {
+    const { parseBulkRequest } = await import("./bulk");
+    expect(() =>
+      parseBulkRequest({
+        ids: ["1"],
+        value: "resolved",
+        batchId: "batch-abcdefgh",
+      })
+    ).toThrow(/returned to review or dismissed/);
+    expect(
+      parseBulkRequest({
+        ids: ["1"],
+        value: "dismissed",
+        batchId: "batch-abcdefgh",
+      }).value
+    ).toBe("dismissed");
+  });
+});
+
 describe("bulk user selection", () => {
   it("refuses an empty or oversized selection", () => {
     expect(() =>

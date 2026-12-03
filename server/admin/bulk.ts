@@ -26,12 +26,12 @@ import type { AdminIdentity, AdminTransactionalPool } from "./types";
 /** Upper bound on rows one request may touch. */
 export const BULK_REPORT_LIMIT = 50;
 
-/** Report states a bulk request may set. */
-export const BULK_REPORT_VALUES = [
-  "reviewing",
-  "resolved",
-  "dismissed",
-] as const;
+/**
+ * Report states a bulk request may set. Only reversible moves: returning a report to review, or
+ * dismissing it. Resolving a report with an action stays single-item, like content removal,
+ * because a resolution closes the case and can take the matching action.
+ */
+export const BULK_REPORT_VALUES = ["reviewing", "dismissed"] as const;
 export type BulkReportValue = (typeof BULK_REPORT_VALUES)[number];
 
 export type BulkItemOutcome =
@@ -108,7 +108,7 @@ export function parseBulkRequest(raw: unknown): {
   )
     throw new AdminServiceError(
       400,
-      "Bulk reports may only be moved to reviewing, resolved or dismissed"
+      "Bulk reports may only be returned to review or dismissed"
     );
   const note = typeof body.note === "string" ? body.note.trim() : "";
   if (note.length > 500)
@@ -196,13 +196,18 @@ export function parseBulkHandoffRequest(raw: unknown): {
   circleId: string;
   caseIds: string[];
   batchId: string;
+  assigneeOperatorId?: string;
 } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new AdminServiceError(400, "Invalid bulk claim request");
   const body = raw as Record<string, unknown>;
   if (
     Object.keys(body).some(
-      key => key !== "circleId" && key !== "caseIds" && key !== "batchId"
+      key =>
+        key !== "circleId" &&
+        key !== "caseIds" &&
+        key !== "batchId" &&
+        key !== "assigneeOperatorId"
     )
   )
     throw new AdminServiceError(400, "Invalid bulk claim request");
@@ -214,7 +219,24 @@ export function parseBulkHandoffRequest(raw: unknown): {
     !/^[A-Za-z0-9_-]{8,80}$/.test(body.batchId)
   )
     throw new AdminServiceError(400, "A bulk request needs a batch identifier");
-  return { circleId: body.circleId, caseIds, batchId: body.batchId };
+  if (body.assigneeOperatorId === undefined)
+    return { circleId: body.circleId, caseIds, batchId: body.batchId };
+  if (
+    typeof body.assigneeOperatorId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      body.assigneeOperatorId
+    )
+  )
+    throw new AdminServiceError(
+      400,
+      "Choose a reviewer to assign the cases to"
+    );
+  return {
+    circleId: body.circleId,
+    caseIds,
+    batchId: body.batchId,
+    assigneeOperatorId: body.assigneeOperatorId.toLowerCase(),
+  };
 }
 
 export async function bulkClaimHandoffs(
@@ -224,12 +246,26 @@ export async function bulkClaimHandoffs(
   /** Injectable for tests; production uses the real handoff writer. */
   claim: typeof updateReviewHandoff = updateReviewHandoff
 ): Promise<BulkHandoffResult> {
-  const { circleId, caseIds } = parseBulkHandoffRequest(raw);
+  const { circleId, caseIds, assigneeOperatorId } =
+    parseBulkHandoffRequest(raw);
   const results: BulkItemOutcome[] = [];
 
   for (const caseId of caseIds) {
     try {
-      await claim(pool, actor, { circleId, caseId, action: "claim" });
+      // Each case goes through the single-item path, so the server re-checks
+      // the actor and, for an assignment, the named reviewer on every case.
+      await claim(
+        pool,
+        actor,
+        assigneeOperatorId
+          ? {
+              circleId,
+              caseId,
+              action: "assign",
+              assigneeOperatorId,
+            }
+          : { circleId, caseId, action: "claim" }
+      );
       results.push({ id: caseId, status: "applied" });
     } catch (error) {
       const status = (error as { status?: unknown }).status;

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformSettings } from "@shared/admin";
 import { executeAdminAction, loadAdminSnapshot } from "./service";
@@ -199,7 +200,7 @@ describe("admin action transactions", () => {
       if (sql.includes("FROM circles_admin.operators WHERE id"))
         return liveActor();
       if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes('FROM circles_app.users WHERE "openId"')) return [];
+      if (sql.includes("source_user_id_for_open_id")) return [];
       return [];
     });
     await expect(
@@ -232,8 +233,7 @@ describe("admin action transactions", () => {
       if (sql.includes("FROM circles_admin.operators WHERE id"))
         return liveActor();
       if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes('FROM circles_app.users WHERE "openId"'))
-        return [{ id: "42" }];
+      if (sql.includes("source_user_id_for_open_id")) return [{ id: "42" }];
       if (sql.includes("SELECT id FROM circles_admin.operators WHERE open_id"))
         return [];
       return [];
@@ -307,9 +307,7 @@ describe("admin action transactions", () => {
       )
     ).toBe(false);
     expect(
-      client.calls.some(call =>
-        call.sql.includes('FROM circles_app.users WHERE "openId"')
-      )
+      client.calls.some(call => call.sql.includes("source_user_id_for_open_id"))
     ).toBe(false);
   });
 
@@ -344,9 +342,7 @@ describe("admin action transactions", () => {
       )
     ).rejects.toMatchObject({ status: 409 });
     expect(
-      client.calls.some(call =>
-        call.sql.includes('FROM circles_app.users WHERE "openId"')
-      )
+      client.calls.some(call => call.sql.includes("source_user_id_for_open_id"))
     ).toBe(false);
     expect(
       client.calls.some(call =>
@@ -650,8 +646,7 @@ describe("sensitive administrative action alerting", () => {
       if (sql.includes("status = 'active'")) return liveActor("owner");
       if (sql.includes("role, open_id FROM circles_admin.operators"))
         return [{ role: "moderator", open_id: "operator-open-id" }];
-      if (sql.includes('FROM circles_app.users WHERE "openId"'))
-        return [{ id: "42" }];
+      if (sql.includes("source_user_id_for_open_id")) return [{ id: "42" }];
       if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
       if (sql.includes("ROLLBACK")) return [];
       return [];
@@ -690,8 +685,7 @@ describe("sensitive administrative action alerting", () => {
       if (sql.includes("status = 'active'")) return liveActor("owner");
       if (sql.includes("role, open_id FROM circles_admin.operators"))
         return [{ role: "moderator", open_id: "operator-open-id" }];
-      if (sql.includes('FROM circles_app.users WHERE "openId"'))
-        return [{ id: "42" }];
+      if (sql.includes("source_user_id_for_open_id")) return [{ id: "42" }];
       if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
       if (sql.includes("ROLLBACK")) return [];
       return [];
@@ -811,8 +805,18 @@ describe("admin action serialization retry and idempotent replay", () => {
               sql.includes("FROM circles_admin.audit") &&
               sql.includes("LIMIT 1")
             ) {
+              // A genuine replay stores the digest of the original payload; the
+              // service refuses a replay whose digest differs.
               return {
-                rows: [{ action: "settings.update", target_id: "settings" }],
+                rows: [
+                  {
+                    action: "settings.update",
+                    target_id: "settings",
+                    request_digest: createHash("sha256")
+                      .update(JSON.stringify(stableForTest(action)), "utf8")
+                      .digest("hex"),
+                  },
+                ],
               } as never;
             }
             return client.query(sql, values);
@@ -837,94 +841,106 @@ describe("admin action serialization retry and idempotent replay", () => {
   });
 });
 
-describe("payload-aware idempotent replay", () => {
-  const baseAction = {
-    type: "settings.update" as const,
-    value: { ...settings, appName: "Renamed" },
-    note: "Rename",
+describe("admin action idempotent replay payload binding", () => {
+  const firstAction = {
+    type: "operator.save" as const,
+    value: {
+      name: "Renamed",
+      email: "renamed@example.test",
+      openId: "renamed-source",
+      role: "moderator" as const,
+    },
+    note: "Role change",
+  };
+  const differentAction = {
+    type: "operator.revoke" as const,
+    id: "8f1d2b3c-1111-4222-8333-444455556666",
+    note: "Offboarding",
   };
 
-  function auditRow(payloadHash: string | null) {
-    return {
-      action: "settings.update",
-      target_id: "settings",
-      payload_hash: payloadHash,
+  it("returns the recorded result when the same action replays on the same request id", async () => {
+    const recorded = {
+      action: firstAction.type,
+      target_id: "8f1d2b3c-1111-4222-8333-444455556666",
+      request_digest: null as string | null,
     };
-  }
+    // Compute the digest the same way the service does for the replaying action.
+    const { createHash } = await import("node:crypto");
+    const digestOf = (value: unknown) =>
+      createHash("sha256")
+        .update(JSON.stringify(stableForTest(value)), "utf8")
+        .digest("hex");
+    recorded.request_digest = digestOf(firstAction);
 
-  it("rejects a reused request id whose action values differ from the recorded row", async () => {
-    const { actionFingerprint } = await import("./service");
-    const { pool } = poolFor(sql => {
-      if (sql.includes("BEGIN")) return [];
-      if (sql.includes("status = 'active'")) return liveActor("admin");
-      if (sql.includes("FROM circles_admin.audit"))
-        return [auditRow(actionFingerprint(baseAction))];
-      return [];
-    });
-    await expect(
-      executeAdminAction(
-        pool,
-        actor,
-        { ...baseAction, note: "Different reason" },
-        requestId(),
-        true
-      )
-    ).rejects.toMatchObject({ status: 409 });
-  });
-
-  it("replays a retried request whose values match the recorded row", async () => {
-    const { actionFingerprint } = await import("./service");
-    const { pool } = poolFor(sql => {
-      if (sql.includes("BEGIN")) return [];
-      if (sql.includes("status = 'active'")) return liveActor("admin");
-      if (sql.includes("FROM circles_admin.audit"))
-        return [auditRow(actionFingerprint(baseAction))];
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("status = 'active'")) return liveActor("owner");
+      if (sql.includes("FROM circles_admin.audit WHERE actor_operator_id"))
+        return [recorded];
+      if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
+      if (sql.includes("ROLLBACK")) return [];
       return [];
     });
     const result = await executeAdminAction(
       pool,
-      actor,
-      baseAction,
+      { ...actor, role: "owner" },
+      firstAction,
       requestId(),
       true
     );
     expect(result).toMatchObject({
       idempotent: true,
-      action: "settings.update",
+      action: firstAction.type,
     });
+    expect(
+      client.calls.some(call =>
+        call.sql.includes("INSERT INTO circles_admin.audit")
+      )
+    ).toBe(false);
   });
 
-  it("treats a legacy row without a fingerprint as a replay", async () => {
+  it("rejects a reused request id that carries a different action", async () => {
+    const { createHash } = await import("node:crypto");
+    const digestOf = (value: unknown) =>
+      createHash("sha256")
+        .update(JSON.stringify(stableForTest(value)), "utf8")
+        .digest("hex");
+    const recorded = {
+      action: firstAction.type,
+      target_id: "8f1d2b3c-1111-4222-8333-444455556666",
+      request_digest: digestOf(firstAction),
+    };
+
     const { pool } = poolFor(sql => {
-      if (sql.includes("BEGIN")) return [];
-      if (sql.includes("status = 'active'")) return liveActor("admin");
-      if (sql.includes("FROM circles_admin.audit")) return [auditRow(null)];
+      if (sql.includes("status = 'active'")) return liveActor("owner");
+      if (sql.includes("FROM circles_admin.audit WHERE actor_operator_id"))
+        return [recorded];
+      if (sql.includes("BEGIN") || sql.includes("COMMIT")) return [];
+      if (sql.includes("ROLLBACK")) return [];
       return [];
     });
-    const result = await executeAdminAction(
-      pool,
-      actor,
-      baseAction,
-      requestId(),
-      true
-    );
-    expect(result).toMatchObject({ idempotent: true });
-  });
-
-  it("fingerprints differ when the value or note differs", async () => {
-    const { actionFingerprint } = await import("./service");
-    expect(actionFingerprint(baseAction)).not.toBe(
-      actionFingerprint({ ...baseAction, note: "Other" })
-    );
-    expect(actionFingerprint(baseAction)).not.toBe(
-      actionFingerprint({
-        type: "settings.update",
-        value: { ...settings, appName: "Other" },
-        note: "Rename",
-      })
-    );
-    expect(actionFingerprint(baseAction)).toBe(
-      actionFingerprint({ ...baseAction })
-    );
+    await expect(
+      executeAdminAction(
+        pool,
+        { ...actor, role: "owner" },
+        differentAction,
+        requestId(),
+        true
+      )
+    ).rejects.toMatchObject({ status: 409 });
   });
 });
+
+function stableForTest(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableForTest);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.keys(value as Record<string, unknown>)
+        .sort()
+        .map(key => [
+          key,
+          stableForTest((value as Record<string, unknown>)[key]),
+        ])
+    );
+  }
+  return value;
+}

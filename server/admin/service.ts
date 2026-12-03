@@ -1,4 +1,18 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.keys(value)
+      .sort()
+      .map(
+        key =>
+          `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`
+      )
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 import type {
   AdminAction,
   AdminActor,
@@ -26,22 +40,6 @@ import type {
   AdminTransactionalPool,
 } from "./types";
 import { actionTarget, requiresMobileEnforcement } from "./validation";
-
-/**
- * A stable fingerprint of everything that changes what an action does: its
- * type, target, value, and note. Idempotent replay compares this against the
- * recorded audit row, so a retried request resolves to the recorded outcome
- * while a new request that reuses a request id with different values is
- * rejected as a conflict instead of silently replaying the old result.
- */
-export function actionFingerprint(action: AdminAction): string {
-  const parts: Record<string, unknown> = { type: action.type };
-  if ("id" in action && action.id !== undefined) parts.id = action.id;
-  if ("value" in action && action.value !== undefined)
-    parts.value = action.value;
-  if ("note" in action) parts.note = action.note;
-  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-}
 
 const SNAPSHOT_LIMIT = 100;
 const AUDIT_LIMIT = 200;
@@ -374,7 +372,7 @@ async function executeAdminActionOnce(
   action: AdminAction,
   requestId: string,
   enforcementReady: boolean,
-  options: { stepUpVerified?: true }
+  options: { stepUpVerified?: true; stepUpWindow?: true }
 ): Promise<AdminActionResult> {
   if (isRetiredLiveAdminActionType(action.type)) {
     throw new AdminServiceError(
@@ -406,9 +404,12 @@ async function executeAdminActionOnce(
       action.type === "operator.save" && !action.id && liveRole === "admin";
     if (!canAct(liveRole, action.type) && !canProvisionLinkedOperator)
       throw new AdminServiceError(403, "Your role cannot perform this action");
+    const digest = createHash("sha256")
+      .update(stableJson(action), "utf8")
+      .digest("hex");
     const prior = await rows(
       client,
-      `SELECT action, target_id, payload_hash FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
+      `SELECT action, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
       [actor.operatorId, requestId]
     );
     let target = actionTarget(action);
@@ -416,14 +417,18 @@ async function executeAdminActionOnce(
     let sensitiveRole: string | undefined;
     let sensitivePreviousRole: string | undefined;
     if (prior[0]) {
-      // Rows recorded before the payload fingerprint migration carry a null
-      // hash; replay for those falls back to the previous action-type match.
-      const recorded = text(prior[0].payload_hash ?? "");
-      if (recorded && recorded !== actionFingerprint(action))
+      // Bind the replay to the original payload, like executeNativeAction does:
+      // reusing a request_id for a different action must not return the recorded
+      // result for work that never happened.
+      if (
+        prior[0].action !== action.type ||
+        prior[0].request_digest !== digest
+      ) {
         throw new AdminServiceError(
           409,
-          "This request id was already used with different action values"
+          "This request id was already used for a different action"
         );
+      }
       await client.query("COMMIT");
       return {
         action: text(prior[0].action) as AdminAction["type"],
@@ -497,7 +502,7 @@ async function executeAdminActionOnce(
         }
         const sourceUser = await rows(
           client,
-          `SELECT id FROM circles_app.users WHERE "openId" = $1::text LIMIT 1`,
+          `SELECT id FROM circles_app.users WHERE id = circles_admin.source_user_id_for_open_id($1::text) LIMIT 1`,
           [action.value.openId]
         );
         if (!sourceUser[0]) {
@@ -563,7 +568,7 @@ async function executeAdminActionOnce(
         }
         const sourceUser = await rows(
           client,
-          `SELECT id FROM circles_app.users WHERE "openId" = $1::text LIMIT 1`,
+          `SELECT id FROM circles_app.users WHERE id = circles_admin.source_user_id_for_open_id($1::text) LIMIT 1`,
           [action.value.openId]
         );
         if (!sourceUser[0]) {
@@ -605,7 +610,7 @@ async function executeAdminActionOnce(
       throw new AdminServiceError(400, "Unsupported administrative action");
     }
     await client.query(
-      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, payload_hash) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10)`,
+      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10)`,
       [
         randomUUID(),
         actor.operatorId,
@@ -616,7 +621,7 @@ async function executeAdminActionOnce(
         target.kind,
         target.id,
         action.note,
-        actionFingerprint(action),
+        digest,
       ]
     );
     await client.query("COMMIT");
@@ -640,6 +645,7 @@ async function executeAdminActionOnce(
       actorRole: liveRole,
       requestId,
       ...(options.stepUpVerified ? { stepUpVerified: true as const } : {}),
+      ...(options.stepUpWindow ? { stepUpWindow: true as const } : {}),
     });
     const needsMobile = requiresMobileEnforcement(action);
     return {
@@ -683,18 +689,13 @@ async function replayRecordedAction(
   try {
     const prior = await rows(
       client,
-      `SELECT action, target_id, payload_hash FROM circles_admin.audit
+      `SELECT action, target_id FROM circles_admin.audit
         WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
         LIMIT 1`,
       [actor.operatorId, requestId]
     );
     const row = prior[0];
     if (!row || text(row.action) !== action.type) return null;
-    // Same contract as the in-transaction replay: a reused request id carrying
-    // different values is a conflict, not a replay. Legacy rows with no
-    // fingerprint keep the previous action-type match.
-    const recorded = text(row.payload_hash ?? "");
-    if (recorded && recorded !== actionFingerprint(action)) return null;
     return {
       action: text(row.action) as AdminAction["type"],
       targetId: text(row.target_id),
@@ -712,7 +713,7 @@ export async function executeAdminAction(
   action: AdminAction,
   requestId: string,
   enforcementReady = isAdminEnforcementReady(),
-  options: { stepUpVerified?: true } = {}
+  options: { stepUpVerified?: true; stepUpWindow?: true } = {}
 ): Promise<AdminActionResult> {
   for (
     let attempt = 1;

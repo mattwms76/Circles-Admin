@@ -130,7 +130,8 @@ export function TrendChart({
             axisLine={false}
             tickLine={false}
             minTickGap={50}
-            tick={{ fontSize: 11, fill: "#94968E" }}
+            padding={{ left: 8, right: 18 }}
+            tick={{ fontSize: 12, fill: "#666b5e" }}
             tickFormatter={d =>
               new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
                 month: "short",
@@ -142,7 +143,7 @@ export function TrendChart({
           <YAxis
             axisLine={false}
             tickLine={false}
-            tick={{ fontSize: 11, fill: "#94968E" }}
+            tick={{ fontSize: 12, fill: "#666b5e" }}
           />
           <Tooltip
             contentStyle={{
@@ -317,7 +318,7 @@ export default function Dashboard({
           <p>
             {analyticsOnly
               ? "Summary counts from retained records, not an event history or daily-active-user feed."
-              : "A clearer view of your people, your circles and what needs your attention."}
+              : "Members, circles and open moderation work in this workspace."}
           </p>
         </div>
         <div className="heading-actions">
@@ -398,7 +399,7 @@ export default function Dashboard({
                   ? "Retained records & engagement"
                   : "Community activity"}
               </h2>
-              <p>Small connections. Meaningful growth.</p>
+              <p>Daily counts for the last {days} days</p>
             </div>
             <RangeSelect days={days} setDays={setDays} />
           </div>
@@ -455,7 +456,7 @@ export default function Dashboard({
           <div className="panel-head">
             <div>
               <h2>Community health</h2>
-              <p>A little care goes a long way.</p>
+              <p>Open moderation work</p>
             </div>
             <ShieldCheck size={20} className="sage-text" />
           </div>
@@ -465,12 +466,14 @@ export default function Dashboard({
             </div>
             <strong>
               {openReports.length
-                ? "Let’s keep it a safe space."
+                ? `${openReports.length} open ${openReports.length === 1 ? "report" : "reports"}`
                 : "Your queue is clear."}
             </strong>
             <p>
               {openReports.length
-                ? `${openReports.length} reports are ready for your team to review.`
+                ? staleReportCount > 0
+                  ? `${staleReportCount} waiting three days or more.`
+                  : "None waiting three days or more."
                 : "No unresolved reports in this workspace."}
             </p>
           </div>
@@ -528,14 +531,14 @@ export default function Dashboard({
                       dataKey="date"
                       minTickGap={45}
                       tickFormatter={d => d.slice(5)}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 12 }}
                     />
                     <Tooltip />
                     <Bar
@@ -594,7 +597,7 @@ export default function Dashboard({
                     <span className="count-pill">{openReports.length}</span>
                   </h2>
                   <p>
-                    Help keep the conversation kind.
+                    Unresolved reports awaiting a decision.
                     {staleReportCount > 0
                       ? ` ${staleReportCount} ${staleReportCount === 1 ? "report has" : "reports have"} been waiting three days or more.`
                       : ""}
@@ -605,7 +608,7 @@ export default function Dashboard({
                 </Link>
               </div>
               <div className="table-wrap">
-                <table className="data-table compact">
+                <table className="data-table responsive-table compact">
                   <thead>
                     <tr>
                       <th>Reported content</th>
@@ -618,7 +621,7 @@ export default function Dashboard({
                   <tbody>
                     {openReports.slice(0, 3).map(r => (
                       <tr key={r.id}>
-                        <td>
+                        <td className="primary-cell">
                           <div className="person">
                             <div className={`report-icon ${r.priority}`}>
                               <Flag size={16} />
@@ -631,20 +634,20 @@ export default function Dashboard({
                             </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Priority">
                           <span
                             className={`badge badge-${r.priority === "high" ? "coral" : r.priority === "medium" ? "amber" : "neutral"}`}
                           >
                             {r.priority}
                           </span>
                         </td>
-                        <td>
+                        <td data-label="Status">
                           <span className="status-inline">
                             <i />
                             {r.status === "reviewing" ? "In review" : "Pending"}
                           </span>
                         </td>
-                        <td>
+                        <td data-label="Open for">
                           {(() => {
                             const age = reportAgeDays(r);
                             if (age === null) return <span>—</span>;
@@ -668,7 +671,7 @@ export default function Dashboard({
                             );
                           })()}
                         </td>
-                        <td>
+                        <td className="action-cell">
                           <Link
                             href={`/reports?record=${encodeURIComponent(r.id)}`}
                             className="row-arrow"
@@ -690,7 +693,7 @@ export default function Dashboard({
               <div className="panel-head">
                 <div>
                   <h2>Largest circles</h2>
-                  <p>Where your community connects.</p>
+                  <p>Ranked by member count</p>
                 </div>
                 <Link href="/circles" className="text-link">
                   All circles
@@ -770,10 +773,7 @@ export default function Dashboard({
       )}
       <div className="dashboard-foot">
         <span>
-          <Circle size={11} /> Thoughtful communities start with thoughtful
-          care.
-        </span>
-        <span>
+          <Circle size={11} />
           {data.connection.mode === "demo"
             ? "All figures and people shown are illustrative."
             : "Data sourced from the connected Circles database."}
