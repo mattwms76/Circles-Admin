@@ -82,7 +82,11 @@ export function Console() {
   const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
   const page = navigation.some(([p]) => p === key) ? key : "overview";
   const [query, setQuery] = useState("");
-  const [recordSearch, setRecordSearch] = useState("");
+  // Deep links such as /reports?record=123 (from audit and decision history)
+  // must filter the live workspace too, not only the demo pages.
+  const [recordSearch, setRecordSearch] = useState(
+    () => new URLSearchParams(window.location.search).get("record") ?? ""
+  );
   const [mobile, setMobile] = useState(false);
   const [restoreNavFocus, setRestoreNavFocus] = useState(true);
   const [connection, setConnection] = useState(false);
