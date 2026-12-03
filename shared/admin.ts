@@ -63,6 +63,8 @@ export interface AdminPost {
   text: string;
   image: string;
   kind: "text" | "photo" | "video";
+  /** Content surface: permanent post or 24-hour story. */
+  surface?: "post" | "story";
   circle: string;
   circleId: string | null;
   status: "published" | "removed";
@@ -90,7 +92,7 @@ export interface AdminStream {
   host: string;
   circle: string;
   image: string;
-  status: "live" | "ended";
+  status: "live" | "scheduled" | "ended";
   viewers: number;
   startedAt: string;
   /** Current readiness and fresh host lease; not a historical status rewrite. */

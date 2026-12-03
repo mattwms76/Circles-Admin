@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  compareWindows,
   MODERATION_HISTORY_MAX_DAYS,
   fillHistoryDays,
   loadModerationHistory,
@@ -110,6 +111,10 @@ describe("history bucket filling", () => {
           },
         ],
         totals: { resolved: 2, dismissed: 0, reviewing: 0, reports: 2 },
+        comparison: compareWindows(
+          { resolved: 2, dismissed: 0, reviewing: 0, reports: 2 },
+          { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 }
+        ),
       },
       now
     );
@@ -136,6 +141,10 @@ describe("history bucket filling", () => {
         windowDays: 21,
         days: [],
         totals: { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 },
+        comparison: compareWindows(
+          { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 },
+          { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 }
+        ),
       },
       now
     );
@@ -149,6 +158,10 @@ describe("history bucket filling", () => {
         windowDays: 365,
         days: [],
         totals: { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 },
+        comparison: compareWindows(
+          { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 },
+          { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 }
+        ),
       },
       now
     );
@@ -229,5 +242,53 @@ describe("drill-down window", () => {
       loadModerationDecisions(pool, owner, "2026-11-28", "day", "9999")
     ).rejects.toMatchObject({ status: 400 });
     expect(client.query).not.toHaveBeenCalled();
+  });
+});
+
+describe("window comparison", () => {
+  const zero = { resolved: 0, dismissed: 0, reviewing: 0, reports: 0 };
+  const at = (reports: number) => ({ ...zero, reports });
+
+  it("shows a growing backlog as up, with a percentage", () => {
+    const c = compareWindows(at(15), at(10));
+    expect(c.direction).toBe("up");
+    expect(c.reportsChange).toBe(5);
+    expect(c.reportsChangePercent).toBe(50);
+  });
+
+  it("shows a shrinking backlog as down", () => {
+    const c = compareWindows(at(4), at(10));
+    expect(c.direction).toBe("down");
+    expect(c.reportsChangePercent).toBe(-60);
+  });
+
+  it("reports flat when nothing moved", () => {
+    const c = compareWindows(at(7), at(7));
+    expect(c.direction).toBe("flat");
+    expect(c.reportsChange).toBe(0);
+  });
+
+  it("reports new activity without dividing by zero", () => {
+    const c = compareWindows(at(3), at(0));
+    expect(c.direction).toBe("new");
+    expect(c.reportsChangePercent).toBeNull();
+  });
+
+  it("reports flat for two quiet windows rather than inventing a trend", () => {
+    const c = compareWindows(at(0), at(0));
+    expect(c.direction).toBe("flat");
+    expect(c.reportsChangePercent).toBeNull();
+  });
+
+  it("reads both windows in one statement against the same snapshot", async () => {
+    const { pool, calls } = poolWith([]);
+    await loadModerationHistory(pool, owner, "7");
+    const sqls = calls.map(call => call.sql).join("\n");
+    expect(sqls).toContain(
+      "created_at >= pg_catalog.now() - ($1::int || ' days')::interval"
+    );
+    expect(sqls).toContain(
+      "created_at <  pg_catalog.now() - ($1::int || ' days')::interval"
+    );
   });
 });
