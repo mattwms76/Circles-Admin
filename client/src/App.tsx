@@ -524,6 +524,7 @@ export function Console() {
                         page={p}
                         data={data}
                         onAction={admin.onAction}
+                        refresh={() => admin.refresh()}
                         search={recordSearch}
                       />
                     )}
