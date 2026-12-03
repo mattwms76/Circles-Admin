@@ -31,6 +31,41 @@ const inboxColumn = {
   maxLength: null,
 } as const;
 
+/**
+ * 0037 added age spaces. A circle created after that migration carries a
+ * non-null band; older ones stay null until their owner declares. Values are
+ * the exact catalog shapes a real PostgreSQL reports for the column.
+ */
+const spaceColumn = {
+  name: "space",
+  type: "character varying",
+  default: null,
+  identity: "NO",
+  nullable: "YES",
+  udt_name: "varchar",
+  udt_schema: "pg_catalog",
+  maxLength: 8,
+} as const;
+
+const spaceConstraint = {
+  schema_name: "circles_app",
+  table_name: "circles",
+  constraint_name: "circles_space_check",
+  constraint_type: "c",
+  validated: true,
+  definition:
+    "CHECK (((space IS NULL) OR ((space)::text = ANY ((ARRAY['teen'::character varying, 'adult'::character varying])::text[]))))",
+} as const;
+
+const spaceIndex = {
+  table_name: "circles",
+  index_name: "circles_space_idx",
+  is_unique: false,
+  constraint_backed: false,
+  definition:
+    "CREATE INDEX circles_space_idx ON circles_app.circles USING btree (space)",
+} as const;
+
 const chatIndexes = [
   {
     table_name: "liveChat",
@@ -53,7 +88,7 @@ const chatIndexes = [
 export const CURRENT_MOBILE_SCHEMA = {
   ...MOBILE_SCHEMA,
   // This is source-derived fixture metadata, not a new production capture.
-  capturedAt: "source-390ac0f-migrations-0027",
+  capturedAt: "source-390ac0f-migrations-0037",
   tables: MOBILE_SCHEMA.tables.map(table => ({
     ...table,
     columns: [
@@ -61,19 +96,24 @@ export const CURRENT_MOBILE_SCHEMA = {
       ...(["conversations", "messages"].includes(table.table_name)
         ? [inboxColumn]
         : []),
+      ...(table.table_name === "circles" ? [spaceColumn] : []),
     ],
-    constraints: table.constraints.map(constraint =>
-      VALIDATED_SOURCE_CONSTRAINTS.has(constraint.constraint_name)
-        ? {
-            ...constraint,
-            validated: true,
-            definition: constraint.definition.replace(/ NOT VALID$/, ""),
-          }
-        : constraint
-    ),
+    constraints: [
+      ...table.constraints.map(constraint =>
+        VALIDATED_SOURCE_CONSTRAINTS.has(constraint.constraint_name)
+          ? {
+              ...constraint,
+              validated: true,
+              definition: constraint.definition.replace(/ NOT VALID$/, ""),
+            }
+          : constraint
+      ),
+      ...(table.table_name === "circles" ? [spaceConstraint] : []),
+    ],
     indexes: [
       ...table.indexes,
       ...(table.table_name === "liveChat" ? chatIndexes : []),
+      ...(table.table_name === "circles" ? [spaceIndex] : []),
     ],
   })),
 };
