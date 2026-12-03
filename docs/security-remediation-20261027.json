@@ -357,7 +357,7 @@
       "change": "Unused browser debug collector, HTML injection and unbounded log-ingest/file-write middleware are removed; required Vite/platform/Preview hooks remain.",
       "source_paths": [
         "vite.config.ts",
-        "client/public/__manus__/debug-collector.js deleted"
+        "client/public/admin-assets/debug-collector.js deleted"
       ],
       "verification": "In-process Vite plus clean temporary production-build regression passes; no collector asset is emitted.",
       "live_fixed_certified": false

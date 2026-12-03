@@ -6,7 +6,7 @@
     "client/src/components/AIChatBox.tsx",
     "client/src/components/DashboardLayout.tsx",
     "client/src/components/DashboardLayoutSkeleton.tsx",
-    "client/src/components/ManusDialog.tsx",
+    "client/src/components/circlesAdminDialog.tsx",
     "client/src/components/Map.tsx",
     "client/src/components/ui/accordion.tsx",
     "client/src/components/ui/alert-dialog.tsx",

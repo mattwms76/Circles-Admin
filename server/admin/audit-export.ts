@@ -13,6 +13,7 @@ import {
   requireEnhancementActor,
 } from "./enhancement-auth";
 import { AdminServiceError } from "./service";
+import { deriveCursorKey } from "./cursor-key";
 import type {
   AdminIdentity,
   AdminQueryClient,
@@ -153,7 +154,12 @@ export function parseAuditExportInput(raw: unknown): ParsedAuditExportInput {
 }
 
 function cursorSignature(payload: string, actor: AdminIdentity): string {
-  return createHmac("sha256", actor.sessionFingerprint)
+  // The fingerprint alone is sha256(jti), which the holder can read from their
+  // own JWT and use to forge a cursor carrying `remaining` past the row cap.
+  return createHmac(
+    "sha256",
+    deriveCursorKey("audit-export", actor.sessionFingerprint)
+  )
     .update(`circles-admin:audit-export:${payload}`)
     .digest("base64url");
 }
@@ -377,4 +383,52 @@ export async function loadAuditExport(
 
     return { entries, nextCursor, cap: input.cap, truncated, asOf };
   });
+}
+
+function escapeCsvCell(value: string): string {
+  // Neutralize spreadsheet formula triggers before quoting.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+/**
+ * Formats an audit export chunk as RFC 4180 CSV with formula-injection protection.
+ */
+export function formatAuditExportCsv(entries: readonly AuditEntry[]): string {
+  const header = "id,createdAt,actor,actorRole,action,target,targetId,note";
+  const lines = entries.map(entry =>
+    [
+      entry.id,
+      entry.createdAt,
+      entry.actor,
+      entry.actorRole,
+      entry.action,
+      entry.target,
+      entry.targetId,
+      entry.note,
+    ]
+      .map(cell => escapeCsvCell(String(cell ?? "")))
+      .join(",")
+  );
+  return [header, ...lines].join("\r\n") + "\r\n";
+}
+
+/**
+ * Formats an audit export chunk as newline-delimited JSON (NDJSON) for streaming ingestion.
+ */
+export function formatAuditExportNdjson(response: AuditExportResponse): string {
+  const lines = response.entries.map(entry => JSON.stringify(entry));
+  lines.push(
+    JSON.stringify({
+      type: "meta",
+      asOf: response.asOf,
+      cap: response.cap,
+      truncated: response.truncated,
+      nextCursor: response.nextCursor,
+    })
+  );
+  return lines.join("\n") + "\n";
 }

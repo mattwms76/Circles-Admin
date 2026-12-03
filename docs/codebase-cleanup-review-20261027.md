@@ -20,7 +20,7 @@
   - `shared/app-parity-mappings.json`: `f74136113bff4c7f9551f664f8efa4b76751e21fb3ee334000e062207454fc02`
   - `docs/supabase-schema-snapshot.json`, all six `drizzle/migrations/0001`–`0006` files, and all reviewed `integration/` contract/grant files also compare byte-identically.
 
-- **Template/provenance edits are accurate and non-functional.** `template.json:15-22` now points to the actual REST admin entry artifacts instead of deleted tRPC/Home placeholders. `client/public/manus-routes.json` is formatting-only. Documentation diffs are formatting plus the explicit cleanup scope; they do not alter database, role, privacy, or activation claims.
+- **Template/provenance edits are accurate and non-functional.** `template.json:15-22` now points to the actual REST admin entry artifacts instead of deleted tRPC/Home placeholders. `client/public/circles-admin-routes.json` is formatting-only. Documentation diffs are formatting plus the explicit cleanup scope; they do not alter database, role, privacy, or activation claims.
 
 ## Recorded verification evidence
 

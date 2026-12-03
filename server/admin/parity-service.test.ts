@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { MOBILE_SCHEMA } from "../../shared/parity";
+import { MOBILE_SCHEMA, canNativeAct } from "../../shared/parity";
 import { TABLE_POLICIES } from "../../shared/parity-policy";
 import {
   executeNativeAction,
@@ -168,6 +168,18 @@ function sourceContractResponder(
       executable: true,
     }));
   }
+  // Default to fully bound: every app-bound routine signature resolves.
+  if (sql.includes("to_regprocedure")) {
+    const count = (values ?? []).length;
+    return [
+      Object.fromEntries(
+        Array.from({ length: count }, (_v, index) => [
+          `f${index}`,
+          "circles_admin.native_x",
+        ])
+      ),
+    ];
+  }
   return [];
 }
 
@@ -181,7 +193,12 @@ function sourceThen(
 }
 
 beforeEach(() => {
-  vi.stubEnv("MANUS_PROJECT_ID", "current-admin-app");
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", "current-admin-app");
+  // Data-page cursors are keyed on a derivation of the server signing secret.
+  vi.stubEnv(
+    "CIRCLES_ADMIN_SESSION_SECRET",
+    "cursor-test-secret-0123456789abcdef"
+  );
   capabilityMocks.nativeCapabilityIssues.mockResolvedValue([]);
 });
 
@@ -580,7 +597,7 @@ describe("native actions", () => {
   it("uses a serializable transaction and one named operation, never direct source CRUD", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_profile_correct")) return [{}];
       return [];
@@ -613,7 +630,7 @@ describe("native actions", () => {
   it("returns only an exact action/payload digest replay and rejects request-id reuse with a different payload", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) {
         return [
           {
@@ -653,7 +670,7 @@ describe("native actions", () => {
   it("matches app trim and UTF-16 profile limits while retaining the public correction allowlist", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_profile_correct")) return [{}];
       return [];
@@ -775,7 +792,7 @@ describe("native actions", () => {
       .digest("hex");
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) {
         return [
           {
@@ -799,7 +816,7 @@ describe("native actions", () => {
 
     const direct = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_moderation_resolve")) return [{}];
       return [];
@@ -837,6 +854,110 @@ describe("native actions", () => {
       ).rejects.toMatchObject({ status: 400 });
     }
     expect(rejected.client.calls).toHaveLength(0);
+  });
+});
+
+describe("native action role gate", () => {
+  const requestId = "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260";
+  const moderation = {
+    type: "moderation.resolve",
+    circleId: "1",
+    id: "1",
+    value: "remove",
+    note: "Remove reported post",
+  };
+  const forceEnd = { type: "stream.forceEnd", id: "5", note: "Policy" };
+  const profile = {
+    type: "profile.correct",
+    id: "42",
+    value: { name: "Name", handle: "@name", bio: "Bio" },
+    note: "Fix typo",
+  };
+
+  function lockedAs(role: string) {
+    return poolFor(sql => {
+      if (sql.startsWith("SELECT o.id::text"))
+        return [{ id: actor.operatorId, role }];
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("circles_admin.native_")) return [{}];
+      return [];
+    });
+  }
+
+  function calledNative(client: { calls: Array<{ sql: string }> }) {
+    return client.calls.some(call =>
+      /circles_admin\.native_(?!assert)/.test(call.sql)
+    );
+  }
+
+  it("matches the capability matrix for every role and action", () => {
+    const all = [
+      "profile.correct",
+      "circle.home",
+      "circle.pin",
+      "membership.approve",
+      "membership.role",
+      "membership.remove",
+      "moderation.resolve",
+      "stream.forceEnd",
+    ] as const;
+    for (const action of all) {
+      expect(canNativeAct("owner", action)).toBe(true);
+      expect(canNativeAct("admin", action)).toBe(true);
+      expect(canNativeAct("analyst", action)).toBe(false);
+    }
+    expect(canNativeAct("moderator", "moderation.resolve")).toBe(true);
+    expect(canNativeAct("moderator", "membership.remove")).toBe(true);
+    expect(canNativeAct("moderator", "profile.correct")).toBe(false);
+    expect(canNativeAct("moderator", "stream.forceEnd")).toBe(false);
+  });
+
+  it("refuses an analyst before any source function runs", async () => {
+    const { pool, client } = lockedAs("analyst");
+    await expect(
+      executeNativeAction(pool, actor, moderation, requestId)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calledNative(client)).toBe(false);
+    expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+    expect(client.released).toBe(true);
+  });
+
+  it("refuses a moderator the owner/admin-only operations", async () => {
+    for (const action of [profile, forceEnd]) {
+      const { pool, client } = lockedAs("moderator");
+      await expect(
+        executeNativeAction(pool, actor, action, requestId)
+      ).rejects.toMatchObject({ status: 403 });
+      expect(calledNative(client)).toBe(false);
+    }
+  });
+
+  it("lets a moderator run a circle-scoped operation", async () => {
+    const { pool, client } = lockedAs("moderator");
+    await expect(
+      executeNativeAction(pool, actor, moderation, requestId)
+    ).resolves.toMatchObject({ action: "moderation.resolve" });
+    expect(
+      client.calls.some(call => call.sql.includes("native_moderation_resolve"))
+    ).toBe(true);
+  });
+
+  it("uses the role read under the lock, not the request's cached role", async () => {
+    // actor.role says admin, but the locked row says the operator was demoted.
+    const { pool, client } = lockedAs("analyst");
+    expect(actor.role).not.toBe("analyst");
+    await expect(
+      executeNativeAction(pool, actor, profile, requestId)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calledNative(client)).toBe(false);
+  });
+
+  it("fails closed on an unrecognised role value", async () => {
+    const { pool, client } = lockedAs("superuser");
+    await expect(
+      executeNativeAction(pool, actor, moderation, requestId)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calledNative(client)).toBe(false);
   });
 });
 
@@ -879,6 +1000,29 @@ describe("source parity status", () => {
     }
   });
 
+  it("refuses to report native writes ready when the app binding is not applied", async () => {
+    // The immutable baseline carries 10-argument routines; the server calls the
+    // 11-argument app-bound successors. Name-level executability matches both, so
+    // without the exact-signature check readiness claimed writes were ready while
+    // every native action failed at call time.
+    const { pool } = poolFor((sql, values) => {
+      if (sql.includes("to_regprocedure")) {
+        const count = (values ?? []).length;
+        return [
+          Object.fromEntries(
+            Array.from({ length: count }, (_v, index) => [`f${index}`, null])
+          ),
+        ];
+      }
+      return sourceContractResponder(sql, values);
+    });
+    const status = await sourceParityStatus(pool, actor);
+    expect(status.sourceWritesReady).toBe(false);
+    const issues = status.issues.join(" ");
+    expect(issues).toContain("native application binding is not applied");
+    expect(issues).toContain("004_native_application_binding.sql");
+  });
+
   it("reports contract drift without surfacing raw database errors", async () => {
     const { pool } = poolFor((sql, values) => {
       const rows = sourceContractResponder(sql, values);
@@ -902,23 +1046,40 @@ describe("cursor pagination for the heaviest source tables", () => {
     postCount: 0,
     circleCount: 0,
   }));
-  const posts = Array.from({ length: USER_COUNT }, (_, index) => ({
-    id: 900 - index,
-    authorId: 1,
-    circleId: null,
-    text: `Post ${index + 1}`,
-    mediaType: null,
-    // Descending, one minute apart, with deliberate duplicate timestamps so the
-    // id tiebreaker in the keyset predicate is exercised.
-    createdAt: new Date(
-      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 2) * 60_000
-    ),
-    updatedAt: new Date(
-      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 2) * 60_000
-    ),
-    reactionCount: 0,
-    commentCount: 0,
-  }));
+  // Three posts share each millisecond, distinct at microsecond precision, so a page
+  // boundary can fall inside one millisecond. A cursor truncated to milliseconds
+  // therefore skips rows, which is what the keyset test must catch.
+  const POST_MICROS = [900_000, 500_000, 100_000];
+  const posts = Array.from({ length: USER_COUNT }, (_, index) => {
+    const createdAt = new Date(
+      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 3) * 60_000
+    );
+    return {
+      id: 900 - index,
+      authorId: 1,
+      circleId: null,
+      text: `Post ${index + 1}`,
+      mediaType: null,
+      createdAt,
+      updatedAt: createdAt,
+      createdAtExact: `${createdAt.toISOString().slice(0, 19)}.${String(
+        POST_MICROS[index % 3]
+      ).padStart(6, "0")}Z`,
+      reactionCount: 0,
+      commentCount: 0,
+    };
+  });
+
+  /** Microsecond-precise instant of a canonical UTC text, in microseconds. */
+  function microsOf(value: unknown): number {
+    const text = String(value);
+    const fractional = /\.(\d{3})(\d{3})?Z$/.exec(text);
+    const seconds = Date.parse(`${text.slice(0, 19)}Z`);
+    const fraction = fractional
+      ? Number(fractional[1]) * 1_000 + Number(fractional[2] ?? "0")
+      : 0;
+    return seconds * 1_000 + fraction;
+  }
 
   function likeNeedle(pattern: unknown): string {
     return String(pattern).slice(1, -1).replace(/\\(.)/g, "$1").toLowerCase();
@@ -968,10 +1129,11 @@ describe("cursor pagination for the heaviest source tables", () => {
             4,
             7
           ) as [string, number, number];
-          const anchor = new Date(anchorCreatedAt).getTime();
+          // Compare at the precision the column actually stores.
+          const anchor = microsOf(anchorCreatedAt);
           return filtered
             .filter(row => {
-              const time = row.createdAt.getTime();
+              const time = microsOf(row.createdAtExact);
               return time < anchor || (time === anchor && row.id < anchorId);
             })
             .slice(0, limit)

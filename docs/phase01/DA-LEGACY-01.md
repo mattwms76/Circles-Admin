@@ -74,12 +74,12 @@ The existing `errorResponse(noStore(res), error)` then provides the no-store `41
 
 All commands ran with named database/provider/account credentials stripped and did not start an application service.
 
-1. `env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u MANUS_API_KEY -u MANUS_API_URL -u MANUS_JWT_SECRET -u MANUS_OAUTH_API_URL -u MANUS_PROJECT_ID -u OWNER_OPEN_ID pnpm exec prettier --write server/admin/retired-actions.ts server/admin/retired-actions.test.ts server/admin/service.ts server/admin/service.test.ts`
+1. `env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u CIRCLES_ADMIN_API_KEY -u CIRCLES_ADMIN_API_URL -u CIRCLES_ADMIN_SESSION_SECRET -u CIRCLES_ADMIN_OAUTH_API_URL -u CIRCLES_ADMIN_APP_ID -u OWNER_OPEN_ID pnpm exec prettier --write server/admin/retired-actions.ts server/admin/retired-actions.test.ts server/admin/service.ts server/admin/service.test.ts`
    - Result: completed; all four owned TypeScript files already conformed after formatting.
-2. `env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u MANUS_API_KEY -u MANUS_API_URL -u MANUS_JWT_SECRET -u MANUS_OAUTH_API_URL -u MANUS_PROJECT_ID -u OWNER_OPEN_ID pnpm exec vitest run server/admin/retired-actions.test.ts server/admin/service.test.ts`
+2. `env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u CIRCLES_ADMIN_API_KEY -u CIRCLES_ADMIN_API_URL -u CIRCLES_ADMIN_SESSION_SECRET -u CIRCLES_ADMIN_OAUTH_API_URL -u CIRCLES_ADMIN_APP_ID -u OWNER_OPEN_ID pnpm exec vitest run server/admin/retired-actions.test.ts server/admin/service.test.ts`
    - Result: passed — 2 files, 31 tests.
    - Covers exact five retired types, malformed/non-string/raw lookalike types, supported operator/settings/report/native names, and service `410` pre-connect/no-client-query/no-audit/no-overlay behavior with enforcement `true`.
-3. `env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u MANUS_API_KEY -u MANUS_API_URL -u MANUS_JWT_SECRET -u MANUS_OAUTH_API_URL -u MANUS_PROJECT_ID -u OWNER_OPEN_ID pnpm check`
+3. `env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u CIRCLES_ADMIN_API_KEY -u CIRCLES_ADMIN_API_URL -u CIRCLES_ADMIN_SESSION_SECRET -u CIRCLES_ADMIN_OAUTH_API_URL -u CIRCLES_ADMIN_APP_ID -u OWNER_OPEN_ID pnpm check`
    - Result: passed (`tsc --noEmit`).
 4. `pnpm exec prettier --check server/admin/retired-actions.ts server/admin/retired-actions.test.ts server/admin/service.ts server/admin/service.test.ts`
    - Result: passed for all four owned TypeScript files.

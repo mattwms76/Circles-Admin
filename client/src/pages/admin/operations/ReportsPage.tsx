@@ -1,5 +1,25 @@
+import {
+  ASSIGNMENT_FILTERS,
+  ASSIGNMENT_FILTER_LABELS,
+  matchesAssignment,
+  reportContextForDetail,
+  reportSlaState,
+  REPORT_SORTS,
+  REPORT_SORT_LABELS,
+  sortReports,
+  type AssignmentFilter,
+  type ReportSort,
+} from "./report-sort";
 import * as React from "react";
-import { Check, Clock3, Eye, FileText, Trash2, X } from "lucide-react";
+import {
+  Check,
+  Clock3,
+  Eye,
+  FileText,
+  RefreshCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { AdminReport } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import {
@@ -19,7 +39,23 @@ import {
   toneForPriority,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useResetPageOnChange,
+  useCloseStaleDetail,
 } from "./shared";
+import { api } from "@/admin/useAdmin";
+import { toast } from "sonner";
+import { RecordHistory } from "@/admin/RecordHistory";
+import {
+  RemovalHoldNote,
+  describeRemovalHold,
+  removalHoldNotice,
+} from "./removal-hold";
+import {
+  REPORT_HOTKEY_HELP,
+  nextFocusedIndex,
+  reportHotkeyFor,
+} from "./reports-hotkeys";
 
 export function ReportsPage({
   data,
@@ -32,16 +68,127 @@ export function ReportsPage({
   const [query, setQuery] = React.useState("");
   const [status, setStatus] =
     React.useState<StatusFilter<AdminReport["status"]>>("all");
+  const [sort, setSort] = React.useState<ReportSort>("priority");
+  const [assignment, setAssignment] = React.useState<AssignmentFilter>("all");
   const [priority, setPriority] = React.useState<
     "all" | AdminReport["priority"]
   >("all");
   const [page, setPage] = React.useState(1);
-  const [detailId, setDetailId] = React.useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("record")
-  );
+  const [detailId, setDetailId] = React.useState<string | null>(recordParam);
   const [reviewNote, setReviewNote] = React.useState("");
+  // Bulk selection is limited to rows the operator can act on and to reversible
+  // decisions; the bar names what was skipped so nobody believes all rows moved.
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+  const [focusedIndex, setFocusedIndex] = React.useState(-1);
+  const [showHotkeys, setShowHotkeys] = React.useState(false);
+  const [bulkOutcome, setBulkOutcome] = React.useState<{
+    applied: number;
+    skipped: number;
+    failed: number;
+    detail: string;
+  } | null>(null);
+  const bulkEligible = (report: AdminReport) =>
+    report.status === "open" || report.status === "reviewing";
+  const toggleSelected = (id: string) =>
+    setSelected(previous => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  async function runBulk(value: "dismissed" | "resolved" | "reviewing") {
+    if (selected.size === 0) return;
+    setBulkBusy(true);
+    setBulkOutcome(null);
+    try {
+      const outcome = await api<{
+        applied: number;
+        skipped: number;
+        failed: number;
+        results: { id: string; status: string; reason?: string }[];
+      }>("/api/admin/bulk/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-circles-admin": "1",
+        },
+        body: JSON.stringify({
+          ids: [...selected],
+          value,
+          note: reviewNote.trim() || undefined,
+          batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        }),
+      });
+      const firstSkip = outcome.results.find(
+        row => row.status !== "applied" && row.reason
+      );
+      setBulkOutcome({
+        applied: outcome.applied,
+        skipped: outcome.skipped,
+        failed: outcome.failed,
+        detail: firstSkip?.reason ?? "",
+      });
+      setSelected(new Set());
+      // A committed write can still be followed by a failed reload; the
+      // outcome line reports the write, which is already durable.
+      // Reload the page of reports so the queue reflects what changed.
+      window.location.assign(window.location.pathname + window.location.search);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "The bulk action failed."
+      );
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+  /**
+   * One keystroke handler for the queue. Every branch delegates to the same
+   * state the buttons drive, so a shortcut can never bypass a permission check
+   * or open a path a click could not.
+   */
+  function onQueueKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const intent = reportHotkeyFor(event);
+    if (!intent) return;
+    const rows = pageData.items;
+    if (intent.kind === "help") {
+      event.preventDefault();
+      setShowHotkeys(current => !current);
+      return;
+    }
+    if (intent.kind === "escape") {
+      event.preventDefault();
+      setFocusedIndex(-1);
+      return;
+    }
+    if (intent.kind === "focus") {
+      event.preventDefault();
+      setFocusedIndex(current =>
+        nextFocusedIndex(current, intent.delta, rows.length)
+      );
+      return;
+    }
+    const focused = focusedIndex >= 0 ? rows[focusedIndex] : undefined;
+    if (!focused) return;
+    if (intent.kind === "open") {
+      event.preventDefault();
+      setDetailId(focused.id);
+      return;
+    }
+    if (intent.kind === "select") {
+      event.preventDefault();
+      if (bulkEligible(focused)) toggleSelected(focused.id);
+      return;
+    }
+    // A decision still goes through the confirmation dialog: the shortcut opens
+    // it, it does not apply the change.
+    event.preventDefault();
+    if (!canActOn(focused)) return;
+    setDetailId(focused.id);
+    setDecision(intent.decision);
+  }
+
+  const [restoreOpen, setRestoreOpen] = React.useState(false);
   const [decision, setDecision] = React.useState<
     "resolved" | "dismissed" | "remove" | null
   >(null);
@@ -53,6 +200,7 @@ export function ReportsPage({
     setDetailId(null);
     setReviewNote("");
     setDecision(null);
+    setRestoreOpen(false);
   }, []);
   useIdentityReset(reset, data.actor.id, data.connection.mode);
 
@@ -62,6 +210,7 @@ export function ReportsPage({
         report =>
           (status === "all" || report.status === status) &&
           (priority === "all" || report.priority === priority) &&
+          matchesAssignment(report, assignment, data.actor.name) &&
           matches(
             `${search} ${query}`,
             report.id,
@@ -73,20 +222,34 @@ export function ReportsPage({
             report.priority
           )
       ),
-    [data.reports, priority, query, search, status]
+    [assignment, data.actor.name, data.reports, priority, query, search, status]
   );
-  const pageData = pageItems(filtered, page);
+  const sorted = React.useMemo(
+    () => sortReports(filtered, sort),
+    [filtered, sort]
+  );
+  const pageData = pageItems(sorted, page);
   const detail = data.reports.find(report => report.id === detailId) ?? null;
+  const detailSla = detail ? reportSlaState(detail, Date.now()) : null;
+  const detailContext = React.useMemo(
+    () => (detail ? reportContextForDetail(detail, data.reports) : null),
+    [data.reports, detail]
+  );
   const currentPost = detail
     ? (data.posts.find(post => post.id === detail.postId) ?? null)
     : null;
+  const currentHold = currentPost ? describeRemovalHold(currentPost) : null;
   const cannotReviewSelf = detail?.subjectUserId === data.actor.id;
   const canResolve = can("report.resolve");
   const canRemove = can("post.status");
-  React.useEffect(() => setPage(1), [query, search, status, priority]);
-  React.useEffect(() => {
-    if (detailId && !detail) setDetailId(null);
-  }, [detail, detailId]);
+  /** Mirrors the enabled-state of the decision buttons for a given row. */
+  const canActOn = (report: AdminReport) =>
+    canResolve &&
+    report.status !== "resolved" &&
+    report.status !== "dismissed" &&
+    report.subjectUserId !== data.actor.id;
+  useResetPageOnChange(setPage, [query, search, status, priority]);
+  useCloseStaleDetail(detailId, detail, setDetailId);
   React.useEffect(() => {
     if (detail) setReviewNote(detail.note || "");
   }, [detailId]);
@@ -95,8 +258,7 @@ export function ReportsPage({
     decision === "remove"
       ? {
           title: "Remove content and resolve report",
-          description:
-            "The current post will be removed first, then this report will be recorded as resolved.",
+          description: `The current post will be removed first, then this report will be recorded as resolved. ${removalHoldNotice()}`,
           label: "Remove and resolve",
           danger: true,
         }
@@ -158,13 +320,119 @@ export function ReportsPage({
             <option value="low">Low priority</option>
           </select>
         </label>
+        <label className="filter-group">
+          <span className="sr-only">Assignment</span>
+          <select
+            className="input"
+            value={assignment}
+            onChange={event =>
+              setAssignment(event.target.value as AssignmentFilter)
+            }
+          >
+            {ASSIGNMENT_FILTERS.map(option => (
+              <option key={option} value={option}>
+                {ASSIGNMENT_FILTER_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="filter-group">
+          <span className="sr-only">Sort reports</span>
+          <select
+            className="input"
+            value={sort}
+            onChange={event => setSort(event.target.value as ReportSort)}
+          >
+            {REPORT_SORTS.map(option => (
+              <option key={option} value={option}>
+                {REPORT_SORT_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {filtered.length ? (
         <>
-          <div className="table-wrap">
-            <table className="data-table">
+          {selected.size > 0 ? (
+            <div
+              className="bulk-bar"
+              role="region"
+              aria-label="Bulk report actions"
+            >
+              <strong>{selected.size} selected</strong>
+              <span className="muted">
+                Only reversible decisions are offered here. Removing content
+                stays one report at a time.
+              </span>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void runBulk("dismissed")}
+              >
+                Dismiss selected
+              </button>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void runBulk("reviewing")}
+              >
+                Return to review
+              </button>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setSelected(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+          {bulkOutcome ? (
+            <p className="page-note" role="status">
+              {bulkOutcome.applied} report
+              {bulkOutcome.applied === 1 ? "" : "s"} updated
+              {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
+              {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
+              {bulkOutcome.skipped && bulkOutcome.detail
+                ? ` First skip: ${bulkOutcome.detail}`
+                : ""}
+            </p>
+          ) : null}
+          <div className="hotkey-hint-row">
+            <button
+              className="btn btn-ghost"
+              type="button"
+              aria-expanded={showHotkeys}
+              onClick={() => setShowHotkeys(current => !current)}
+            >
+              <kbd>?</kbd> Keyboard shortcuts
+            </button>
+            {showHotkeys ? (
+              <ul className="hotkey-hint-list">
+                {REPORT_HOTKEY_HELP.map(item => (
+                  <li key={item.keys}>
+                    <kbd>{item.keys}</kbd> {item.action}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="group"
+            aria-label="Reports queue. Press ? for keyboard shortcuts."
+            onKeyDown={onQueueKeyDown}
+          >
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
+                  <th>
+                    <span className="sr-only">Select</span>
+                  </th>
                   <th>Report</th>
                   <th>Priority</th>
                   <th>Status</th>
@@ -176,9 +444,30 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {pageData.items.map(report => (
-                  <tr key={report.id}>
-                    <td>
+                {pageData.items.map((report, index) => (
+                  <tr
+                    key={report.id}
+                    className={
+                      [
+                        // The keyboard cursor must be visible: hotkey triage
+                        // without a highlighted row is triage blind.
+                        index === focusedIndex ? "row-focused" : undefined,
+                        selected.has(report.id) ? "row-selected" : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                  >
+                    <td className="select-cell">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select report ${report.id}`}
+                        checked={selected.has(report.id)}
+                        disabled={!bulkEligible(report)}
+                        onChange={() => toggleSelected(report.id)}
+                      />
+                    </td>
+                    <td className="primary-cell">
                       <button
                         className="report-link"
                         type="button"
@@ -188,18 +477,20 @@ export function ReportsPage({
                         <small>{report.reason}</small>
                       </button>
                     </td>
-                    <td>
+                    <td data-label="Priority">
                       <Badge tone={toneForPriority(report.priority)}>
                         {titleCase(report.priority)}
                       </Badge>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <Badge tone={toneForStatus(report.status)}>
                         {titleCase(report.status)}
                       </Badge>
                     </td>
-                    <td>{report.count}</td>
-                    <td>{formatDate(report.createdAt, true)}</td>
+                    <td data-label="Reports">{report.count}</td>
+                    <td data-label="Submitted">
+                      {formatDate(report.createdAt, true)}
+                    </td>
                     <td className="action-cell">
                       <button
                         className="btn btn-ghost"
@@ -248,6 +539,13 @@ export function ReportsPage({
               <Badge tone={toneForStatus(detail.status)}>
                 {titleCase(detail.status)}
               </Badge>
+              {detailSla && detailSla.label ? (
+                <Badge
+                  tone={detailSla.state === "breached-sla" ? "coral" : "amber"}
+                >
+                  {detailSla.label}
+                </Badge>
+              ) : null}
               <span className="muted">
                 {detail.count} report{detail.count === 1 ? "" : "s"}
               </span>
@@ -274,6 +572,27 @@ export function ReportsPage({
               <span className="field-label">Report details</span>
               <p>{detail.details || "No additional details were provided."}</p>
             </div>
+            {detailContext &&
+            (detailContext.samePostReports.length > 0 ||
+              detailContext.sameSubjectReports.length > 0) ? (
+              <div
+                className="field"
+                role="region"
+                aria-label="Related case context"
+              >
+                <span className="field-label">Related case context</span>
+                <p className="muted">
+                  {detailContext.samePostReports.length} other report
+                  {detailContext.samePostReports.length === 1 ? "" : "s"} on
+                  this post ({detailContext.openOnPost} open) ·{" "}
+                  {detailContext.sameSubjectReports.length} other report
+                  {detailContext.sameSubjectReports.length === 1
+                    ? ""
+                    : "s"} on {detail.subject} (
+                  {detailContext.priorResolvedOnSubject} resolved).
+                </p>
+              </div>
+            ) : null}
             <div className="divider" />
             <h3>Current post</h3>
             {currentPost ? (
@@ -301,11 +620,39 @@ export function ReportsPage({
                     </span>
                   </div>
                   <p>
-                    {currentPost.text || "No text provided with this post."}
+                    {currentHold?.state === "purged"
+                      ? "Content permanently deleted. The moderation record remains."
+                      : currentPost.text || "No text provided with this post."}
                   </p>
-                  <Badge tone={toneForStatus(currentPost.status)}>
-                    {titleCase(currentPost.status)}
+                  <Badge
+                    tone={
+                      currentHold?.state === "appeal-pending"
+                        ? "amber"
+                        : currentHold?.state === "purged"
+                          ? "neutral"
+                          : toneForStatus(currentPost.status)
+                    }
+                  >
+                    {currentHold
+                      ? currentHold.badge
+                      : titleCase(currentPost.status)}
                   </Badge>
+                  {currentHold ? (
+                    <RemovalHoldNote summary={currentHold} />
+                  ) : null}
+                  {currentHold?.canRestore ? (
+                    <div className="card-actions">
+                      <button
+                        className="btn btn-secondary"
+                        type="button"
+                        disabled={busy || !canRemove}
+                        onClick={() => setRestoreOpen(true)}
+                      >
+                        <RefreshCcw aria-hidden="true" size={16} />
+                        Restore post
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -400,6 +747,12 @@ export function ReportsPage({
                 available for audit.
               </p>
             )}
+            <div className="divider" />
+            <RecordHistory
+              targetKind="report"
+              targetId={detail.id}
+              live={data.connection.mode === "live"}
+            />
           </>
         ) : null}
       </DetailDialog>
@@ -433,6 +786,24 @@ export function ReportsPage({
             note,
           });
           setReviewNote(note);
+        }}
+      />
+      <ConfirmDialog
+        open={restoreOpen && Boolean(currentHold?.canRestore)}
+        onOpenChange={open => !open && setRestoreOpen(false)}
+        title="Restore post"
+        description={`Post ${currentPost?.id ?? ""}: restoring ends the hold and makes this post visible again exactly as before. The report decision is not changed.`}
+        confirmLabel="Restore post"
+        danger={false}
+        onConfirm={async note => {
+          if (!currentPost) return;
+          await runAction({
+            type: "post.status",
+            id: currentPost.id,
+            value: "published",
+            note,
+          });
+          setRestoreOpen(false);
         }}
       />
     </section>

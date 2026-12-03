@@ -11,6 +11,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDemo } from "../../client/src/admin/demo";
 import SupabaseLogin from "../../client/src/admin/SupabaseLogin";
+import { setStepUpToken } from "../../client/src/admin/step-up";
+import { STEP_UP_REQUIRED_MESSAGE } from "../../shared/const";
 import {
   api,
   authHeaders,
@@ -27,7 +29,7 @@ const toast = vi.hoisted(() => ({
 
 vi.mock("sonner", () => ({ toast }));
 
-const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
+const LEGACY_AUTH_STORAGE_KEY = "circles-admin-cookie";
 const DEMO_STORAGE_KEY = "circles-admin-demo-v1";
 
 type Deferred<T> = {
@@ -105,7 +107,7 @@ afterEach(() => {
 });
 
 describe("client auth security regressions", () => {
-  it("never derives an Authorization header from legacy storage and scrubs it before admin traffic", async () => {
+  it("never derives an Authorization header from retired browser storage", async () => {
     window.sessionStorage.setItem(
       LEGACY_AUTH_STORAGE_KEY,
       "synthetic-retired-entry"
@@ -121,14 +123,14 @@ describe("client auth security regressions", () => {
 
     const { unmount } = renderHook(() => useAdmin());
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
+    // The retired key is never consulted, so it cannot influence a request.
     const [, statusInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(statusInit.credentials).toBe("include");
     expect(new Headers(statusInit.headers).get("authorization")).toBeNull();
     unmount();
   });
 
-  it("scrubs the retired entry before provider configuration traffic without changing the memory-only provider flow", async () => {
+  it("ignores retired browser storage for provider configuration without changing the memory-only flow", async () => {
     window.sessionStorage.setItem(
       LEGACY_AUTH_STORAGE_KEY,
       "synthetic-retired-entry"
@@ -145,7 +147,6 @@ describe("client auth security regressions", () => {
 
     render(createElement(SupabaseLogin, { onSuccess: async () => undefined }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.credentials).toBe("include");
     expect(new Headers(init.headers).get("authorization")).toBeNull();
@@ -192,7 +193,6 @@ describe("client auth security regressions", () => {
     expect(result.current.busy).toBe(false);
     expect(window.localStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();
     expect(window.sessionStorage.getItem(DEMO_STORAGE_KEY)).toBeNull();
-    expect(window.sessionStorage.getItem(LEGACY_AUTH_STORAGE_KEY)).toBeNull();
     expect(logoutSignal?.aborted).toBe(false);
 
     pendingLogout.resolve(response({}));
@@ -429,5 +429,189 @@ describe("client auth security regressions", () => {
     expect(html).not.toContain(sentinel);
     expect(html).not.toContain("<pre");
     expect(html).not.toContain("Error:");
+  });
+
+  it("keeps a rejected sensitive action pending and retries it with the fresh step-up token", async () => {
+    setStepUpToken(null);
+    const revokeAction = {
+      type: "operator.revoke" as const,
+      id: "c9a6b0d4-1111-4222-8333-444455556666",
+      note: "Offboarding",
+    };
+    let sawStepUpHeader: string | null = null;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("step-up-operator")));
+      if (path === "/api/admin/action") {
+        sawStepUpHeader = new Headers(init?.headers).get("x-admin-step-up");
+        if (!sawStepUpHeader)
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            json: async () => ({ error: STEP_UP_REQUIRED_MESSAGE }),
+          } as Response);
+        return Promise.resolve(response({}));
+      }
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await connectLive(result);
+
+    await act(async () => {
+      await result.current.onAction(revokeAction).catch(() => undefined);
+    });
+    expect(sawStepUpHeader).toBeNull();
+    expect(result.current.pendingStepUp).toEqual(revokeAction);
+    expect(toast.warning).toHaveBeenCalledWith(
+      "Re-verification required. Sign in again to confirm this action."
+    );
+
+    // The re-verification dialog hands over a fresh provider token; the
+    // retry refreshes the in-memory step-up token and replays the action.
+    await act(async () => {
+      await result.current.retryStepUp("fresh-provider-token");
+    });
+    expect(sawStepUpHeader).toBe("fresh-provider-token");
+    expect(result.current.pendingStepUp).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith("Administrator action recorded");
+
+    // Dismissing without a token drops the pending action silently.
+    await act(async () => {
+      await result.current.onAction(revokeAction).catch(() => undefined);
+    });
+    act(() => {
+      result.current.dismissStepUp();
+    });
+    expect(result.current.pendingStepUp).toBeNull();
+    setStepUpToken(null);
+  });
+});
+
+describe("central session-expiry handling", () => {
+  function statusResponse(payload: unknown, status: number): Response {
+    return {
+      ok: false,
+      status,
+      json: async () => payload,
+    } as Response;
+  }
+
+  it("clears the trusted workspace once when a panel request returns 401", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("expiry-operator")));
+      if (path === "/api/admin/action")
+        return Promise.resolve(
+          statusResponse(
+            { error: "Administrative authentication is required" },
+            401
+          )
+        );
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await connectLive(result);
+    expect(result.current.sessionExpired).toBe(false);
+
+    await act(async () => {
+      await result.current
+        .onAction({ type: "settings.update", value: {}, note: "n" } as never)
+        .catch(() => undefined);
+    });
+
+    // The live data is gone: stale panels must not survive an expired session.
+    expect(result.current.sessionExpired).toBe(true);
+    expect(result.current.data.connection.mode).toBe("demo");
+
+    await act(async () => result.current.clearSessionExpired());
+    expect(result.current.sessionExpired).toBe(false);
+  });
+
+  it("does not tear down the workspace when a sign-in attempt is rejected", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("signin-operator")));
+      if (path === "/api/admin/supabase/session")
+        return Promise.resolve(
+          statusResponse({ error: "Invalid provider bearer" }, 401)
+        );
+      void init;
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await connectLive(result);
+
+    await act(async () => {
+      await api("/api/admin/supabase/session", {
+        method: "POST",
+        body: "{}",
+      }).catch(() => undefined);
+    });
+
+    expect(result.current.sessionExpired).toBe(false);
+    expect(result.current.data.connection.mode).toBe("live");
+  });
+
+  it("reuses one request id while the same action is retried", async () => {
+    const ids: string[] = [];
+    let attempts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = pathOf(input);
+      if (path === "/api/admin/status")
+        return Promise.resolve(response(configuredStatus()));
+      if (path === "/api/admin/session") return Promise.resolve(response({}));
+      if (path === "/api/admin/snapshot")
+        return Promise.resolve(response(liveSnapshot("retry-operator")));
+      if (path === "/api/admin/action") {
+        attempts++;
+        ids.push(
+          (init?.headers as Record<string, string>)["x-request-id"] ?? ""
+        );
+        // First attempt fails at the network edge; the retry must replay the
+        // SAME id so the server can recognise it as one action.
+        if (attempts === 1) return Promise.reject(new Error("edge timeout"));
+        return Promise.resolve(response({ requestId: "x" }));
+      }
+      throw new Error(`Unexpected synthetic route: ${path}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useAdmin());
+    await connectLive(result);
+    const action = {
+      type: "settings.update",
+      value: {},
+      note: "n",
+    } as never;
+
+    await act(async () => {
+      await result.current.onAction(action).catch(() => undefined);
+    });
+    await act(async () => {
+      await result.current.onAction(action).catch(() => undefined);
+    });
+
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

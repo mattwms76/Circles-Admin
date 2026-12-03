@@ -44,7 +44,7 @@ The [app/admin parity report](docs/app-admin-parity.md) and [reviewed capability
 
 Demo is browser-local sample state, not a backend login bypass. Suspension, verification, pause and reversible content statuses are demonstrations, not authoritative fields in the selected source model.
 
-Live sign-in validates an application-bound durable session and an explicitly provisioned operator role. Supabase password/TOTP administration remains distinct from original Manus access and ordinary consumer identities. The runtime requires its own restricted PostgreSQL credential, never the schema-owner/mobile DSN or a client API key.
+Live sign-in validates an application-bound durable session and an explicitly provisioned operator role. Supabase password/TOTP administration remains distinct from original operator access and ordinary consumer identities. The runtime requires its own restricted PostgreSQL credential, never the schema-owner/mobile DSN or a client API key.
 
 Live Overview/Analytics are source-free admin-local summaries. Users, Circles, Content, Reports and Live use readiness-gated Data Workspace projections and bounded historical search/pagination. Unscoped private-circle metadata and counts are excluded; selected-circle authority and membership-gated Home fields remain separate. Private direct messages/preferences, identity/session payloads, provenance and signaling stay denied or narrowly aggregate-only.
 

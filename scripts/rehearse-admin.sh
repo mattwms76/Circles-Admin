@@ -18,7 +18,7 @@ while IFS= read -r KEY; do
   fi
 done < <(compgen -e)
 export VITE_APP_ID="circles-admin-rehearsal"
-export MANUS_PROJECT_ID="circles-admin-rehearsal"
+export CIRCLES_ADMIN_APP_ID="circles-admin-rehearsal"
 BIN="${POSTGRES_BIN:-$PG17_BIN}"
 
 if [[ "$APP_BOUND_NATIVE" == "1" ]]; then

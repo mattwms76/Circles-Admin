@@ -11,10 +11,12 @@ const byId = new Map(mappings.map(mapping => [mapping.id, mapping]));
 
 describe("reviewed app capability source mapping", () => {
   it("covers the pinned capability inventory exactly once", () => {
-    expect(inventory.capabilities).toHaveLength(85);
-    expect(mappings).toHaveLength(85);
+    // Derived, not hardcoded: a stale literal here is what let 46 unclassified
+    // capabilities sit unnoticed against a 359-commit-old pin.
+    const total = inventory.capabilities.length;
+    expect(mappings).toHaveLength(total);
     expect(validateAppCapabilityMappings(mappings)).toEqual([]);
-    expect(new Set(mappings.map(mapping => mapping.id)).size).toBe(85);
+    expect(new Set(mappings.map(mapping => mapping.id)).size).toBe(total);
   });
 
   it("keeps ordinary email identity separate from the operator provider lifecycle", () => {
@@ -27,6 +29,21 @@ describe("reviewed app capability source mapping", () => {
       expect(byId.get(id)?.disposition).toBe("separate-auth-lifecycle");
       expect(byId.get(id)?.reason).toMatch(/private|provider|identity/i);
     }
+  });
+
+  it("maps platform suspension to native operations, pending approval, not to a retired action", () => {
+    expect(byId.get("trpc:safety.adminSuspend")?.disposition).toBe(
+      "native-operation"
+    );
+    expect(byId.get("trpc:safety.adminSuspend")?.counterpart).toMatch(
+      /^user\.suspend/
+    );
+    expect(byId.get("trpc:safety.adminUnsuspend")?.counterpart).toMatch(
+      /^user\.unsuspend/
+    );
+    expect(byId.get("trpc:safety.adminSuspend")?.reason).toMatch(
+      /executor approval/
+    );
   });
 
   it("does not infer unsafe consumer or broad operator counterparts", () => {

@@ -1,10 +1,8 @@
 // Only these public values may reach the browser. Never serialize process.env.
 export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
-    projectId: env.MANUS_PROJECT_ID ?? "",
-    oauthPortalUrl: env.MANUS_OAUTH_PORTAL_URL ?? "",
-    apiUrl: env.MANUS_API_URL ?? "",
-    apiBrowserKey: env.MANUS_API_BROWSER_KEY ?? "",
+    projectId: env.CIRCLES_ADMIN_APP_ID ?? "",
+    oauthPortalUrl: env.CIRCLES_ADMIN_OAUTH_PORTAL_URL ?? "",
   };
 }
 
@@ -15,5 +13,5 @@ export function publicPlatformScript(
     "<",
     "\\u003c"
   );
-  return `window.__MANUS_CONFIG__=${json};`;
+  return `window.__CIRCLES_ADMIN_CONFIG__=${json};`;
 }

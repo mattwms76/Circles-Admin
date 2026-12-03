@@ -45,7 +45,7 @@ No production database query, DDL, source-record access, secret write, provider/
 
 ## Managed deployment and GitHub boundary
 
-The managed web-service configuration currently declares a container deployment (`Dockerfile`, `/api/health`) but has `auto_publish: false` and no configured secrets. The managed project remains in a Manus-managed repository mode; pushing to GitHub is a release-record synchronization, not a service deployment or canonical-repository switch.
+The managed web-service configuration currently declares a container deployment (`Dockerfile`, `/api/health`) but has `auto_publish: false` and no configured secrets. The managed project remains in a Circles Admin-managed repository mode; pushing to GitHub is a release-record synchronization, not a service deployment or canonical-repository switch.
 
 A production publication therefore requires a separate approved publication action from the managed deployment workflow, or a separately confirmed canonical-repository transfer. Neither was requested or performed here.
 

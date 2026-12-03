@@ -47,10 +47,10 @@ After the parent-owned fixture has installed the source schema, grants, `0001`â€
 REHEARSE_PHASE01=1 bash scripts/rehearse-admin.sh
 ```
 
-The harness exports the app-bound rehearsal identity and calls `scripts/rehearse-scoped-reads.ts`; direct use requires the same prepared socket and `MANUS_PROJECT_ID`:
+The harness exports the app-bound rehearsal identity and calls `scripts/rehearse-scoped-reads.ts`; direct use requires the same prepared socket and `CIRCLES_ADMIN_APP_ID`:
 
 ```bash
-MANUS_PROJECT_ID=circles-admin-rehearsal \
+CIRCLES_ADMIN_APP_ID=circles-admin-rehearsal \
 REHEARSAL_SOCKET=/tmp/circles-admin-rehearsal.XXXXXX \
 pnpm exec tsx scripts/rehearse-scoped-reads.ts
 ```
@@ -75,7 +75,7 @@ The current parent-owned `scripts/rehearse-admin.sh` creates `postgres` as a non
 Credential-stripped focused validation completed:
 
 ```bash
-env -i PATH="$PATH" HOME="$HOME" CI=1 MANUS_PROJECT_ID=current-admin-app \
+env -i PATH="$PATH" HOME="$HOME" CI=1 CIRCLES_ADMIN_APP_ID=current-admin-app \
   pnpm exec vitest run server/admin/scoped-read-authority.test.ts
 
 env -i PATH="$PATH" HOME="$HOME" CI=1 \
