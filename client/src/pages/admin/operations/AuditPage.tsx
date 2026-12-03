@@ -209,7 +209,7 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
       {rows.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th>When</th>
@@ -222,16 +222,20 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
               <tbody>
                 {rows.map(entry => (
                   <tr key={entry.id}>
-                    <td>{formatDate(entry.createdAt, true)}</td>
-                    <td>
+                    <td className="primary-cell">
+                      {formatDate(entry.createdAt, true)}
+                    </td>
+                    <td data-label="Actor">
                       <strong>{entry.actor}</strong>
                       <small>{titleCase(entry.actorRole)}</small>
                     </td>
-                    <td>{entry.action}</td>
-                    <td>
+                    <td data-label="Action">{entry.action}</td>
+                    <td data-label="Target">
                       <AuditTarget entry={entry} />
                     </td>
-                    <td className="table-note">{entry.note || "—"}</td>
+                    <td data-label="Note" className="table-note">
+                      {entry.note || "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -15,9 +15,16 @@ import { api } from "@/admin/useAdmin";
 export function RecordHistory({
   targetKind,
   targetId,
+  live,
 }: {
   targetKind: string | null;
   targetId: string | null;
+  /**
+   * Only the live workspace has an admin API. Demo must never call it: the
+   * request can only answer 401, and a 401 is treated as an expired session,
+   * which resets the demo and opens the connection dialog over the record.
+   */
+  live: boolean;
 }) {
   const [entries, setEntries] = React.useState<AuditEntry[] | null>(null);
   const [error, setError] = React.useState("");
@@ -28,9 +35,9 @@ export function RecordHistory({
       setError("");
       return;
     }
-    // jsdom and demo mode have no admin API; skip the lookup entirely rather
+    // Demo mode and jsdom have no admin API; skip the lookup entirely rather
     // than issuing a request that can only fail.
-    if (typeof fetch !== "function") return;
+    if (!live || typeof fetch !== "function") return;
     let cancelled = false;
     setEntries(null);
     setError("");
@@ -52,14 +59,19 @@ export function RecordHistory({
     return () => {
       cancelled = true;
     };
-  }, [targetKind, targetId]);
+  }, [targetKind, targetId, live]);
 
   if (!targetKind || !targetId) return null;
 
   return (
     <section className="record-history" aria-label="Record history">
       <h3>History</h3>
-      {error ? (
+      {!live ? (
+        <p className="page-note muted">
+          Record history is kept in the live workspace. Demo changes are listed
+          in the audit log.
+        </p>
+      ) : error ? (
         <p className="page-note">{error}</p>
       ) : entries === null ? (
         <p className="page-note">Loading history…</p>
