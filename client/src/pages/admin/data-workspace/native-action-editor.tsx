@@ -181,6 +181,11 @@ export function NativeActionEditor({
     }
     if (action === "stream.forceEnd" && sourceStatus !== "live")
       return "Only a source stream with status live can be force-ended.";
+    if (
+      (action === "user.suspend" || action === "user.unsuspend") &&
+      !targetUserId
+    )
+      return "This returned row has no valid account ID.";
     return "";
   }
 
@@ -217,7 +222,12 @@ export function NativeActionEditor({
       case "moderation.resolve":
         return { type: action, circleId, id: rowId, value: resolution, note };
       case "stream.forceEnd":
+      case "post.takedown":
+      case "post.restore":
         return { type: action, id: rowId, note };
+      case "user.suspend":
+      case "user.unsuspend":
+        return { type: action, userId: targetUserId, note };
       default:
         throw new Error("No native source action is selected.");
     }
@@ -249,7 +259,11 @@ export function NativeActionEditor({
         : "This removes the source post and cascades deletion. It is irreversible and there is no restore action. Confirm only after reviewing the displayed source case."
       : action === "stream.forceEnd"
         ? "This disruptive source operation immediately ends the displayed live stream for hosts and viewers."
-        : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
+        : action === "user.suspend"
+          ? "This suspends the member. Their live streams end and their open reports are closed as actioned. You will be asked to re-verify first."
+          : action === "post.takedown"
+            ? "This hides the post everywhere while keeping the row as safety evidence, and closes open reports on it as actioned. You will be asked to re-verify first."
+            : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
 
   return (
     <>

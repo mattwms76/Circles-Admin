@@ -8,7 +8,12 @@ import {
 import { ShieldAlert } from "lucide-react";
 import { EmptyState } from "@/admin/ui";
 
-import { ActionRunner, CanPerform, PageHeader } from "./operations/shared";
+import {
+  ActionRunner,
+  CanPerform,
+  isPrivateLiveSourceSnapshot,
+  PageHeader,
+} from "./operations/shared";
 import { UsersPage } from "./operations/UsersPage";
 import { ReportsPage } from "./operations/ReportsPage";
 import { TeamPage } from "./operations/TeamPage";
@@ -36,6 +41,7 @@ type OperationsProps = {
   page: PageKey;
   data: AdminSnapshot;
   onAction: (action: AdminAction) => Promise<void>;
+  refresh: () => Promise<void>;
   search: string;
 };
 
@@ -46,13 +52,6 @@ const LIVE_SOURCE_SNAPSHOT_PAGES = new Set<PageKey>([
   "reports",
   "live",
 ]);
-
-function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
-  return (
-    data.connection.mode === "live" &&
-    data.source?.projection === "private-projection"
-  );
-}
 
 function SourceWorkspaceNotice({
   data,
@@ -105,6 +104,7 @@ export default function Operations({
   page,
   data,
   onAction,
+  refresh,
   search,
 }: OperationsProps) {
   const [busy, setBusy] = React.useState(false);
@@ -154,7 +154,7 @@ export default function Operations({
     },
     [can, onAction]
   );
-  const common = { data, search, can, runAction, busy, error };
+  const common = { data, search, can, runAction, busy, error, refresh };
   if (isPrivateLiveSourceSnapshot(data) && LIVE_SOURCE_SNAPSHOT_PAGES.has(page))
     return <SourceWorkspaceNotice data={data} page={page} />;
   switch (page) {
@@ -180,6 +180,7 @@ export default function Operations({
           runAction={runAction}
           busy={busy}
           error={error}
+          refresh={refresh}
         />
       );
     default:

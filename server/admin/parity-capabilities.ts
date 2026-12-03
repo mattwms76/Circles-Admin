@@ -1,3 +1,9 @@
+import {
+  normalizedBoolean,
+  normalizedWhitespace,
+  roleNames,
+  settings,
+} from "./runtime-boundary";
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import type { AdminQueryClient } from "./types";
 import { runtimeBoundaryIssues } from "./runtime-boundary";
@@ -239,31 +245,12 @@ function relationKey(schema: unknown, table: unknown): string {
   return `${String(schema)}.${String(table)}`;
 }
 
-function normalizedWhitespace(value: unknown): string {
-  return String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function normalizedBoolean(value: unknown): boolean {
-  return value === true || value === "t" || value === "true" || value === 1;
-}
-
-function settings(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(normalizedWhitespace);
-  return typeof value === "string" ? [normalizedWhitespace(value)] : [];
-}
-
 function policyExpression(value: unknown): string {
   let expression = normalizedWhitespace(value).replace(/\s+/g, "");
   while (expression.startsWith("(") && expression.endsWith(")")) {
     expression = expression.slice(1, -1);
   }
   return expression.toLowerCase();
-}
-
-function roleNames(value: unknown): string[] {
-  return Array.isArray(value) ? value.map(String) : [];
 }
 
 function hasColumnPrivilege(row: Row, prefix: string): boolean {

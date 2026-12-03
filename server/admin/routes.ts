@@ -1,3 +1,4 @@
+import { emitAuditExportAlert, emitBudgetRejectionAlert } from "./audit-alerts";
 import {
   COOKIE_NAME,
   STEP_UP_REJECTED_MESSAGE,
@@ -36,11 +37,28 @@ import {
   executeNativeAction,
 } from "./parity-service";
 
-import { loadAuditExport } from "./audit-export";
+import {
+  formatAuditExportCsv,
+  formatAuditExportNdjson,
+  loadAuditExport,
+} from "./audit-export";
+import { loadSafetyQueue } from "./safety-queue";
 import { loadSystemPosture } from "./posture";
-import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
-import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
-import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
+import {
+  checkAndAlertPosture,
+  evaluatePostureAlerts,
+  sendPostureDigest,
+} from "./posture-alerts";
+import {
+  fillHistoryDays,
+  loadModerationDecisions,
+  loadModerationHistory,
+} from "./moderation-history";
+import {
+  bulkClaimHandoffs,
+  bulkResolveReports,
+  bulkSetUserStatus,
+} from "./bulk";
 import {
   createSavedView,
   deleteSavedView,
@@ -60,7 +78,13 @@ import {
   createActionRateLimiter,
   rejectActionBudget,
 } from "./action-rate-limit";
-import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
+import {
+  actionMayUseStepUpWindow,
+  actionRequiresStepUp,
+  consumeStepUpWindow,
+  grantStepUpWindow,
+  presentedStepUpToken,
+} from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
@@ -184,6 +208,39 @@ function rawActionType(body: unknown): unknown {
 }
 
 /** Registers only the standalone REST surface. Parent server startup owns mounting this function. */
+/**
+ * Verifies a presented fresh provider token and binds it to this operator. The
+ * one shared check for every sensitive route, so no route can carry a weaker
+ * copy of it.
+ */
+async function verifyPresentedStepUp(
+  actor: import("./types").AdminIdentity,
+  stepUpToken: string
+): Promise<void> {
+  let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
+  try {
+    verification = await verifySupabaseStepUpToken(stepUpToken);
+  } catch {
+    throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+  }
+  // The bearer must belong to the acting operator. `authUserId` is the Supabase auth
+  // UUID, which is NOT the operator's source openId, so the two cannot be compared
+  // directly: resolve the provider session to the provisioned operator through the same
+  // owner-checked lookup sign-in uses, then require that operator to be the one acting.
+  const pool = getAdminPool();
+  if (!pool) throw new AdminDatabaseUnavailableError();
+  const bound =
+    !verification ||
+    typeof verification.authUserId !== "string" ||
+    typeof verification.providerSessionId !== "string" ||
+    !(verification.tokenExpiresAt instanceof Date) ||
+    Number.isNaN(verification.tokenExpiresAt.getTime())
+      ? null
+      : await lookupStepUpOperator(pool, verification);
+  if (!bound || bound.operatorId !== actor.operatorId)
+    throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+}
+
 export function registerAdminRoutes(app: Express): void {
   // Per-actor budget on the write paths: a compromised session or runaway
   // client cannot issue unbounded control-plane changes. Consumed inside each
@@ -394,6 +451,20 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
+  // The platform safety queue: reports users file through the app's only report
+  // control, which writes circles_app."safetyReports". The console previously read
+  // only the older `reports` table, so these were invisible to every operator.
+  app.get("/api/admin/safety-queue", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadSafetyQueue(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(req, res, error);
+    }
+  });
+
   app.get("/api/admin/review-handoffs", async (req, res) => {
     try {
       const actor = await actorFor(req);
@@ -414,9 +485,43 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      noStore(res).json(await loadAuditExport(pool, actor, req.body));
+      const exported = await loadAuditExport(pool, actor, req.body);
+      const cap = (req.body as { cap?: unknown } | null)?.cap;
+      emitAuditExportAlert({
+        actorOperatorId: actor.operatorId,
+        actorRole: actor.role,
+        rowCap: typeof cap === "number" ? cap : null,
+      });
+      const format = req.query.format;
+      if (format === "csv") {
+        noStore(res)
+          .set("Content-Type", "text/csv; charset=utf-8")
+          .set(
+            "Content-Disposition",
+            'attachment; filename="circles-admin-audit.csv"'
+          )
+          .send(formatAuditExportCsv(exported.entries));
+        return;
+      }
+      if (format === "ndjson") {
+        noStore(res)
+          .set("Content-Type", "application/x-ndjson; charset=utf-8")
+          .send(formatAuditExportNdjson(exported));
+        return;
+      }
+      noStore(res).json(exported);
     } catch (error) {
       errorResponse(req, res, error);
     }
@@ -431,6 +536,16 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       if (!isEmptySessionRevocationRequest(req.body))
         throw new AdminServiceError(
           400,
@@ -453,6 +568,16 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(
@@ -479,11 +604,30 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
+      // Suspension always needs a fresh provider token on this request. Unlike
+      // configuration changes it never runs inside a step-up window.
+      const nativeType = (req.body as { type?: unknown } | undefined)?.type;
+      if (
+        nativeType === "user.suspend" ||
+        nativeType === "user.unsuspend" ||
+        nativeType === "post.takedown" ||
+        nativeType === "post.restore"
+      ) {
+        const stepUpToken = presentedStepUpToken(req);
+        if (!stepUpToken)
+          throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+        await verifyPresentedStepUp(actor, stepUpToken);
+      }
       const result = await executeNativeAction(
         pool,
         actor,
@@ -516,6 +660,9 @@ export function registerAdminRoutes(app: Express): void {
       // bearer; the sensitive-action alert then shows whether re-verification
       // accompanied the change.
       let stepUpVerified: true | undefined;
+      // Covered by a live window from an earlier verified step-up; used only when
+      // no token is presented at all.
+      let stepUpWindow: true | undefined;
       // Step-up: sensitive actions require a fresh MFA-proven provider token
       // on the request itself, not just a valid session cookie. Verification
       // happens after authentication so the bearer can be bound to the acting
@@ -523,41 +670,36 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      if (
-        actionRequiresStepUp(
-          typeof actionType === "string" ? actionType : undefined
-        )
-      ) {
+      const stepUpAction =
+        typeof actionType === "string" ? actionType : undefined;
+      if (actionRequiresStepUp(stepUpAction)) {
         const stepUpToken = presentedStepUpToken(req);
-        if (!stepUpToken)
-          throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
-        let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
-        try {
-          verification = await verifySupabaseStepUpToken(stepUpToken);
-        } catch {
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+        if (!stepUpToken) {
+          const covered =
+            actionMayUseStepUpWindow(stepUpAction) &&
+            (await consumeStepUpWindow(
+              pool,
+              actor.operatorId,
+              actor.sessionFingerprint
+            ));
+          if (!covered)
+            throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+          stepUpWindow = true;
         }
-        // The bearer must belong to the acting operator. `authUserId` is the
-        // Supabase auth UUID, which is NOT the operator's source openId, so the
-        // two cannot be compared directly: resolve the provider session to the
-        // provisioned operator through the same owner-checked lookup sign-in
-        // uses, then require that operator to be the one making this request.
-        const bound =
-          !verification ||
-          typeof verification.authUserId !== "string" ||
-          typeof verification.providerSessionId !== "string" ||
-          !(verification.tokenExpiresAt instanceof Date) ||
-          Number.isNaN(verification.tokenExpiresAt.getTime())
-            ? null
-            : await lookupStepUpOperator(pool, verification);
-        if (!bound || bound.operatorId !== actor.operatorId)
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
-        stepUpVerified = true;
+        if (stepUpToken) {
+          await verifyPresentedStepUp(actor, stepUpToken);
+          stepUpVerified = true;
+        }
       }
       const parsed = parseActionRequest(
         req.body,
@@ -569,8 +711,17 @@ export function registerAdminRoutes(app: Express): void {
         parsed.action,
         parsed.requestId,
         undefined,
-        { stepUpVerified }
+        { stepUpVerified, stepUpWindow }
       );
+      // A fresh verification on a windowable action opens the window for the related
+      // actions that follow. A window-covered request never extends it.
+      if (stepUpVerified && actionMayUseStepUpWindow(stepUpAction)) {
+        await grantStepUpWindow(
+          pool,
+          actor.operatorId,
+          actor.sessionFingerprint
+        );
+      }
       noStore(res)
         .status(result.idempotent ? 200 : 201)
         .json({ requestId: parsed.requestId, result });
@@ -580,7 +731,7 @@ export function registerAdminRoutes(app: Express): void {
   });
 
   app.post("/api/admin/logout", async (req, res) => {
-    if (!applyAllowedOrigin(req, res) || req.get("x-circles-admin") !== "1") {
+    if (!actionRequestIsSafe(req, res)) {
       noStore(res)
         .status(403)
         .json({ error: "Administrative request was not accepted" });
@@ -605,12 +756,50 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const result = await bulkResolveReports(
+        pool,
+        actor,
+        req.body,
+        isAdminEnforcementReady()
+      );
+      noStore(res).status(200).json(result);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/bulk/users", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const result = await bulkSetUserStatus(
         pool,
         actor,
         req.body,
@@ -649,6 +838,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -667,11 +861,35 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      const history = await loadModerationHistory(pool, actor, req.query.days);
+      const history = await loadModerationHistory(
+        pool,
+        actor,
+        req.query.days,
+        req.query.bucket
+      );
       noStore(res).json({
         ...history,
         days: fillHistoryDays(history),
       });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/moderation-history/decisions", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(
+        await loadModerationDecisions(
+          pool,
+          actor,
+          req.query.day,
+          req.query.bucket,
+          req.query.days
+        )
+      );
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
@@ -699,6 +917,16 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res)
@@ -718,6 +946,16 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const body = req.body as { id?: unknown };
@@ -758,6 +996,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -765,6 +1008,31 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       const alerts = await checkAndAlertPosture(pool, actor);
       noStore(res).json({ alerts });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  // Daily summary for a channel that reads posture on a schedule. Operator
+  // authenticated and budgeted like other outbound actions, so it cannot be
+  // used to flood the channel.
+  app.post("/api/admin/posture/digest", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const posture = await loadSystemPosture(pool, actor);
+      noStore(res).json({ sent: sendPostureDigest(posture) });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }

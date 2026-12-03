@@ -8,7 +8,13 @@ const render = (page: PageKey, search = "", analyst = false) => {
   const data = createDemo();
   if (analyst) data.actor.role = "analyst";
   return renderToStaticMarkup(
-    createElement(Operations, { page, data, search, onAction: async () => {} })
+    createElement(Operations, {
+      page,
+      data,
+      search,
+      onAction: async () => {},
+      refresh: async () => {},
+    })
   );
 };
 describe("reachable standalone management pages", () => {

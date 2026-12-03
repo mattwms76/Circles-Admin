@@ -1,3 +1,4 @@
+import { codePointLength } from "../../shared/enhancements/saved-views";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { AdminServiceError } from "./service";
 import { deriveCursorKey } from "./cursor-key";
@@ -17,6 +18,16 @@ const MAX_CURSOR_LENGTH = 1_024;
 const MAX_INT_ID = 2_147_483_647;
 const MAX_QUERY_LENGTH = 128;
 const UTC_MILLISECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/**
+ * Source timestamps are microsecond precision. A three-digit anchor is what
+ * `Date.toISOString()` produces; comparing that truncated form against a microsecond
+ * column silently drops every row inside the anchor's millisecond. New cursors carry
+ * the database's own six-digit rendering. Three-digit anchors already issued to a
+ * browser stay valid.
+ */
+const UTC_MICROSECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const UTC_CURSOR_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:\d{3})?Z$/;
 
 export type DataCursorPayload = {
   version: 1;
@@ -42,10 +53,6 @@ function invalid(): never {
     400,
     "cursor is invalid or does not match this data page"
   );
-}
-
-function codePointLength(value: string): number {
-  return Array.from(value).length;
 }
 
 function isCanonicalUtcMilliseconds(value: string): boolean {
@@ -102,9 +109,28 @@ function cursorAnchorId(value: unknown): number {
   return value;
 }
 
+export function isDataCursorTimestamp(value: unknown): value is string {
+  return typeof value === "string" && UTC_CURSOR_TIMESTAMP.test(value);
+}
+
+/**
+ * Validates an anchor in either admitted rendering. A microsecond anchor cannot be
+ * reproduced by Date, so it is checked structurally and its millisecond prefix is
+ * verified through Date.
+ */
+function isCanonicalUtcAnchor(value: string): boolean {
+  if (UTC_MILLISECONDS.test(value)) return isCanonicalUtcMilliseconds(value);
+  if (!UTC_MICROSECONDS.test(value)) return false;
+  const milliseconds = `${value.slice(0, 23)}Z`;
+  const parsed = new Date(milliseconds);
+  return (
+    !Number.isNaN(parsed.getTime()) && parsed.toISOString() === milliseconds
+  );
+}
+
 function cursorAnchorCreatedAt(value: unknown): string | null {
   if (value === null) return null;
-  if (typeof value !== "string" || !isCanonicalUtcMilliseconds(value)) {
+  if (typeof value !== "string" || !isCanonicalUtcAnchor(value)) {
     return invalid();
   }
   return value;
