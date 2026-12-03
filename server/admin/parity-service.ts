@@ -278,7 +278,7 @@ async function requireLiveReader(
        source_user.role::text AS source_user_role
      FROM circles_admin.sessions s
      JOIN circles_admin.operators o ON o.id = s.operator_id
-     LEFT JOIN circles_app.users source_user ON source_user."openId" = o.open_id
+     LEFT JOIN circles_app.users source_user ON source_user.id = circles_admin.source_user_id_for_open_id(o.open_id)
      WHERE o.id = $1::uuid
        AND o.open_id = $2
        AND s.fingerprint = $3
