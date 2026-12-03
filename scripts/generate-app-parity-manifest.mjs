@@ -71,6 +71,21 @@ function chain(node) {
     return [...chain(node.expression), node.name.text];
   return ts.isIdentifier(node) ? [node.text] : [];
 }
+function unwrapRouterObject(expression) {
+  const unwrapped =
+    ts.isAsExpression(expression) || ts.isParenthesizedExpression(expression)
+      ? unwrapRouterObject(expression.expression)
+      : expression;
+  if (ts.isObjectLiteralExpression(unwrapped)) return unwrapped;
+  if (
+    ts.isCallExpression(unwrapped) &&
+    unwrapped.arguments[0] &&
+    ts.isObjectLiteralExpression(unwrapped.arguments[0])
+  ) {
+    return unwrapped.arguments[0];
+  }
+  return null;
+}
 function inspectRouter(info, expression, prefix, stack = new Set()) {
   if (ts.isIdentifier(expression)) {
     const marker = info.full + ":" + expression.text;
@@ -91,14 +106,16 @@ function inspectRouter(info, expression, prefix, stack = new Set()) {
     );
     return;
   }
-  if (
-    !ts.isCallExpression(expression) ||
-    !ts.isObjectLiteralExpression(expression.arguments[0])
-  ) {
+  const objectLiteral = unwrapRouterObject(expression);
+  if (!objectLiteral) {
     unsupported.push(prefix + ": nonliteral router");
     return;
   }
-  for (const property of expression.arguments[0].properties) {
+  for (const property of objectLiteral.properties) {
+    if (ts.isSpreadAssignment(property)) {
+      inspectRouter(info, property.expression, prefix, stack);
+      continue;
+    }
     if (!ts.isPropertyAssignment(property)) {
       unsupported.push(prefix + ": unsupported router property");
       continue;
@@ -140,15 +157,11 @@ function inspectRouter(info, expression, prefix, stack = new Set()) {
 }
 const root = moduleFor(path.join(app, "server/routers.ts"));
 inspectRouter(root, ts.factory.createIdentifier("appRouter"), "");
-// Email authentication is intentionally Express, outside the tRPC root.
-const email = moduleFor(path.join(app, "server/_core/email-auth.ts"));
-const constants = new Map();
-for (const [name, expression] of email.declarations)
-  if (ts.isStringLiteral(expression)) constants.set(name, expression.text);
 // Routes may be declared as a const object in another module and referenced as
 // EMAIL_AUTH_ROUTES.status. Resolve those properties too: a scanner that only
 // understands bare literals silently under-reports the inventory, which reads as
 // "covered" when the route is actually unclassified.
+const constants = new Map();
 const emailContract = moduleFor(
   path.join(app, "shared/email-auth-contract.ts")
 );
@@ -174,10 +187,28 @@ for (const [name, declaration] of emailContract.declarations) {
     }
   }
 }
-function literal(node) {
+function literal(node, info) {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
     return node.text;
-  if (ts.isIdentifier(node)) return constants.get(node.text);
+  if (ts.isIdentifier(node)) {
+    const local = info?.declarations.get(node.text);
+    if (local) {
+      const unwrapped = unwrapExpression(local);
+      if (
+        ts.isStringLiteral(unwrapped) ||
+        ts.isNoSubstitutionTemplateLiteral(unwrapped)
+      ) {
+        return unwrapped.text;
+      }
+    }
+    const imported = info?.imports.get(node.text);
+    if (imported && fs.existsSync(imported.file)) {
+      const importedModule = moduleFor(imported.file);
+      const importedDecl = importedModule.declarations.get(imported.name);
+      if (importedDecl) return literal(importedDecl, importedModule);
+    }
+    return constants.get(node.text);
+  }
   if (
     ts.isPropertyAccessExpression(node) &&
     ts.isIdentifier(node.expression) &&
@@ -189,14 +220,14 @@ function literal(node) {
     ts.isBinaryExpression(node) &&
     node.operatorToken.kind === ts.SyntaxKind.PlusToken
   ) {
-    const left = literal(node.left),
-      right = literal(node.right);
+    const left = literal(node.left, info),
+      right = literal(node.right, info);
     return left !== undefined && right !== undefined ? left + right : undefined;
   }
   if (ts.isTemplateExpression(node)) {
     let text = node.head.text;
     for (const span of node.templateSpans) {
-      const value = literal(span.expression);
+      const value = literal(span.expression, info);
       if (value === undefined) return;
       text += value + span.literal.text;
     }
@@ -225,7 +256,7 @@ function loopRouteBindings(info) {
             break;
           }
           const first = row.elements[0];
-          const value = first === undefined ? undefined : literal(first);
+          const value = first === undefined ? undefined : literal(first, info);
           if (value === undefined) {
             routes.length = 0;
             break;
@@ -261,7 +292,8 @@ function inspectRest(info, node) {
       firstArgument && ts.isIdentifier(firstArgument)
         ? loopRouteBindings(info).get(firstArgument.text)
         : undefined;
-    const routes = bound ?? (firstArgument ? [literal(firstArgument)] : []);
+    const routes =
+      bound ?? (firstArgument ? [literal(firstArgument, info)] : []);
     for (const route of routes)
       if (route?.startsWith("/api/"))
         capabilities.push({
@@ -285,12 +317,15 @@ function inspectRest(info, node) {
   ts.forEachChild(node, child => inspectRest(info, child));
 }
 for (const filename of [
-  "email-auth.ts",
-  "oauth.ts",
-  "storageProxy.ts",
-  "index.ts",
+  "server/_core/email-auth.ts",
+  "server/_core/oauth.ts",
+  "server/_core/storageProxy.ts",
+  "server/_core/index.ts",
+  "server/livekit-webhook.ts",
 ]) {
-  const info = moduleFor(path.join(app, "server/_core", filename));
+  const candidate = path.join(app, filename);
+  if (!fs.existsSync(candidate)) continue;
+  const info = moduleFor(candidate);
   inspectRest(info, info.ast);
 }
 if (unsupported.length)
