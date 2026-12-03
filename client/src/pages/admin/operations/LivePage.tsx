@@ -72,7 +72,7 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
             onChange={event => setStanding(event.target.value)}
           >
             <option value="all">All broadcast states</option>
-            {["live", "ended"].map(status => (
+            {["live", "scheduled", "ended"].map(status => (
               <option key={status} value={status}>
                 {titleCase(status)}
               </option>
