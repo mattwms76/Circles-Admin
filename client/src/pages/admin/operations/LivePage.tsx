@@ -125,7 +125,7 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
                   <div className="card-actions">
                     {item.status === "live" ? (
                       <button
-                        className="btn btn-danger"
+                        className="btn btn-danger-quiet"
                         type="button"
                         disabled={busy || !canEnd}
                         onClick={() => setConfirmId(item.id)}
