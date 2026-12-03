@@ -57,7 +57,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
-    "pnpm": "10.34.5",
+    "pnpm": "12.25.1",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
@@ -66,5 +66,5 @@
     "vite": "^7.3.7",
     "vitest": "^4.1.12"
   },
-  "packageManager": "pnpm@10.34.5"
+  "packageManager": "pnpm@12.25.1"
 }

@@ -31,7 +31,7 @@ jobs:
           node-version: 22.14.0
 
       - name: Enable the package-manager version declared by the repository
-        run: corepack enable && corepack prepare pnpm@10.34.5 --activate
+        run: corepack enable && corepack prepare pnpm@12.25.1 --activate
 
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
