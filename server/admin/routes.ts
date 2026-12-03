@@ -42,6 +42,7 @@ import {
   formatAuditExportNdjson,
   loadAuditExport,
 } from "./audit-export";
+import { loadSafetyQueue } from "./safety-queue";
 import { loadSystemPosture } from "./posture";
 import {
   checkAndAlertPosture,
@@ -53,7 +54,11 @@ import {
   loadModerationDecisions,
   loadModerationHistory,
 } from "./moderation-history";
-import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
+import {
+  bulkClaimHandoffs,
+  bulkResolveReports,
+  bulkSetUserStatus,
+} from "./bulk";
 import {
   createSavedView,
   deleteSavedView,
@@ -446,6 +451,20 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
+  // The platform safety queue: reports users file through the app's only report
+  // control, which writes circles_app."safetyReports". The console previously read
+  // only the older `reports` table, so these were invisible to every operator.
+  app.get("/api/admin/safety-queue", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await loadSafetyQueue(pool, actor, req.query));
+    } catch (error) {
+      errorResponse(req, res, error);
+    }
+  });
+
   app.get("/api/admin/review-handoffs", async (req, res) => {
     try {
       const actor = await actorFor(req);
@@ -748,6 +767,39 @@ export function registerAdminRoutes(app: Express): void {
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const result = await bulkResolveReports(
+        pool,
+        actor,
+        req.body,
+        isAdminEnforcementReady()
+      );
+      noStore(res).status(200).json(result);
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/bulk/users", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const result = await bulkSetUserStatus(
         pool,
         actor,
         req.body,

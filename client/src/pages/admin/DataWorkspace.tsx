@@ -1,17 +1,9 @@
-import SavedViewsPanel from "@/admin/SavedViewsPanel";
-import SchemaDriftPanel from "@/admin/SchemaDriftPanel";
 import { ReviewHandoffsPanel } from "@/admin/ReviewHandoffsPanel";
-import { AppParityPanel } from "@/admin/AppParityPanel";
 import {
   canLoadSavedView,
   validateSavedView,
   type SavedView,
 } from "@shared/enhancements/saved-views";
-import {
-  appParitySummary,
-  type AppCapabilityMapping,
-} from "@shared/app-parity";
-import mappings from "@shared/app-parity-mappings.json";
 import * as React from "react";
 import {
   AlertTriangle,
@@ -19,7 +11,6 @@ import {
   ChevronRight,
   Database,
   Eye,
-  FileWarning,
   LoaderCircle,
   LockKeyhole,
   RefreshCw,
@@ -27,17 +18,15 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import type { AdminSnapshot } from "@shared/admin";
-import {
-  MOBILE_SCHEMA,
-  type MobileTable,
-  type NativeAction,
-} from "@shared/parity";
+import { type MobileTable, type NativeAction } from "@shared/parity";
 import { Badge, EmptyState, ExportCsvButton } from "@/admin/ui";
 import { AdminDataError, useDataWorkspace } from "@/admin/useData";
 import { SchemaTableSummary } from "./data-workspace/schema-summary";
 import { RowDetailDialog } from "./data-workspace/row-detail-dialog";
 import { NativeActionEditor } from "./data-workspace/native-action-editor";
 import { TableSelector } from "./data-workspace/table-selector";
+import { FullSchemaCatalog } from "./data-workspace/full-schema-catalog";
+import { WorkspaceDiagnosticsTabs } from "./data-workspace/diagnostics-tabs";
 
 export interface DataWorkspaceProps {
   data: AdminSnapshot;
@@ -964,72 +953,23 @@ export function DataWorkspace({
         </div>
       </div>
 
-      <details
-        className="panel parity-schema-catalog"
-        aria-labelledby="schema-catalog-title"
-      >
-        <summary>Full schema reference</summary>
-        <div className="panel-head">
-          <div>
-            <p className="eyebrow">FULL CAPTURED SCHEMA</p>
-            <h2 id="schema-catalog-title">
-              All {TABLES.length} tables · {MOBILE_SCHEMA.enums.length} enum
-              types
-            </h2>
-            <p>
-              Fields, types, nullability, defaults, enum values, constraints,
-              RLS, and policy classification.
-            </p>
-          </div>
-          <FileWarning size={18} aria-hidden="true" />
-        </div>
-        <p className="page-note">
-          Protected labels describe console exposure. They do not imply a
-          current production schema or permission; use the live source status
-          only when it is explicitly ready.
-        </p>
-        <div className="parity-schema-catalog-list">
-          {TABLES.map(table => (
-            <SchemaTableSummary
-              key={table.table_name}
-              table={table}
-              policy={policyFor(schema, table.table_name as MobileTable)}
-              initiallyOpen={false}
-            />
-          ))}
-        </div>
-      </details>
+      <FullSchemaCatalog schema={schema} />
 
-      <details className="source-diagnostics">
-        <summary>Source diagnostics and saved views</summary>{" "}
-        <AppParityPanel
-          summary={appParitySummary(mappings as AppCapabilityMapping[], schema)}
-          mappings={mappings as AppCapabilityMapping[]}
-        />
-        <SchemaDriftPanel status={schema} diagnostics={schema.diagnostics} />
-        <SavedViewsPanel
-          key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`}
-          identity={{
-            mode: data.connection.mode,
-            operatorId: data.actor.operatorId ?? data.actor.id,
-            role: data.actor.role,
-          }}
-          current={{
-            table: selectedTable,
-            q: query,
-            scope: scope.trim(),
-            limit,
-          }}
-          policies={schema.policies}
-          onLoad={async view => {
-            if (title && view.table !== initialTable)
-              throw new AdminDataError(
-                "Open Data & schema to load a saved view for another section."
-              );
-            return loadSavedView(view);
-          }}
-        />
-      </details>
+      <WorkspaceDiagnosticsTabs
+        data={data}
+        schema={schema}
+        selectedTable={selectedTable}
+        query={query}
+        scope={scope}
+        limit={limit}
+        onLoadSavedView={async view => {
+          if (title && view.table !== initialTable)
+            throw new AdminDataError(
+              "Open Data & schema to load a saved view for another section."
+            );
+          return loadSavedView(view);
+        }}
+      />
       <RowDetailDialog
         open={detailOpen}
         onOpenChange={setDetailOpen}

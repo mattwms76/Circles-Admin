@@ -18,6 +18,7 @@ function renderSettings() {
       }
       busy={false}
       error=""
+      refresh={vi.fn().mockResolvedValue(undefined)}
     />
   );
 }

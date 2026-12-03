@@ -1,4 +1,18 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.keys(value)
+      .sort()
+      .map(
+        key =>
+          `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`
+      )
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 import type {
   AdminAction,
   AdminActor,
@@ -26,6 +40,15 @@ import type {
   AdminTransactionalPool,
 } from "./types";
 import { actionTarget, requiresMobileEnforcement } from "./validation";
+
+/**
+ * Payload digest that idempotent replay is bound to: sha256 of the action's
+ * stable JSON. Bulk item request ids mix it in too, so a reused batch id with
+ * different values never collides with the first request.
+ */
+export function actionFingerprint(action: AdminAction): string {
+  return createHash("sha256").update(stableJson(action), "utf8").digest("hex");
+}
 
 const SNAPSHOT_LIMIT = 100;
 const AUDIT_LIMIT = 200;
@@ -390,9 +413,10 @@ async function executeAdminActionOnce(
       action.type === "operator.save" && !action.id && liveRole === "admin";
     if (!canAct(liveRole, action.type) && !canProvisionLinkedOperator)
       throw new AdminServiceError(403, "Your role cannot perform this action");
+    const digest = actionFingerprint(action);
     const prior = await rows(
       client,
-      `SELECT action, target_id FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
+      `SELECT action, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
       [actor.operatorId, requestId]
     );
     let target = actionTarget(action);
@@ -400,6 +424,18 @@ async function executeAdminActionOnce(
     let sensitiveRole: string | undefined;
     let sensitivePreviousRole: string | undefined;
     if (prior[0]) {
+      // Bind the replay to the original payload, like executeNativeAction does:
+      // reusing a request_id for a different action must not return the recorded
+      // result for work that never happened.
+      if (
+        prior[0].action !== action.type ||
+        prior[0].request_digest !== digest
+      ) {
+        throw new AdminServiceError(
+          409,
+          "This request id was already used for a different action"
+        );
+      }
       await client.query("COMMIT");
       return {
         action: text(prior[0].action) as AdminAction["type"],
@@ -581,7 +617,7 @@ async function executeAdminActionOnce(
       throw new AdminServiceError(400, "Unsupported administrative action");
     }
     await client.query(
-      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)`,
+      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10)`,
       [
         randomUUID(),
         actor.operatorId,
@@ -592,6 +628,7 @@ async function executeAdminActionOnce(
         target.kind,
         target.id,
         action.note,
+        digest,
       ]
     );
     await client.query("COMMIT");
