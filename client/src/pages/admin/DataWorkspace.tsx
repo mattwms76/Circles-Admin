@@ -33,6 +33,7 @@ export interface DataWorkspaceProps {
   search: string;
   initialTable?: MobileTable;
   title?: string;
+  autoLoad?: boolean;
 }
 
 import {
@@ -76,6 +77,7 @@ export function DataWorkspace({
   search,
   initialTable = "circles",
   title,
+  autoLoad = false,
 }: DataWorkspaceProps) {
   const actorIdentity = `${data.actor.operatorId ?? data.actor.id}:${data.actor.role}`;
   const workspaceIdentity = `${data.connection.mode}:${actorIdentity}`;
@@ -186,9 +188,47 @@ export function DataWorkspace({
   }, [workspaceIdentity, rejectPendingSavedLoad]);
 
   React.useEffect(() => {
+    setSelectedTable(initialTable);
+  }, [initialTable]);
+
+  React.useEffect(() => {
     setQuery(search);
     clearPage();
   }, [search, clearPage]);
+
+  React.useEffect(() => {
+    if (
+      !autoLoad ||
+      !canBrowse ||
+      scopeRequired ||
+      savedLoad !== null ||
+      pageState !== "idle" ||
+      requestedPageKey !== null
+    ) {
+      return;
+    }
+    const request = {
+      table: selectedTable,
+      q: effectiveQuery,
+      scope: scope.trim(),
+      limit: Math.min(MAX_PAGE_SIZE, Math.max(1, limit)),
+      offset: 0,
+    };
+    setRequestedPageKey(pageRequestKey(request));
+    void requestPage(request);
+  }, [
+    autoLoad,
+    canBrowse,
+    effectiveQuery,
+    limit,
+    pageState,
+    requestPage,
+    requestedPageKey,
+    savedLoad,
+    scope,
+    scopeRequired,
+    selectedTable,
+  ]);
 
   React.useEffect(() => {
     setQuery(search);

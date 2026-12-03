@@ -1,3 +1,15 @@
+import {
+  ASSIGNMENT_FILTERS,
+  ASSIGNMENT_FILTER_LABELS,
+  matchesAssignment,
+  reportContextForDetail,
+  reportSlaState,
+  REPORT_SORTS,
+  REPORT_SORT_LABELS,
+  sortReports,
+  type AssignmentFilter,
+  type ReportSort,
+} from "./report-sort";
 import * as React from "react";
 import {
   Check,
@@ -56,6 +68,8 @@ export function ReportsPage({
   const [query, setQuery] = React.useState("");
   const [status, setStatus] =
     React.useState<StatusFilter<AdminReport["status"]>>("all");
+  const [sort, setSort] = React.useState<ReportSort>("priority");
+  const [assignment, setAssignment] = React.useState<AssignmentFilter>("all");
   const [priority, setPriority] = React.useState<
     "all" | AdminReport["priority"]
   >("all");
@@ -143,6 +157,7 @@ export function ReportsPage({
       return;
     }
     if (intent.kind === "escape") {
+      event.preventDefault();
       setFocusedIndex(-1);
       return;
     }
@@ -195,6 +210,7 @@ export function ReportsPage({
         report =>
           (status === "all" || report.status === status) &&
           (priority === "all" || report.priority === priority) &&
+          matchesAssignment(report, assignment, data.actor.name) &&
           matches(
             `${search} ${query}`,
             report.id,
@@ -206,10 +222,19 @@ export function ReportsPage({
             report.priority
           )
       ),
-    [data.reports, priority, query, search, status]
+    [assignment, data.actor.name, data.reports, priority, query, search, status]
   );
-  const pageData = pageItems(filtered, page);
+  const sorted = React.useMemo(
+    () => sortReports(filtered, sort),
+    [filtered, sort]
+  );
+  const pageData = pageItems(sorted, page);
   const detail = data.reports.find(report => report.id === detailId) ?? null;
+  const detailSla = detail ? reportSlaState(detail, Date.now()) : null;
+  const detailContext = React.useMemo(
+    () => (detail ? reportContextForDetail(detail, data.reports) : null),
+    [data.reports, detail]
+  );
   const currentPost = detail
     ? (data.posts.find(post => post.id === detail.postId) ?? null)
     : null;
@@ -295,6 +320,36 @@ export function ReportsPage({
             <option value="low">Low priority</option>
           </select>
         </label>
+        <label className="filter-group">
+          <span className="sr-only">Assignment</span>
+          <select
+            className="input"
+            value={assignment}
+            onChange={event =>
+              setAssignment(event.target.value as AssignmentFilter)
+            }
+          >
+            {ASSIGNMENT_FILTERS.map(option => (
+              <option key={option} value={option}>
+                {ASSIGNMENT_FILTER_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="filter-group">
+          <span className="sr-only">Sort reports</span>
+          <select
+            className="input"
+            value={sort}
+            onChange={event => setSort(event.target.value as ReportSort)}
+          >
+            {REPORT_SORTS.map(option => (
+              <option key={option} value={option}>
+                {REPORT_SORT_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {filtered.length ? (
         <>
@@ -353,7 +408,7 @@ export function ReportsPage({
               aria-expanded={showHotkeys}
               onClick={() => setShowHotkeys(current => !current)}
             >
-              Keyboard shortcuts (?)
+              <kbd>?</kbd> Keyboard shortcuts
             </button>
             {showHotkeys ? (
               <ul className="hotkey-hint-list">
@@ -372,7 +427,7 @@ export function ReportsPage({
             aria-label="Reports queue. Press ? for keyboard shortcuts."
             onKeyDown={onQueueKeyDown}
           >
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th>
@@ -389,11 +444,18 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {pageData.items.map(report => (
+                {pageData.items.map((report, index) => (
                   <tr
                     key={report.id}
                     className={
-                      selected.has(report.id) ? "row-selected" : undefined
+                      [
+                        // The keyboard cursor must be visible: hotkey triage
+                        // without a highlighted row is triage blind.
+                        index === focusedIndex ? "row-focused" : undefined,
+                        selected.has(report.id) ? "row-selected" : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
                     }
                   >
                     <td className="select-cell">
@@ -405,7 +467,7 @@ export function ReportsPage({
                         onChange={() => toggleSelected(report.id)}
                       />
                     </td>
-                    <td>
+                    <td className="primary-cell">
                       <button
                         className="report-link"
                         type="button"
@@ -415,18 +477,20 @@ export function ReportsPage({
                         <small>{report.reason}</small>
                       </button>
                     </td>
-                    <td>
+                    <td data-label="Priority">
                       <Badge tone={toneForPriority(report.priority)}>
                         {titleCase(report.priority)}
                       </Badge>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <Badge tone={toneForStatus(report.status)}>
                         {titleCase(report.status)}
                       </Badge>
                     </td>
-                    <td>{report.count}</td>
-                    <td>{formatDate(report.createdAt, true)}</td>
+                    <td data-label="Reports">{report.count}</td>
+                    <td data-label="Submitted">
+                      {formatDate(report.createdAt, true)}
+                    </td>
                     <td className="action-cell">
                       <button
                         className="btn btn-ghost"
@@ -475,6 +539,13 @@ export function ReportsPage({
               <Badge tone={toneForStatus(detail.status)}>
                 {titleCase(detail.status)}
               </Badge>
+              {detailSla && detailSla.label ? (
+                <Badge
+                  tone={detailSla.state === "breached-sla" ? "coral" : "amber"}
+                >
+                  {detailSla.label}
+                </Badge>
+              ) : null}
               <span className="muted">
                 {detail.count} report{detail.count === 1 ? "" : "s"}
               </span>
@@ -501,6 +572,27 @@ export function ReportsPage({
               <span className="field-label">Report details</span>
               <p>{detail.details || "No additional details were provided."}</p>
             </div>
+            {detailContext &&
+            (detailContext.samePostReports.length > 0 ||
+              detailContext.sameSubjectReports.length > 0) ? (
+              <div
+                className="field"
+                role="region"
+                aria-label="Related case context"
+              >
+                <span className="field-label">Related case context</span>
+                <p className="muted">
+                  {detailContext.samePostReports.length} other report
+                  {detailContext.samePostReports.length === 1 ? "" : "s"} on
+                  this post ({detailContext.openOnPost} open) ·{" "}
+                  {detailContext.sameSubjectReports.length} other report
+                  {detailContext.sameSubjectReports.length === 1
+                    ? ""
+                    : "s"} on {detail.subject} (
+                  {detailContext.priorResolvedOnSubject} resolved).
+                </p>
+              </div>
+            ) : null}
             <div className="divider" />
             <h3>Current post</h3>
             {currentPost ? (
@@ -656,7 +748,11 @@ export function ReportsPage({
               </p>
             )}
             <div className="divider" />
-            <RecordHistory targetKind="report" targetId={detail.id} />
+            <RecordHistory
+              targetKind="report"
+              targetId={detail.id}
+              live={data.connection.mode === "live"}
+            />
           </>
         ) : null}
       </DetailDialog>

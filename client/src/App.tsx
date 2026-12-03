@@ -1,6 +1,12 @@
+import { describeDataAsOf } from "@/admin/data-as-of";
+import {
+  cancelNativeStepUp,
+  completeNativeStepUp,
+  useNativeStepUpPending,
+} from "@/admin/native-step-up";
 import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import {
   LayoutDashboard,
@@ -36,16 +42,20 @@ import {
 } from "@/components/ui/dialog";
 import ErrorBoundary from "./components/ErrorBoundary";
 import NotFound from "@/pages/NotFound";
-const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
-const Operations = lazy(() => import("@/pages/admin/Operations"));
-const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
+import { ChunkBoundary } from "./components/ChunkBoundary";
+import { lazyWithReload } from "@/lib/lazy-with-reload";
+const Dashboard = lazyWithReload(() => import("@/pages/admin/Dashboard"));
+const Operations = lazyWithReload(() => import("@/pages/admin/Operations"));
+const DataWorkspace = lazyWithReload(
+  () => import("@/pages/admin/DataWorkspace")
+);
 import { useAdmin } from "@/admin/useAdmin";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 import { GlobalSearch } from "@/admin/GlobalSearch";
 import { ThemeToggle } from "@/admin/ThemeToggle";
 import { WorkspaceDialogs } from "@/admin/WorkspaceDialogs";
 export { GlobalSearch } from "@/admin/GlobalSearch";
-const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
+const SupabaseLogin = lazyWithReload(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
 const navigation: [PageKey, typeof Users][] = [
@@ -77,12 +87,17 @@ function Brand() {
 }
 export function Console() {
   const admin = useAdmin();
+  const nativeStepUpPending = useNativeStepUpPending();
   const { data } = admin;
   const [location, navigate] = useLocation();
   const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
   const page = navigation.some(([p]) => p === key) ? key : "overview";
   const [query, setQuery] = useState("");
-  const [recordSearch, setRecordSearch] = useState("");
+  // Deep links such as /reports?record=123 (from audit and decision history)
+  // must filter the live workspace too, not only the demo pages.
+  const [recordSearch, setRecordSearch] = useState(
+    () => new URLSearchParams(window.location.search).get("record") ?? ""
+  );
   const [mobile, setMobile] = useState(false);
   const [restoreNavFocus, setRestoreNavFocus] = useState(true);
   const [connection, setConnection] = useState(false);
@@ -108,26 +123,13 @@ export function Console() {
     }
   }, [data]);
   useEffect(() => {
-    if (data.connection.mode === "demo") {
-      setSnapshotAge("");
-      return;
-    }
     const tick = () => {
-      if (!snapshotFetchedAt) {
-        setSnapshotAge("");
-        return;
-      }
-      const seconds = Math.max(
-        0,
-        Math.round((Date.now() - snapshotFetchedAt) / 1000)
+      const described = describeDataAsOf(
+        snapshotFetchedAt,
+        Date.now(),
+        data.connection.mode === "demo" ? "demo" : "live"
       );
-      setSnapshotAge(
-        seconds < 60
-          ? "snapshot: just now"
-          : seconds < 3600
-            ? `snapshot: ${Math.floor(seconds / 60)} min ago`
-            : `snapshot: ${Math.floor(seconds / 3600)} h ago`
-      );
+      setSnapshotAge(described ? described.sentence : "");
     };
     tick();
     const id = window.setInterval(tick, 30_000);
@@ -303,8 +305,8 @@ export function Console() {
               <Circle size={18} />
               <ShieldCheck size={20} />
             </div>
-            <h3>A safe space for everyone.</h3>
-            <p>Your care makes the difference.</p>
+            <h3>Moderation guide</h3>
+            <p>Roles, decisions and escalation steps.</p>
             <button onClick={() => openDrawerDialog("help")}>
               Admin guide
               <ArrowUpRight size={14} />
@@ -497,6 +499,7 @@ export function Console() {
                         data={data}
                         search={recordSearch}
                         title={PAGE_TITLES[p]}
+                        autoLoad
                         initialTable={
                           (
                             {
@@ -522,6 +525,7 @@ export function Console() {
                         page={p}
                         data={data}
                         onAction={admin.onAction}
+                        refresh={() => admin.refresh()}
                         search={recordSearch}
                       />
                     )}
@@ -642,18 +646,22 @@ export function Console() {
               </button>
             </div>
             {connection && (
-              <Suspense
-                fallback={<p className="page-note">Loading secure sign-in…</p>}
-              >
-                <SupabaseLogin
-                  onSuccess={async () => {
-                    clearSessionExpired();
-                    setConnectionError("");
-                    await admin.connectLive();
-                    setConnection(false);
-                  }}
-                />
-              </Suspense>
+              <ChunkBoundary label="Secure sign-in">
+                <Suspense
+                  fallback={
+                    <p className="page-note">Loading secure sign-in…</p>
+                  }
+                >
+                  <SupabaseLogin
+                    onSuccess={async () => {
+                      clearSessionExpired();
+                      setConnectionError("");
+                      await admin.connectLive();
+                      setConnection(false);
+                    }}
+                  />
+                </Suspense>
+              </ChunkBoundary>
             )}
           </div>
           {connection && data.connection.mode === "live" ? (
@@ -694,9 +702,12 @@ export function Console() {
         </DialogContent>
       </Dialog>
       <Dialog
-        open={admin.pendingStepUp !== null}
+        open={admin.pendingStepUp !== null || nativeStepUpPending}
         onOpenChange={open => {
-          if (!open) admin.dismissStepUp();
+          if (open) return;
+          // Closing either kind of pending retry sends nothing and changes nothing.
+          if (nativeStepUpPending) cancelNativeStepUp();
+          else admin.dismissStepUp();
         }}
       >
         <DialogContent className="connection-dialog">
@@ -707,17 +718,23 @@ export function Console() {
               again to confirm it; the action is retried right after.
             </DialogDescription>
           </DialogHeader>
-          <Suspense
-            fallback={<p className="page-note">Loading secure sign-in…</p>}
-          >
-            <SupabaseLogin
-              verifyOnly
-              onSuccess={async () => {
-                await admin.connectLive();
-              }}
-              onVerified={token => admin.retryStepUp(token)}
-            />
-          </Suspense>
+          <ChunkBoundary label="Secure sign-in">
+            <Suspense
+              fallback={<p className="page-note">Loading secure sign-in…</p>}
+            >
+              <SupabaseLogin
+                verifyOnly
+                onSuccess={async () => {
+                  await admin.connectLive();
+                }}
+                onVerified={token =>
+                  nativeStepUpPending
+                    ? completeNativeStepUp(token)
+                    : admin.retryStepUp(token)
+                }
+              />
+            </Suspense>
+          </ChunkBoundary>
         </DialogContent>
       </Dialog>
       <WorkspaceDialogs

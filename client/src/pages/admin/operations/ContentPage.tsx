@@ -221,7 +221,7 @@ const ContentPage = ({
                       </button>
                       {post.status === "published" || hold?.canRestore ? (
                         <button
-                          className={`btn ${post.status === "published" ? "btn-danger" : "btn-secondary"}`}
+                          className={`btn ${post.status === "published" ? "btn-danger-quiet" : "btn-secondary"}`}
                           type="button"
                           disabled={busy || !canChange}
                           aria-label={`${post.status === "published" ? "Remove" : "Restore"} post ${post.id}`}

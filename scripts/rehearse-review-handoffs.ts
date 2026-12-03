@@ -609,6 +609,201 @@ try {
     }
   );
 
+  // Assignment: the server, not the client, decides who may take a case, and
+  // the runtime role's no-UPDATE grant is exercised by reassigning a held case.
+  const resetCase = async () => {
+    await owner.query(
+      `DELETE FROM circles_admin.review_handoffs WHERE case_id = $1::int`,
+      [caseId]
+    );
+    await owner.query(
+      `UPDATE circles_app.memberships SET role = 'moderator'
+        WHERE "circleId" = $1::int AND "userId" = ANY($2::int[])`,
+      [circleId, [moderatorAUserId, moderatorBUserId]]
+    );
+    await owner.query(
+      `UPDATE circles_admin.operators SET status = 'active' WHERE id = ANY($1::uuid[])`,
+      [[moderatorA.operatorId, moderatorB.operatorId]]
+    );
+  };
+  const assignRequest = (assignee: string, action = "assign") => ({
+    circleId: String(circleId),
+    caseId: String(caseId),
+    action: action as "assign",
+    assigneeOperatorId: assignee,
+  });
+
+  await check(
+    "assignment: a reviewer can hand a case to an eligible teammate",
+    async () => {
+      await resetCase();
+      const result = await updateReviewHandoff(
+        runtime,
+        moderatorA,
+        assignRequest(moderatorB.operatorId)
+      );
+      assert.equal(result.action, "assign");
+      assert.equal(result.item.assigneeName, moderatorB.name);
+      assert.equal(result.item.claimedByCurrentActor, false);
+      const teammateView = await loadReviewHandoffs(runtime, moderatorB, {
+        circleId: String(circleId),
+        limit: "50",
+      });
+      assert.equal(teammateView.items[0]?.claimedByCurrentActor, true);
+      const audit = await owner.query(
+        `SELECT count(*)::int AS total FROM circles_admin.audit
+        WHERE action = 'review_handoff.assign' AND target_id = $1 AND actor_operator_id = $2::uuid`,
+        [String(caseId), moderatorA.operatorId]
+      );
+      assert.equal(audit.rows[0]?.total, 1);
+    }
+  );
+
+  await check(
+    "assignment: a reviewer can reassign a case they already hold",
+    async () => {
+      // moderatorB now holds the case; she hands it back to moderatorA. This is a
+      // delete and insert by the runtime role, because it has no UPDATE grant.
+      const result = await updateReviewHandoff(
+        runtime,
+        moderatorB,
+        assignRequest(moderatorA.operatorId)
+      );
+      assert.equal(result.item.assigneeName, moderatorA.name);
+      const rows = await owner.query(
+        `SELECT assignee_operator_id::text AS assignee FROM circles_admin.review_handoffs WHERE case_id = $1::int`,
+        [caseId]
+      );
+      assert.deepEqual(
+        rows.rows.map(row => row.assignee),
+        [moderatorA.operatorId]
+      );
+    }
+  );
+
+  await check(
+    "assignment: a case held by someone else cannot be taken by assignment",
+    async () => {
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            moderatorB,
+            assignRequest(moderatorA.operatorId)
+          ),
+        409
+      );
+    }
+  );
+
+  await check(
+    "assignment: the named reviewer must be a current eligible teammate",
+    async () => {
+      await resetCase();
+      // Analyst, pending member, lost member, the case subject, a revoked
+      // operator, and a demoted member all get the same refusal.
+      const refused = [analyst, pending, lost, subject];
+      for (const candidate of refused) {
+        await expectStatus(
+          () =>
+            updateReviewHandoff(
+              runtime,
+              moderatorA,
+              assignRequest(candidate.operatorId)
+            ),
+          403
+        );
+      }
+      await owner.query(
+        `UPDATE circles_admin.operators SET status = 'revoked' WHERE id = $1::uuid`,
+        [moderatorB.operatorId]
+      );
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            moderatorA,
+            assignRequest(moderatorB.operatorId)
+          ),
+        403
+      );
+      await owner.query(
+        `UPDATE circles_admin.operators SET status = 'active' WHERE id = $1::uuid`,
+        [moderatorB.operatorId]
+      );
+      await owner.query(
+        `UPDATE circles_app.memberships SET role = 'member'
+        WHERE "circleId" = $1::int AND "userId" = $2::int`,
+        [circleId, moderatorBUserId]
+      );
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            moderatorA,
+            assignRequest(moderatorB.operatorId)
+          ),
+        403
+      );
+      await owner.query(
+        `UPDATE circles_app.memberships SET role = 'moderator'
+        WHERE "circleId" = $1::int AND "userId" = $2::int`,
+        [circleId, moderatorBUserId]
+      );
+    }
+  );
+
+  await check(
+    "assignment: an analyst cannot assign, and nobody assigns to themselves",
+    async () => {
+      await resetCase();
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            analyst,
+            assignRequest(moderatorB.operatorId)
+          ),
+        403
+      );
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            moderatorA,
+            assignRequest(moderatorA.operatorId)
+          ),
+        400
+      );
+    }
+  );
+
+  await check(
+    "assignment: an assignee missing from the body is refused, not guessed",
+    async () => {
+      await expectStatus(
+        () =>
+          updateReviewHandoff(runtime, moderatorA, {
+            circleId: String(circleId),
+            caseId: String(caseId),
+            action: "assign",
+          } as never),
+        400
+      );
+      await expectStatus(
+        () =>
+          updateReviewHandoff(runtime, moderatorA, {
+            circleId: String(circleId),
+            caseId: String(caseId),
+            action: "claim",
+            assigneeOperatorId: moderatorB.operatorId,
+          } as never),
+        400
+      );
+      await resetCase();
+    }
+  );
+
   console.log(`Review-handoff rehearsal completed: ${passed} checks passed.`);
 } catch (error) {
   console.error("Review-handoff rehearsal failed", error);
