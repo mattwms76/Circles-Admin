@@ -14,6 +14,7 @@ import {
   bindDataCursor,
   decodeDataCursor,
   encodeDataCursor,
+  isDataCursorTimestamp,
   type DataCursorPayload,
   type DataCursorTable,
 } from "./data-cursor";
@@ -29,6 +30,10 @@ import {
 } from "@shared/parity";
 import type { AdminRole } from "@shared/admin";
 import { TABLE_POLICIES } from "@shared/parity-policy";
+import {
+  NATIVE_ACTION_SIGNATURES,
+  routineIdentity,
+} from "@shared/native-signatures";
 import { schemaForSourceColumns } from "@shared/mobile-schema-current";
 import { AdminServiceError } from "./service";
 import type {
@@ -469,15 +474,12 @@ function nextDataCursor(
   if (!Number.isSafeInteger(anchorId) || anchorId < 1) return null;
   let anchorCreatedAt: string | null = null;
   if (page.cursor.table === "posts") {
-    const raw = last.createdAt;
-    const value = raw instanceof Date ? raw.toISOString() : raw;
-    if (
-      typeof value !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-    ) {
-      return null;
-    }
-    anchorCreatedAt = value;
+    // The anchor must carry the source's microsecond precision. A Date.toISOString()
+    // anchor is truncated to milliseconds, and the next page compares it against a
+    // microsecond column: every row inside the anchor's millisecond with a smaller id
+    // is then skipped, silently and permanently.
+    if (!isDataCursorTimestamp(last.createdAtExact)) return null;
+    anchorCreatedAt = last.createdAtExact as string;
   }
   return encodeDataCursor(
     {
@@ -817,6 +819,7 @@ async function loadDataPageForReader(
         canReadPrivateBroadly(reader) || page.scope !== null;
       const select = `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
            p."mediaType"::text AS "mediaType", p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt",
+           to_char(p."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAtExact",
            (SELECT count(*)::int FROM circles_app.reactions r WHERE r."postId" = p.id) AS "reactionCount",
            (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount"
          FROM circles_app.posts p
@@ -1999,12 +2002,37 @@ async function inspectSourceParityStatus(
         hasBoolean(row.executable),
       ])
     );
+    // Name-only executability also matches the immutable baseline overloads, which the
+    // server cannot call. Require the exact app-bound signature as well.
+    const signatureNames = Object.keys(NATIVE_ACTION_SIGNATURES);
+    const boundRows = await pool.query<Row>(
+      `SELECT ${signatureNames
+        .map(
+          (_name, index) =>
+            `pg_catalog.to_regprocedure($${index + 1}::text) AS f${index}`
+        )
+        .join(", ")}`,
+      signatureNames.map(name =>
+        routineIdentity(name, NATIVE_ACTION_SIGNATURES[name]!)
+      )
+    );
+    const missingBinding = signatureNames.filter(
+      (_name, index) => boundRows.rows[0]?.[`f${index}`] == null
+    );
     const writeIssues = [
       ...NATIVE_FUNCTIONS.flatMap(name =>
         executable.get(name)
           ? []
           : [`${name}: named operation is not executable by the admin runtime`]
       ),
+      ...(missingBinding.length === 0
+        ? []
+        : [
+            `native application binding is not applied: ${missingBinding.length} of ` +
+              `${signatureNames.length} action routines lack the app-bound signature ` +
+              `(${missingBinding.slice(0, 3).join(", ")}${missingBinding.length > 3 ? ", …" : ""}). ` +
+              "Apply integration/prepared-security-20261027/004_native_application_binding.sql",
+          ]),
       ...nativeIssues.filter(issue => !isReadBoundaryCapabilityIssue(issue)),
     ];
     const checked = checkedRows.rows[0]?.checked_at;
