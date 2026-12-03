@@ -1,3 +1,6 @@
+import { stepUpHeaders } from "./step-up";
+import { awaitNativeStepUp } from "./native-step-up";
+import { STEP_UP_MESSAGES } from "@shared/const";
 import type {
   DecoratedSourceParityStatus,
   SourceParityDiagnostics,
@@ -25,6 +28,8 @@ export interface DataRequest {
   offset: number;
   limit: number;
   scope: string;
+  /** Opaque server-signed continuation cursor (users/posts tables). */
+  cursor?: string;
 }
 
 export interface DataRequestOptions {
@@ -99,7 +104,7 @@ function stalePageError() {
   );
 }
 
-function dataPath({ table, q, offset, limit, scope }: DataRequest) {
+function dataPath({ table, q, offset, limit, scope, cursor }: DataRequest) {
   const params = new URLSearchParams({
     table,
     q,
@@ -107,6 +112,9 @@ function dataPath({ table, q, offset, limit, scope }: DataRequest) {
     limit: String(Math.min(50, Math.max(1, limit))),
     scope,
   });
+  // Cursor paging (users/posts) is preferred when a continuation cursor is
+  // available: keyset reads stay O(limit) regardless of page depth.
+  if (cursor) params.set("cursor", cursor);
   return `/api/admin/data?${params.toString()}`;
 }
 
@@ -137,6 +145,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   const [schemaState, setSchemaState] = useState<DataLoadState>("idle");
   const [schemaError, setSchemaError] = useState("");
   const [page, setPage] = useState<DataPage | null>(null);
+  const [lastCursor, setLastCursor] = useState<string | null>(null);
   const [pageState, setPageState] = useState<DataLoadState>("idle");
   const [pageError, setPageError] = useState("");
 
@@ -241,6 +250,13 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           identityRef.current === requestIdentity
         ) {
           setPage(next);
+          // Remember the continuation cursor so the next-page control can use
+          // keyset paging instead of deep OFFSET scans on users/posts.
+          setLastCursor(
+            request.table === "users" || request.table === "posts"
+              ? (next.nextCursor ?? null)
+              : null
+          );
           setPageState("ready");
           return next;
         }
@@ -286,15 +302,40 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           "Native source actions are unavailable in the metadata-only demo."
         );
       }
-      return adminDataFetch<NativeResult>("/api/admin/native-action", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-circles-admin": "1",
-          "x-request-id": requestId,
-        },
-        body: JSON.stringify(action),
-      });
+      // Only suspension carries the fresh provider token. Other native
+      // operations never send it.
+      const needsStepUp =
+        action.type === "user.suspend" || action.type === "user.unsuspend";
+      const send = (token?: string) =>
+        adminDataFetch<NativeResult>("/api/admin/native-action", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-circles-admin": "1",
+            "x-request-id": requestId,
+            ...(token
+              ? { "x-admin-step-up": token }
+              : needsStepUp
+                ? stepUpHeaders()
+                : {}),
+          },
+          body: JSON.stringify(action),
+        });
+      try {
+        return await send();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (
+          needsStepUp &&
+          (STEP_UP_MESSAGES as readonly string[]).includes(message)
+        ) {
+          // Ask for fresh re-verification and retry this same request with the
+          // token it returns. The same request id is reused, so a retry can
+          // never apply the change twice.
+          return awaitNativeStepUp(token => send(token));
+        }
+        throw error;
+      }
     },
     [mode]
   );
@@ -310,5 +351,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
     requestPage,
     clearPage,
     runNativeAction,
+    /** Continuation cursor from the last users/posts page, for keyset paging. */
+    lastCursor,
   };
 }

@@ -76,4 +76,4 @@ COMMIT;
 -- “first login becomes owner” branch to application code.
 -- INSERT INTO circles_admin.operators (id, name, email, open_id, role)
 -- VALUES ('00000000-0000-4000-8000-000000000000', 'Named Owner',
---         'owner@example.com', 'manus-open-id', 'owner');
+--         'owner@example.com', 'circles-admin-open-id', 'owner');

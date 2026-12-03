@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { MOBILE_SCHEMA } from "../../shared/parity";
+import { MOBILE_SCHEMA, canNativeAct } from "../../shared/parity";
 import { TABLE_POLICIES } from "../../shared/parity-policy";
 import {
   executeNativeAction,
@@ -168,6 +168,18 @@ function sourceContractResponder(
       executable: true,
     }));
   }
+  // Default to fully bound: every app-bound routine signature resolves.
+  if (sql.includes("to_regprocedure")) {
+    const count = (values ?? []).length;
+    return [
+      Object.fromEntries(
+        Array.from({ length: count }, (_v, index) => [
+          `f${index}`,
+          "circles_admin.native_x",
+        ])
+      ),
+    ];
+  }
   return [];
 }
 
@@ -181,7 +193,12 @@ function sourceThen(
 }
 
 beforeEach(() => {
-  vi.stubEnv("MANUS_PROJECT_ID", "current-admin-app");
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", "current-admin-app");
+  // Data-page cursors are keyed on a derivation of the server signing secret.
+  vi.stubEnv(
+    "CIRCLES_ADMIN_SESSION_SECRET",
+    "cursor-test-secret-0123456789abcdef"
+  );
   capabilityMocks.nativeCapabilityIssues.mockResolvedValue([]);
 });
 
@@ -580,7 +597,7 @@ describe("native actions", () => {
   it("uses a serializable transaction and one named operation, never direct source CRUD", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_profile_correct")) return [{}];
       return [];
@@ -613,7 +630,7 @@ describe("native actions", () => {
   it("returns only an exact action/payload digest replay and rejects request-id reuse with a different payload", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) {
         return [
           {
@@ -653,7 +670,7 @@ describe("native actions", () => {
   it("matches app trim and UTF-16 profile limits while retaining the public correction allowlist", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_profile_correct")) return [{}];
       return [];
@@ -775,7 +792,7 @@ describe("native actions", () => {
       .digest("hex");
     const { pool, client } = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) {
         return [
           {
@@ -799,7 +816,7 @@ describe("native actions", () => {
 
     const direct = poolFor(sql => {
       if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_moderation_resolve")) return [{}];
       return [];
@@ -837,6 +854,110 @@ describe("native actions", () => {
       ).rejects.toMatchObject({ status: 400 });
     }
     expect(rejected.client.calls).toHaveLength(0);
+  });
+});
+
+describe("native action role gate", () => {
+  const requestId = "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260";
+  const moderation = {
+    type: "moderation.resolve",
+    circleId: "1",
+    id: "1",
+    value: "remove",
+    note: "Remove reported post",
+  };
+  const forceEnd = { type: "stream.forceEnd", id: "5", note: "Policy" };
+  const profile = {
+    type: "profile.correct",
+    id: "42",
+    value: { name: "Name", handle: "@name", bio: "Bio" },
+    note: "Fix typo",
+  };
+
+  function lockedAs(role: string) {
+    return poolFor(sql => {
+      if (sql.startsWith("SELECT o.id::text"))
+        return [{ id: actor.operatorId, role }];
+      if (sql.includes("FROM circles_admin.audit")) return [];
+      if (sql.includes("circles_admin.native_")) return [{}];
+      return [];
+    });
+  }
+
+  function calledNative(client: { calls: Array<{ sql: string }> }) {
+    return client.calls.some(call =>
+      /circles_admin\.native_(?!assert)/.test(call.sql)
+    );
+  }
+
+  it("matches the capability matrix for every role and action", () => {
+    const all = [
+      "profile.correct",
+      "circle.home",
+      "circle.pin",
+      "membership.approve",
+      "membership.role",
+      "membership.remove",
+      "moderation.resolve",
+      "stream.forceEnd",
+    ] as const;
+    for (const action of all) {
+      expect(canNativeAct("owner", action)).toBe(true);
+      expect(canNativeAct("admin", action)).toBe(true);
+      expect(canNativeAct("analyst", action)).toBe(false);
+    }
+    expect(canNativeAct("moderator", "moderation.resolve")).toBe(true);
+    expect(canNativeAct("moderator", "membership.remove")).toBe(true);
+    expect(canNativeAct("moderator", "profile.correct")).toBe(false);
+    expect(canNativeAct("moderator", "stream.forceEnd")).toBe(false);
+  });
+
+  it("refuses an analyst before any source function runs", async () => {
+    const { pool, client } = lockedAs("analyst");
+    await expect(
+      executeNativeAction(pool, actor, moderation, requestId)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calledNative(client)).toBe(false);
+    expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+    expect(client.released).toBe(true);
+  });
+
+  it("refuses a moderator the owner/admin-only operations", async () => {
+    for (const action of [profile, forceEnd]) {
+      const { pool, client } = lockedAs("moderator");
+      await expect(
+        executeNativeAction(pool, actor, action, requestId)
+      ).rejects.toMatchObject({ status: 403 });
+      expect(calledNative(client)).toBe(false);
+    }
+  });
+
+  it("lets a moderator run a circle-scoped operation", async () => {
+    const { pool, client } = lockedAs("moderator");
+    await expect(
+      executeNativeAction(pool, actor, moderation, requestId)
+    ).resolves.toMatchObject({ action: "moderation.resolve" });
+    expect(
+      client.calls.some(call => call.sql.includes("native_moderation_resolve"))
+    ).toBe(true);
+  });
+
+  it("uses the role read under the lock, not the request's cached role", async () => {
+    // actor.role says admin, but the locked row says the operator was demoted.
+    const { pool, client } = lockedAs("analyst");
+    expect(actor.role).not.toBe("analyst");
+    await expect(
+      executeNativeAction(pool, actor, profile, requestId)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calledNative(client)).toBe(false);
+  });
+
+  it("fails closed on an unrecognised role value", async () => {
+    const { pool, client } = lockedAs("superuser");
+    await expect(
+      executeNativeAction(pool, actor, moderation, requestId)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calledNative(client)).toBe(false);
   });
 });
 
@@ -879,6 +1000,29 @@ describe("source parity status", () => {
     }
   });
 
+  it("refuses to report native writes ready when the app binding is not applied", async () => {
+    // The immutable baseline carries 10-argument routines; the server calls the
+    // 11-argument app-bound successors. Name-level executability matches both, so
+    // without the exact-signature check readiness claimed writes were ready while
+    // every native action failed at call time.
+    const { pool } = poolFor((sql, values) => {
+      if (sql.includes("to_regprocedure")) {
+        const count = (values ?? []).length;
+        return [
+          Object.fromEntries(
+            Array.from({ length: count }, (_v, index) => [`f${index}`, null])
+          ),
+        ];
+      }
+      return sourceContractResponder(sql, values);
+    });
+    const status = await sourceParityStatus(pool, actor);
+    expect(status.sourceWritesReady).toBe(false);
+    const issues = status.issues.join(" ");
+    expect(issues).toContain("native application binding is not applied");
+    expect(issues).toContain("004_native_application_binding.sql");
+  });
+
   it("reports contract drift without surfacing raw database errors", async () => {
     const { pool } = poolFor((sql, values) => {
       const rows = sourceContractResponder(sql, values);
@@ -889,5 +1033,286 @@ describe("source parity status", () => {
     const status = await sourceParityStatus(pool, actor);
     expect(status.ready).toBe(false);
     expect(status.issues).toContain("users: missing relation");
+  });
+});
+
+describe("cursor pagination for the heaviest source tables", () => {
+  const USER_COUNT = 25;
+  const users = Array.from({ length: USER_COUNT }, (_, index) => ({
+    id: index + 1,
+    name: `User ${String(index + 1).padStart(2, "0")}`,
+    role: "user",
+    createdAt: new Date(Date.UTC(2026, 0, 1 + index)),
+    postCount: 0,
+    circleCount: 0,
+  }));
+  // Three posts share each millisecond, distinct at microsecond precision, so a page
+  // boundary can fall inside one millisecond. A cursor truncated to milliseconds
+  // therefore skips rows, which is what the keyset test must catch.
+  const POST_MICROS = [900_000, 500_000, 100_000];
+  const posts = Array.from({ length: USER_COUNT }, (_, index) => {
+    const createdAt = new Date(
+      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 3) * 60_000
+    );
+    return {
+      id: 900 - index,
+      authorId: 1,
+      circleId: null,
+      text: `Post ${index + 1}`,
+      mediaType: null,
+      createdAt,
+      updatedAt: createdAt,
+      createdAtExact: `${createdAt.toISOString().slice(0, 19)}.${String(
+        POST_MICROS[index % 3]
+      ).padStart(6, "0")}Z`,
+      reactionCount: 0,
+      commentCount: 0,
+    };
+  });
+
+  /** Microsecond-precise instant of a canonical UTC text, in microseconds. */
+  function microsOf(value: unknown): number {
+    const text = String(value);
+    const fractional = /\.(\d{3})(\d{3})?Z$/.exec(text);
+    const seconds = Date.parse(`${text.slice(0, 19)}Z`);
+    const fraction = fractional
+      ? Number(fractional[1]) * 1_000 + Number(fractional[2] ?? "0")
+      : 0;
+    return seconds * 1_000 + fraction;
+  }
+
+  function likeNeedle(pattern: unknown): string {
+    return String(pattern).slice(1, -1).replace(/\\(.)/g, "$1").toLowerCase();
+  }
+
+  function usersResponder(dataset: typeof users) {
+    return sourceThen((sql, values) => {
+      if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+      if (sql.includes("SELECT u.id")) {
+        const [q, pattern, ...rest] = values ?? [];
+        const needle = likeNeedle(pattern);
+        const filtered = dataset.filter(
+          row => q === "" || row.name.toLowerCase().includes(needle)
+        );
+        if (sql.includes("u.id > $3::int")) {
+          const [anchorId, limit] = rest as [number, number];
+          return filtered
+            .filter(row => row.id > anchorId)
+            .slice(0, limit)
+            .map(row => ({ ...row }));
+        }
+        if (!sql.includes("OFFSET")) {
+          const [limit] = rest as [number];
+          return filtered.slice(0, limit).map(row => ({ ...row }));
+        }
+        const [limit, offset] = rest as [number, number];
+        return filtered.slice(offset, offset + limit).map(row => ({ ...row }));
+      }
+      if (sql.includes("SELECT count(*)::int AS total")) {
+        return [{ total: dataset.length }];
+      }
+      return [];
+    });
+  }
+
+  function postsResponder(dataset: typeof posts) {
+    return sourceThen((sql, values) => {
+      if (sql.includes("FROM circles_admin.sessions s")) return [readerRow()];
+      if (sql.includes('SELECT p.id, p."authorId"')) {
+        const [q, pattern] = (values ?? []).slice(2, 4) as [string, string];
+        const needle = likeNeedle(pattern);
+        const filtered = dataset.filter(
+          row => q === "" || row.text.toLowerCase().includes(needle)
+        );
+        if (sql.includes('p."createdAt", p.id) <')) {
+          const [anchorCreatedAt, anchorId, limit] = (values ?? []).slice(
+            4,
+            7
+          ) as [string, number, number];
+          // Compare at the precision the column actually stores.
+          const anchor = microsOf(anchorCreatedAt);
+          return filtered
+            .filter(row => {
+              const time = microsOf(row.createdAtExact);
+              return time < anchor || (time === anchor && row.id < anchorId);
+            })
+            .slice(0, limit)
+            .map(row => ({ ...row }));
+        }
+        if (!sql.includes("OFFSET")) {
+          const [limit] = (values ?? []).slice(4, 5) as [number];
+          return filtered.slice(0, limit).map(row => ({ ...row }));
+        }
+        const [limit, offset] = (values ?? []).slice(4, 6) as [number, number];
+        return filtered.slice(offset, offset + limit).map(row => ({ ...row }));
+      }
+      if (
+        sql.includes("SELECT count(*)::int AS total FROM circles_app.posts")
+      ) {
+        return [{ total: dataset.length }];
+      }
+      return [];
+    });
+  }
+
+  async function walk(
+    responder: (sql: string, values?: readonly unknown[]) => Row[],
+    table: "users" | "posts",
+    limit: number
+  ): Promise<number[]> {
+    const seen: number[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    for (;;) {
+      const { pool } = poolFor(responder);
+      const page = await loadDataPage(
+        pool,
+        actor,
+        cursor === undefined
+          ? { table, limit, cursor: "" }
+          : { table, limit, cursor }
+      );
+      expect(page.rows.length).toBeLessThanOrEqual(limit);
+      for (const row of page.rows) {
+        expect(seen).not.toContain(row.id);
+        seen.push(row.id as number);
+      }
+      pages += 1;
+      if (pages > 10) throw new Error("cursor pagination did not terminate");
+      if (!page.nextCursor) break;
+      cursor = page.nextCursor;
+    }
+    return seen;
+  }
+
+  it("walks users pages through a signed keyset cursor with no overlap or gap", async () => {
+    const seen = await walk(usersResponder(users), "users", 10);
+    expect(seen).toEqual(users.map(row => row.id));
+  });
+
+  it("walks posts pages through a signed createdAt/id keyset cursor with no overlap or gap", async () => {
+    const seen = await walk(postsResponder(posts), "posts", 4);
+    expect(seen).toEqual(posts.map(row => row.id));
+  });
+
+  it("issues a continuation cursor only when a following page exists", async () => {
+    const { pool } = poolFor(usersResponder(users));
+    const page = await loadDataPage(pool, actor, {
+      table: "users",
+      limit: 25,
+      offset: 0,
+    });
+    // The legacy offset page never gains cursor fields.
+    expect(page).not.toHaveProperty("nextCursor");
+
+    const { pool: cursorPool, client: cursorClient } = poolFor(
+      usersResponder(users)
+    );
+    // An empty cursor starts keyset paging at the first row and returns the
+    // full filtered set for the requested limit.
+    const bounded = await loadDataPage(cursorPool, actor, {
+      table: "users",
+      limit: 25,
+      cursor: "",
+    });
+    expect(bounded.rows).toHaveLength(25);
+    expect(bounded.nextCursor).toBeNull();
+    const rowsQuery = cursorClient.calls.find(call =>
+      call.sql.includes("SELECT u.id")
+    );
+    expect(rowsQuery?.sql).not.toContain("u.id > $3::int");
+    expect(rowsQuery?.sql).toContain("ORDER BY u.id ASC LIMIT $3");
+    expect(rowsQuery?.values?.at(-1)).toBe(26);
+
+    const exact = await loadDataPage(
+      poolFor(usersResponder(users)).pool,
+      actor,
+      { table: "users", limit: 20, cursor: "" }
+    );
+    expect(exact.rows).toHaveLength(20);
+    expect(exact.nextCursor).toEqual(expect.any(String));
+  });
+
+  it("caps the cursor page limit at 100 and keeps the offset limit at 50", async () => {
+    const { pool, client } = poolFor(usersResponder(users));
+    await expect(
+      loadDataPage(pool, actor, { table: "users", limit: 101, cursor: "" })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(client.calls).toHaveLength(0);
+    await expect(
+      loadDataPage(pool, actor, { table: "users", limit: 51 })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(client.calls).toHaveLength(0);
+
+    const { pool: cappedPool, client: cappedClient } = poolFor(
+      usersResponder(users)
+    );
+    const capped = await loadDataPage(cappedPool, actor, {
+      table: "users",
+      limit: 100,
+      cursor: "",
+    });
+    expect(capped.rows).toHaveLength(25);
+    const rowsQuery = cappedClient.calls.find(call =>
+      call.sql.includes("SELECT u.id")
+    );
+    expect(rowsQuery?.sql).toContain("ORDER BY u.id ASC LIMIT $3");
+    expect(rowsQuery?.values?.at(-1)).toBe(101);
+  });
+
+  it("rejects invalid, tampered, and cross-request cursors before querying", async () => {
+    const { pool: goodPool } = poolFor(usersResponder(users));
+    const first = await loadDataPage(goodPool, actor, {
+      table: "users",
+      limit: 10,
+      cursor: "",
+    });
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const valid = first.nextCursor!;
+
+    const rejects = async (
+      query: Record<string, unknown>,
+      responder = usersResponder(users)
+    ) => {
+      const { pool, client } = poolFor(responder);
+      await expect(loadDataPage(pool, actor, query)).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(client.calls).toHaveLength(0);
+    };
+
+    await rejects({ table: "users", limit: 10, cursor: "garbage" });
+    await rejects({ table: "users", limit: 10, cursor: 42 });
+    await rejects({ table: "posts", limit: 10, cursor: valid });
+    await rejects({ table: "comments", scope: 5, limit: 10, cursor: "" });
+    await rejects({ table: "users", limit: 10, cursor: valid, q: "drift" });
+    await rejects({ table: "users", limit: 11, cursor: valid });
+    await rejects({ table: "users", limit: 10, cursor: valid, scope: 7 });
+    await rejects({
+      table: "users",
+      limit: 10,
+      cursor: valid,
+      offset: 5,
+    });
+  });
+
+  it("keeps the default offset page untouched when no cursor is requested", async () => {
+    const { pool, client } = poolFor(usersResponder(users));
+    const page = await loadDataPage(pool, actor, {
+      table: "users",
+      q: "User 1",
+      offset: "5",
+      limit: "10",
+    });
+    expect(page.rows).toHaveLength(5);
+    expect(page.offset).toBe(5);
+    expect(page.limit).toBe(10);
+    expect(page.total).toBe(USER_COUNT);
+    expect(page).not.toHaveProperty("nextCursor");
+    const rowsQuery = client.calls.find(call =>
+      call.sql.includes("SELECT u.id")
+    );
+    expect(rowsQuery?.sql).toContain("LIMIT $3 OFFSET $4");
+    expect(rowsQuery?.sql).not.toContain("u.id > $3::int");
   });
 });

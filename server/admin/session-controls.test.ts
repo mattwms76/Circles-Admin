@@ -306,8 +306,8 @@ function teamCalls(pool: MemorySessionPool) {
 
 describe("session controls service", () => {
   beforeEach(() => {
-    vi.stubEnv("MANUS_JWT_SECRET", CURSOR_TEST_SECRET);
-    vi.stubEnv("MANUS_PROJECT_ID", OWN_APP_ID);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", CURSOR_TEST_SECRET);
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", OWN_APP_ID);
   });
 
   afterEach(() => {
@@ -412,7 +412,7 @@ describe("session controls service", () => {
 
   it("fails closed without the server-side application identity before opening a transaction", async () => {
     const pool = new MemorySessionPool();
-    vi.stubEnv("MANUS_PROJECT_ID", "");
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", "");
 
     await expect(loadSessionPosture(pool, actor)).rejects.toMatchObject({
       status: 503,
@@ -588,7 +588,7 @@ describe("session controls service", () => {
     const cursor = firstPage.team?.nextCursor;
     expect(cursor).toBeDefined();
 
-    vi.stubEnv("MANUS_JWT_SECRET", "");
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", "");
 
     await expect(
       loadSessionPosture(cursorPool, actor, { team: true, cursor })

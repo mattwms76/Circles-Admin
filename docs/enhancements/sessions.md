@@ -2,7 +2,7 @@
 
 ## Scope and status
 
-This enhancement provides a **self-only** durable-session control and an optional owner/admin aggregate team posture. It does not install SQL, modify Supabase, provision an operator, prove a real Manus or Supabase MFA browser session, revoke a provider account, or inspect a browser/device/IP/provider subject.
+This enhancement provides a **self-only** durable-session control and an optional owner/admin aggregate team posture. It does not install SQL, modify Supabase, provision an operator, prove a real Circles Admin or Supabase MFA browser session, revoke a provider account, or inspect a browser/device/IP/provider subject.
 
 The source implementation is ready for the parent-owned route, workspace, styling, migration-integration, rehearsal, final check, and save steps. Until the prepared runtime grants and parent seams are integrated and rehearsed in an isolated database, it is not evidence of a live deployment.
 
@@ -137,6 +137,6 @@ The SQL assertions also verify no `created_at` runtime selection and no `supabas
 
 Both protected endpoints are mounted with current signed authentication, JSON/exact-origin/custom-header CSRF for revocation, and no-store responses. Self controls are mounted in the connection dialog, and aggregate posture is mounted in Team. Neither accepts a caller-selected target.
 
-The original reversible cursor has been replaced with versioned AES-256-GCM (87 base64url characters) keyed by HKDF from the existing server-only `MANUS_JWT_SECRET`, current operator and durable session. It never puts a plaintext UUID in the returned cursor and rejects modified/cross-session/cross-operator continuation. Missing or short signing configuration fails closed for continuation; no new production secret is requested. The earlier base64-UUID description is superseded by this correction.
+The original reversible cursor has been replaced with versioned AES-256-GCM (87 base64url characters) keyed by HKDF from the existing server-only `CIRCLES_ADMIN_SESSION_SECRET`, current operator and durable session. It never puts a plaintext UUID in the returned cursor and rejects modified/cross-session/cross-operator continuation. Missing or short signing configuration fails closed for continuation; no new production secret is requested. The earlier base64-UUID description is superseded by this correction.
 
 The UI hides stale identity results, aborts superseded reads, suppresses old-account mutation completion, clears confirmation drafts, offers bounded next-page navigation without accumulation, and uses unique accessible heading IDs. The actual PostgreSQL fixture verifies encrypted continuation over more than 100 synthetic provisioned operators, audit-failure rollback, current-session preservation, immutable provider-binding retention and denial after provider-link revocation. This remains disposable local proof, not real MFA/provider/account verification.

@@ -1,3 +1,9 @@
+import {
+  normalizedBoolean as enabled,
+  normalizedWhitespace as normalized,
+  roleNames,
+  settings,
+} from "./runtime-boundary";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -16,34 +22,13 @@ const HELPER_ARGUMENTS = "uuid, text, text, text, text, integer, text";
 
 export type ScopedReadResource = "circle" | "post" | "stream" | "case";
 export type ScopedReadRequirement =
-  | "content"
-  | "moderator"
-  | "stream_moderator";
+  "content" | "moderator" | "stream_moderator";
 
 export type ScopedReadContext = {
   resource: ScopedReadResource;
   resourceId: number;
   requirement: ScopedReadRequirement;
 };
-
-function enabled(value: unknown): boolean {
-  return value === true || value === "t" || value === "true" || value === 1;
-}
-
-function normalized(value: unknown): string {
-  return String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function settings(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(normalized);
-  return typeof value === "string" ? [normalized(value)] : [];
-}
-
-function roleNames(value: unknown): string[] {
-  return Array.isArray(value) ? value.map(String) : [];
-}
 
 function scopedReadFailure(error: unknown): AdminServiceError {
   if (error instanceof AdminServiceError) return error;

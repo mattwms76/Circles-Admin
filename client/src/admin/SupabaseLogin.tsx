@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./useAdmin";
-
-const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
+import { setStepUpToken } from "./step-up";
 
 export const MEMORY_AUTH_OPTIONS = {
   persistSession: false,
@@ -19,18 +18,23 @@ type PublicAuthConfig = {
 };
 type Factor = { id: string; label: string };
 
-function removeLegacyAuthStorage() {
-  try {
-    sessionStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-  } catch {
-    /* The cookie-backed session remains authoritative. */
-  }
-}
-
 export default function SupabaseLogin({
   onSuccess,
+  onVerified,
+  verifyOnly = false,
 }: {
   onSuccess: () => Promise<void>;
+  /**
+   * Optional step-up consumer. Invoked with the fresh aal2 access bearer right
+   * after the module-scoped step-up token is set and before every local
+   * reference to the bearer is dropped; the bearer itself is never stored.
+   */
+  onVerified?: (accessToken: string) => Promise<void>;
+  /**
+   * Re-verification for step-up: prove the provider identity without minting a
+   * new durable session. The operator keeps the session they already have.
+   */
+  verifyOnly?: boolean;
 }) {
   const [config, setConfig] = useState<PublicAuthConfig | null>(null);
   const [email, setEmail] = useState("");
@@ -49,7 +53,6 @@ export default function SupabaseLogin({
   useEffect(() => {
     mounted.current = true;
     // Scrub the retired entry before config or sign-in traffic; it is never read.
-    removeLegacyAuthStorage();
     const controller = new AbortController();
     void api<PublicAuthConfig>("/api/admin/supabase/config", {
       signal: controller.signal,
@@ -74,11 +77,28 @@ export default function SupabaseLogin({
 
   async function exchange(accessToken: string, activeEpoch: number) {
     if (!mounted.current || activeEpoch !== epoch.current) return;
-    await api("/api/admin/supabase/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
-      body: JSON.stringify({ accessToken }),
-    });
+    // Retain a copy in memory only (never storage) for step-up verification on
+    // sensitive actions; the server requires it per operator.* / settings write.
+    setStepUpToken(accessToken);
+    await api(
+      verifyOnly ? "/api/admin/supabase/verify" : "/api/admin/supabase/session",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
+        body: JSON.stringify({ accessToken }),
+      }
+    );
+    if (!mounted.current || activeEpoch !== epoch.current) {
+      accessToken = "";
+      return;
+    }
+    if (onVerified) {
+      try {
+        await onVerified(accessToken);
+      } finally {
+        accessToken = "";
+      }
+    }
     accessToken = "";
     if (!mounted.current || activeEpoch !== epoch.current) return;
     client.current?.auth.stopAutoRefresh();

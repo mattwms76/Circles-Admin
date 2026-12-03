@@ -79,7 +79,7 @@ export async function findDurableAdminSession(
       source_user.id::text AS source_user_id, source_user.role::text AS source_role
      FROM circles_admin.sessions s
      JOIN circles_admin.operators o ON o.id = s.operator_id
-     LEFT JOIN circles_app.users source_user ON source_user."openId" = o.open_id
+     LEFT JOIN circles_app.users source_user ON source_user.id = circles_admin.source_user_id_for_open_id(o.open_id)
      WHERE s.fingerprint = $1
        AND o.open_id = $2
        AND s.app_id = $3
@@ -119,15 +119,37 @@ export async function revokeDurableAdminSessions(
   );
 }
 
+/** How often a read is allowed to rewrite the operator's last-active time. */
+export const OPERATOR_ACTIVE_THROTTLE_MS = 60_000;
+
+/**
+ * Records operator activity, at most once a minute per operator.
+ *
+ * This used to write on every authenticated request, which row-locked the
+ * operator for the whole request: parallel tabs queued behind each other and a
+ * lock timeout surfaced to the user as a spurious "session is no longer
+ * authorized" that looked like a logout. The throttle turns that into a rare,
+ * bounded write.
+ *
+ * It is also best-effort: last-active is an audit nicety, never an authorization
+ * fact, so a failure here must not fail authentication.
+ */
 export async function markOperatorActive(
   client: AdminQueryClient,
   operatorId: string,
   now = new Date()
 ): Promise<void> {
-  await client.query(
-    `UPDATE circles_admin.operators SET last_active_at = $2 WHERE id = $1::uuid AND status = 'active'`,
-    [operatorId, now]
-  );
+  try {
+    await client.query(
+      `UPDATE circles_admin.operators SET last_active_at = $2
+        WHERE id = $1::uuid AND status = 'active'
+          AND (last_active_at IS NULL
+               OR last_active_at < $2::timestamptz - $3::interval)`,
+      [operatorId, now, `${OPERATOR_ACTIVE_THROTTLE_MS} milliseconds`]
+    );
+  } catch {
+    // Never let telemetry decide whether an operator is authenticated.
+  }
 }
 
 export function requireAdminPool(): AdminTransactionalPool {

@@ -1,18 +1,39 @@
-import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
 import path from "path";
+import { defineConfig } from "vitest/config";
 
 const templateRoot = path.resolve(import.meta.dirname);
 
+const alias = {
+  "@": path.resolve(templateRoot, "client", "src"),
+  "@shared": path.resolve(templateRoot, "shared"),
+};
+
 export default defineConfig({
   root: templateRoot,
-  resolve: {
-    alias: {
-      "@": path.resolve(templateRoot, "client", "src"),
-      "@shared": path.resolve(templateRoot, "shared"),
-    },
-  },
+  resolve: { alias },
   test: {
-    environment: "node",
-    include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
+    projects: [
+      {
+        resolve: { alias },
+        test: {
+          name: "server",
+          environment: "node",
+          include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
+        },
+      },
+      {
+        // Client components and pages: rendered in jsdom so behaviour, not
+        // source text, is what the test asserts.
+        plugins: [react()],
+        resolve: { alias },
+        test: {
+          name: "client",
+          environment: "jsdom",
+          include: ["client/**/*.test.ts", "client/**/*.test.tsx"],
+          setupFiles: [path.resolve(templateRoot, "client", "test-setup.ts")],
+        },
+      },
+    ],
   },
 });

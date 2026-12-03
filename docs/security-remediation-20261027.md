@@ -182,7 +182,7 @@ Unused browser debug collector, HTML injection and unbounded log-ingest/file-wri
 
 **Verified:** In-process Vite plus clean temporary production-build regression passes; no collector asset is emitted.
 
-**Source:** `vite.config.ts`, `client/public/__manus__/debug-collector.js deleted`.
+**Source:** `vite.config.ts`, `client/public/admin-assets/debug-collector.js deleted`.
 
 ### DB-OPS-04 — Eleven selected source constraints remain NOT VALID
 

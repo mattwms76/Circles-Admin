@@ -12,7 +12,9 @@ import {
 import userEvent from "@testing-library/user-event";
 
 const adminState = vi.hoisted(() => ({ current: null as any }));
-const apiMock = vi.hoisted(() => vi.fn());
+// The real api() is async; a mock returning undefined makes any component that
+// chains off it throw inside a render effect.
+const apiMock = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock("@/admin/useAdmin", () => ({
   api: apiMock,
@@ -139,6 +141,9 @@ function setAdmin(mode: "demo" | "live" = "demo") {
     resetDemo: vi.fn(),
     setDemoRole: vi.fn(),
     switchDemo: vi.fn(),
+    pendingStepUp: null,
+    dismissStepUp: vi.fn(),
+    retryStepUp: vi.fn(),
   };
   return { data, logout };
 }
@@ -467,6 +472,7 @@ describe("audit workflow regressions", () => {
         data,
         search: "",
         onAction: async () => {},
+        refresh: async () => {},
       })
     );
     await user.click(
@@ -488,6 +494,7 @@ describe("audit workflow regressions", () => {
         data: createDemo(),
         search: "",
         onAction: async () => {},
+        refresh: async () => {},
       })
     );
     const opener = screen.getAllByRole("button", { name: "View" })[0];
@@ -504,6 +511,7 @@ describe("audit workflow regressions", () => {
         data,
         search: "",
         onAction: async () => {},
+        refresh: async () => {},
       })
     );
     expect(
@@ -527,8 +535,34 @@ it("preserves a report deep link through initial view setup", async () => {
       data: createDemo(),
       search: "",
       onAction: async () => {},
+      refresh: async () => {},
     })
   );
   const dialog = await screen.findByRole("dialog", { name: "Report review" });
   expect(within(dialog).getAllByText("Sofia Rivera").length).toBeGreaterThan(0);
+});
+
+it("shows the keyboard cursor in the reports queue with a visible focused row", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState({}, "", "/reports");
+  render(
+    React.createElement(Operations, {
+      page: "reports",
+      data: createDemo(),
+      search: "",
+      onAction: async () => {},
+      refresh: async () => {},
+    })
+  );
+  const queue = screen.getByRole("group", {
+    name: /Reports queue/,
+  });
+  expect(document.querySelector("tr.row-focused")).toBeNull();
+  queue.focus();
+  await user.keyboard("{ArrowDown}");
+  const focusedRow = document.querySelector("tr.row-focused");
+  expect(focusedRow).not.toBeNull();
+  expect(focusedRow!.querySelector('input[type="checkbox"]')).not.toBeNull();
+  await user.keyboard("{Escape}");
+  expect(document.querySelector("tr.row-focused")).toBeNull();
 });

@@ -11,13 +11,6 @@ export type PageKey =
   | "audit"
   | "settings"
   | "data";
-export type EntityKind =
-  | "user"
-  | "circle"
-  | "post"
-  | "report"
-  | "stream"
-  | "operator";
 export interface AdminActor {
   id: string;
   name: string;
@@ -70,9 +63,24 @@ export interface AdminPost {
   text: string;
   image: string;
   kind: "text" | "photo" | "video";
+  /** Content surface: permanent post or 24-hour story. */
+  surface?: "post" | "story";
   circle: string;
   circleId: string | null;
   status: "published" | "removed";
+  /**
+   * Removal hold (shared/removal-hold.ts). Set while `status` is "removed":
+   * when it was removed, when the hold ends, and when it was permanently
+   * deleted (then the text and media are gone and only the record remains).
+   */
+  removedAt?: string;
+  purgeAfter?: string;
+  purgedAt?: string | null;
+  /** An appeal against the removal is pending; the hold lasts until decided. */
+  appealPending?: boolean;
+  /** Who removed it. An author's own deletion is never restorable. */
+  removalSource?:
+    "admin" | "circle_moderation" | "moderator_removed" | "author_deleted";
   likes: number;
   comments: number;
   createdAt: string;
@@ -97,7 +105,7 @@ export interface AdminStream {
   host: string;
   circle: string;
   image: string;
-  status: "live" | "ended";
+  status: "live" | "scheduled" | "ended";
   viewers: number;
   startedAt: string;
   /** Current readiness and fresh host lease; not a historical status rewrite. */
@@ -112,15 +120,33 @@ export interface AdminOperator {
   status: "active" | "revoked";
   lastActiveAt: string;
 }
+/** Source or control-plane entity an audit row acted on. */
+export type AuditTargetKind =
+  | "user"
+  | "circle"
+  | "post"
+  | "report"
+  | "stream"
+  | "operator"
+  | "moderation_case"
+  | "settings";
+
 export interface AuditEntry {
   id: string;
   actor: string;
   actorRole: AdminRole;
   action: string;
+  /** The target's kind (for example "post"). Named `target` for historical reasons. */
   target: string;
   targetId: string;
   note: string;
   createdAt: string;
+  /**
+   * Whether the target still exists. Audit rows outlive their targets, so the
+   * console must be able to say "this record was deleted" instead of offering a
+   * link that dead-ends. Undefined when the kind has no existence check.
+   */
+  targetExists?: boolean;
 }
 export interface AnalyticsPoint {
   date: string;

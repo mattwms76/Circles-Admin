@@ -14,13 +14,16 @@ export interface SignInAdmissionOptions {
 }
 
 export type SignInAdmission =
-  | { ok: true; release: () => void }
-  | { ok: false; retryAfterSeconds: number };
+  { ok: true; release: () => void } | { ok: false; retryAfterSeconds: number };
 
 /**
  * Bounds provider-token exchange before any outbound Auth request.
  * X-Forwarded-For is ignored unless the deployment explicitly trusts a proxy.
- * The outer admission middleware always retains its independent socket budget.
+ * When trusted, the RIGHTMOST entry is used: it is the one the trusted proxy
+ * itself recorded for the immediate peer. Client-supplied entries accumulate
+ * on the left of an appending chain and are spoofable, so the first entry is
+ * never trusted. The outer admission middleware always retains its
+ * independent socket budget.
  */
 export function clientAddress(
   req: Pick<Request, "socket" | "get">,
@@ -28,9 +31,10 @@ export function clientAddress(
 ): string {
   const remote = req.socket?.remoteAddress || "unknown";
   if (env.CIRCLES_ADMIN_TRUSTED_PROXY !== "true") return remote;
-  const first = req.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-  if (!/^[0-9a-fA-F:.]+$/.test(first) || first.length > 64) return remote;
-  return first;
+  const entries = req.get("x-forwarded-for")?.split(",") ?? [];
+  const last = (entries[entries.length - 1] ?? "").trim();
+  if (!/^[0-9a-fA-F:.]+$/.test(last) || last.length > 64) return remote;
+  return last;
 }
 
 function positiveInteger(value: number, name: string): number {

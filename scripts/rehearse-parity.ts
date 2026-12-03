@@ -16,7 +16,7 @@ import type { NativeAction } from "../shared/parity";
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only a disposable rehearsal socket is accepted.");
-const appId = process.env.MANUS_PROJECT_ID ?? "";
+const appId = process.env.CIRCLES_ADMIN_APP_ID ?? "";
 if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
   throw new Error(
     "The native source-parity rehearsal requires the app-bound PostgreSQL 17 fixture."

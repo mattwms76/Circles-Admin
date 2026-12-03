@@ -132,7 +132,7 @@ function requestBody(action: (typeof actions)[number]) {
 
 function successfulNativeResponder(sql: string): Row[] {
   if (sql.includes("FROM circles_admin.operators o")) {
-    return [{ id: actor.operatorId }];
+    return [{ id: actor.operatorId, role: actor.role }];
   }
   if (sql.includes("FROM circles_admin.audit")) return [];
   if (sql.includes("circles_admin.native_")) return [{}];
@@ -140,7 +140,7 @@ function successfulNativeResponder(sql: string): Row[] {
 }
 
 beforeEach(() => {
-  vi.stubEnv("MANUS_PROJECT_ID", OWN_APP_ID);
+  vi.stubEnv("CIRCLES_ADMIN_APP_ID", OWN_APP_ID);
 });
 
 afterEach(() => {
@@ -221,7 +221,7 @@ describe("native application binding", () => {
       .digest("hex");
     const { pool, client } = poolFor(sql => {
       if (sql.includes("FROM circles_admin.operators o")) {
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       }
       if (sql.includes("FROM circles_admin.audit")) {
         return [
@@ -260,7 +260,7 @@ describe("native application binding", () => {
   });
 
   it("fails closed before connecting when the server has no application ID", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", "");
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", "");
     const { pool, client } = poolFor(() => []);
 
     await expect(
@@ -282,7 +282,7 @@ describe("native application binding", () => {
   it("maps a native forbidden response without exposing database error text", async () => {
     const { pool } = poolFor(sql => {
       if (sql.includes("FROM circles_admin.operators o")) {
-        return [{ id: actor.operatorId }];
+        return [{ id: actor.operatorId, role: actor.role }];
       }
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("native_profile_correct")) {

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
-import { applyDemoAction, createDemo } from "./demo";
+import { setStepUpToken, stepUpHeaders } from "./step-up";
+import { STEP_UP_MESSAGES } from "@shared/const";
+import { applyDemoAction, createDemo, purgeDemoHolds } from "./demo";
+
+import { isAdminSnapshotShape, SNAPSHOT_SHAPE_MESSAGE } from "./snapshot-shape";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
-const LEGACY_AUTH_STORAGE_KEY = "manus-cookie";
 export const LOGOUT_REVOCATION_TIMEOUT_MS = 5_000;
 
 function demoStorage(): Storage | null {
@@ -18,8 +21,7 @@ function demoStorage(): Storage | null {
 function loadDemo(): AdminSnapshot {
   try {
     const storage = demoStorage();
-    const raw =
-      storage?.getItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
+    const raw = storage?.getItem(STORAGE_KEY) ?? null;
     if (raw) {
       const value = JSON.parse(raw);
       if (
@@ -38,7 +40,9 @@ function loadDemo(): AdminSnapshot {
         value.settings &&
         value.totals
       )
-        return value;
+        // Saved demos predate or outlive holds: start missing holds and run
+        // the demo purge so expired holds read as permanently deleted.
+        return purgeDemoHolds(value);
     }
   } catch {
     /* Use fresh isolated sample data when browser storage is unavailable. */
@@ -46,16 +50,7 @@ function loadDemo(): AdminSnapshot {
   return createDemo();
 }
 
-function removeLegacyAuthStorage() {
-  try {
-    sessionStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-  } catch {
-    /* Cookie authentication remains available when browser storage is blocked. */
-  }
-}
-
 function clearLocalAdminWorkspace() {
-  removeLegacyAuthStorage();
   try {
     demoStorage()?.removeItem(STORAGE_KEY);
   } catch {
@@ -76,6 +71,39 @@ export function authHeaders(): Record<string, string> {
   return {};
 }
 
+/** Carries the HTTP status so callers can react to auth loss rather than parse strings. */
+export class AdminApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "AdminApiError";
+    this.status = status;
+  }
+}
+
+/**
+ * Sign-in endpoints answer 401 for bad credentials; that is a login failure, not
+ * an expired session, so it must not tear down a working workspace.
+ */
+function isSignInPath(path: string): boolean {
+  return path.startsWith("/api/admin/supabase/");
+}
+
+const sessionExpiredListeners = new Set<() => void>();
+
+/**
+ * Notifies every mounted workspace that the durable session is gone. A single
+ * central signal keeps every panel consistent: one expired session clears the
+ * live workspace once and reopens sign-in, instead of each panel rendering
+ * "authentication required" over data that can no longer be trusted.
+ */
+export function onAdminSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {}
@@ -88,10 +116,21 @@ export async function api<T>(
   const result = await res
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
-  if (!res.ok)
-    throw new Error(
-      result.error || result.message || `Request failed (${res.status}).`
+  if (!res.ok) {
+    const message =
+      result.error || result.message || `Request failed (${res.status}).`;
+    // A 401 is one of two very different things: a dead session, or a refusal
+    // that asks for fresh re-verification. Only the former invalidates the
+    // workspace; treating step-up rejections as expiry would sign operators
+    // out mid-action.
+    const stepUpRefusal = (STEP_UP_MESSAGES as readonly string[]).includes(
+      message
     );
+    if (res.status === 401 && !isSignInPath(path) && !stepUpRefusal) {
+      for (const listener of [...sessionExpiredListeners]) listener();
+    }
+    throw new AdminApiError(message, res.status);
+  }
   return result;
 }
 
@@ -102,11 +141,37 @@ export function useAdmin() {
   const epoch = useRef(0);
   const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [pendingStepUp, setPendingStepUp] = useState<AdminAction | null>(null);
+  // Mirror for the retry callback so a re-verification never replays a stale
+  // action after the component re-rendered.
+  const stepUpAction = useRef<AdminAction | null>(null);
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
     enforcementReady?: boolean;
   }>({ configured: false, message: "Checking live connection…" });
+
+  // One expired session clears the trusted workspace exactly once. Panels would
+  // otherwise keep rendering stale live data indefinitely with no route back.
+  useEffect(
+    () =>
+      onAdminSessionExpired(() => {
+        epoch.current++;
+        for (const controller of pendingRequests.current) controller.abort();
+        pendingRequests.current.clear();
+        clearLocalAdminWorkspace();
+        setStepUpToken(null);
+        const next = createDemo();
+        current.current = next;
+        setData(next);
+        setBusy(false);
+        setSessionExpired(true);
+      }),
+    []
+  );
+
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
 
   const beginRequest = useCallback(() => {
     const controller = new AbortController();
@@ -125,7 +190,6 @@ export function useAdmin() {
 
   useEffect(() => {
     // Remove the retired Preview compatibility marker before any admin traffic.
-    removeLegacyAuthStorage();
     const controller = beginRequest();
     void api<typeof status>("/api/admin/status", { signal: controller.signal })
       .then(next => {
@@ -168,6 +232,22 @@ export function useAdmin() {
     }
   };
 
+  // A retry after a network error must replay the SAME request id, or the
+  // server treats it as a new action and can apply it twice. The id is reused
+  // while the payload is identical and regenerated once it changes.
+  const requestIdRef = useRef<{ signature: string; requestId: string } | null>(
+    null
+  );
+  const requestIdFor = (action: AdminAction) => {
+    const signature = JSON.stringify(action);
+    if (requestIdRef.current?.signature !== signature)
+      requestIdRef.current = {
+        signature,
+        requestId: crypto.randomUUID(),
+      };
+    return requestIdRef.current.requestId;
+  };
+
   const onAction = useCallback(
     async (action: AdminAction) => {
       if (current.current.connection.mode === "demo") {
@@ -189,27 +269,63 @@ export function useAdmin() {
           headers: {
             "Content-Type": "application/json",
             "x-circles-admin": "1",
-            "x-request-id": crypto.randomUUID(),
+            "x-request-id": requestIdFor(action),
+            ...stepUpHeaders(),
           },
           body: JSON.stringify(action),
         });
         const next = await api<AdminSnapshot>("/api/admin/snapshot", {
           signal: controller.signal,
         });
+        if (!isAdminSnapshotShape(next))
+          throw new Error(SNAPSHOT_SHAPE_MESSAGE);
         if (activeEpoch === epoch.current) {
           current.current = next;
           setData(next);
+          requestIdRef.current = null;
           toast.success("Administrator action recorded");
         }
       } catch (error) {
         if (activeEpoch !== epoch.current || controller.signal.aborted) return;
-        toast.error((error as Error).message);
+        if (
+          STEP_UP_MESSAGES.includes(
+            (error as Error).message as (typeof STEP_UP_MESSAGES)[number]
+          )
+        ) {
+          // The server demands fresh re-verification for this sensitive
+          // action. Keep it pending: the re-verification dialog retries it
+          // with a newly captured provider token. Nothing is persisted.
+          stepUpAction.current = action;
+          setPendingStepUp(action);
+          toast.warning(
+            "Re-verification required. Sign in again to confirm this action."
+          );
+        } else {
+          toast.error((error as Error).message);
+        }
         throw error;
       } finally {
         finishRequest(controller);
       }
     },
     [beginRequest, finishRequest]
+  );
+
+  const dismissStepUp = useCallback(() => {
+    stepUpAction.current = null;
+    setPendingStepUp(null);
+  }, []);
+
+  const retryStepUp = useCallback(
+    async (freshToken: string) => {
+      const action = stepUpAction.current;
+      if (!action) return;
+      stepUpAction.current = null;
+      setPendingStepUp(null);
+      setStepUpToken(freshToken);
+      await onAction(action);
+    },
+    [onAction]
   );
 
   const connectLive = useCallback(async () => {
@@ -222,6 +338,7 @@ export function useAdmin() {
       const next = await api<AdminSnapshot>("/api/admin/snapshot", {
         signal: controller.signal,
       });
+      if (!isAdminSnapshotShape(next)) throw new Error(SNAPSHOT_SHAPE_MESSAGE);
       if (activeEpoch === epoch.current) {
         current.current = next;
         setData(next);
@@ -277,6 +394,7 @@ export function useAdmin() {
     abortPendingRequests();
     setBusy(false);
     clearLocalAdminWorkspace();
+    setStepUpToken(null);
     const next = createDemo();
     current.current = next;
     setData(next);
@@ -314,11 +432,16 @@ export function useAdmin() {
     onAction,
     status,
     busy,
+    sessionExpired,
+    clearSessionExpired,
     connectLive,
     switchDemo,
     resetDemo,
     setDemoRole,
     refresh,
     logout,
+    pendingStepUp,
+    dismissStepUp,
+    retryStepUp,
   };
 }

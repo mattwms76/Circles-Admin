@@ -91,4 +91,4 @@ The test mock intentionally does **not** exercise a real Supabase account, MFA p
 
 - `client/src/index.css` is parent-owned. This unit deliberately did not edit it; the parent may append visual styles for `.chart-data-disclosure` while retaining its semantic native disclosure/table behavior and the existing coral/porcelain system.
 - The parent owns final combined TypeScript, full-suite, formatting, build, and integration verification. This unit ran only the focused Vitest file and did not run a production build or full test suite.
-- Browser assistive-technology/device verification, real Manus/Supabase MFA, and production/native/mobile validation remain open and are not certified by the jsdom tests.
+- Browser assistive-technology/device verification, real Circles Admin/Supabase MFA, and production/native/mobile validation remain open and are not certified by the jsdom tests.
