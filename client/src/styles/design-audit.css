@@ -39,6 +39,25 @@
   accent-color: #c2452f;
 }
 
+:root.dark .chunk-error {
+  border-color: #5a2f27;
+  background: #2a1d1a;
+  color: #f1c9bf;
+}
+:root.dark .btn-danger-quiet {
+  background: transparent;
+  border-color: #6b3328;
+  color: #f19a88;
+}
+:root.dark .btn-danger-quiet:hover:not(:disabled) {
+  background: #2a1d1a;
+  border-color: #8c4535;
+}
+:root.dark .btn-danger-quiet:disabled {
+  color: #6f625f;
+  border-color: #3a302e;
+}
+
 @media (max-width: 760px) {
   /* Touch targets: 44px for buttons, tabs and toolbar icons on touch widths. */
   .btn,
@@ -104,7 +123,7 @@
     column-gap: 12px;
     row-gap: 8px;
     padding: 14px 16px;
-    border-bottom: 1px solid #f0f2e9;
+    border-bottom: 1px solid var(--border-subtle);
   }
   .responsive-table tbody tr:last-child {
     border-bottom: none;
@@ -156,7 +175,7 @@
   .responsive-table td[data-label]::before {
     content: attr(data-label);
     flex: 0 0 88px;
-    color: #56634e;
+    color: var(--muted-foreground);
     font-size: 12px;
     font-weight: 600;
   }
