@@ -24,6 +24,25 @@ import {
 } from "./shared";
 import { RecordHistory } from "@/admin/RecordHistory";
 
+type SelectableUser = {
+  id: string;
+  role: string;
+  status: string;
+};
+
+/** Why a row cannot be selected for bulk actions, or null when it can. */
+function rowLockReason(
+  user: SelectableUser,
+  isSelf: boolean,
+  canChange: boolean
+): string | null {
+  if (isSelf) return "You cannot change your own account in bulk";
+  if (user.role === "admin") return "Admin accounts are changed one at a time";
+  if (user.status !== "active") return "Only active accounts can be selected";
+  if (!canChange) return "Your role cannot change users";
+  return null;
+}
+
 export function UsersPage({
   data,
   search,
@@ -215,7 +234,7 @@ export function UsersPage({
       {filtered.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th className="checkbox-cell">
@@ -233,6 +252,11 @@ export function UsersPage({
               <tbody>
                 {pageData.items.map(user => {
                   const isSelf = user.id === data.actor.id;
+                  const lockReason = rowLockReason(
+                    user,
+                    isSelf,
+                    canChangeUsers
+                  );
                   const selected = selectedIds.includes(user.id);
                   return (
                     <tr key={user.id}>
@@ -241,16 +265,12 @@ export function UsersPage({
                           aria-label={`Select ${user.name}`}
                           type="checkbox"
                           checked={selected}
-                          disabled={
-                            isSelf ||
-                            user.role === "admin" ||
-                            user.status !== "active" ||
-                            !canChangeUsers
-                          }
+                          disabled={lockReason !== null}
+                          title={lockReason ?? "Select for a bulk action"}
                           onChange={() => toggleSelection(user.id)}
                         />
                       </td>
-                      <td>
+                      <td className="primary-cell">
                         <button
                           className="person person-button"
                           type="button"
@@ -267,7 +287,7 @@ export function UsersPage({
                           </span>
                         </button>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Badge tone={toneForStatus(user.status)}>
                           {titleCase(user.status)}
                         </Badge>
@@ -279,14 +299,15 @@ export function UsersPage({
                             aria-label="Verified account"
                           >
                             <ShieldCheck aria-hidden="true" size={15} />
+                            <span className="verified-label">Verified</span>
                           </span>
                         ) : null}
                       </td>
-                      <td>
+                      <td data-label="Activity">
                         <span>{formatDate(user.lastActiveAt, true)}</span>
                         <small>Joined {formatDate(user.joinedAt)}</small>
                       </td>
-                      <td>
+                      <td data-label="Participation">
                         {user.posts} posts <span className="muted">·</span>{" "}
                         {user.circles} circles
                       </td>
@@ -366,7 +387,11 @@ export function UsersPage({
               </div>
             </div>
             <div className="divider" />
-            <RecordHistory targetKind="user" targetId={detail.id} />
+            <RecordHistory
+              targetKind="user"
+              targetId={detail.id}
+              live={data.connection.mode === "live"}
+            />
             {selfDetail ? (
               <p className="page-note">
                 You cannot change your own account from the administrator
