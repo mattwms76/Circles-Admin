@@ -264,7 +264,7 @@ async function requireCircleAuthority(
        JOIN circles_app.circles circle
          ON circle.id = membership."circleId"
       WHERE membership."circleId" = $1::int
-        AND source_user."openId" = $2::text
+        AND source_user.id = circles_admin.source_user_id_for_open_id($2::text)
         AND membership.role::text IN ('owner', 'moderator')
       LIMIT 1`,
     [circleId, openId]
@@ -319,7 +319,7 @@ async function cleanupClosedHandoffs(
             AND source_case.status = 'open'
         ) OR (handoff.circle_id = $1::int AND NOT EXISTS (
           SELECT 1 FROM circles_admin.operators assignee
-          JOIN circles_app.users assignee_source ON assignee_source."openId" = assignee.open_id
+          JOIN circles_app.users assignee_source ON assignee_source.id = circles_admin.source_user_id_for_open_id(assignee.open_id)
           JOIN circles_app.memberships assignee_membership ON assignee_membership."userId" = assignee_source.id
           WHERE assignee.id = handoff.assignee_operator_id
             AND assignee.status = 'active' AND assignee.role <> 'analyst'
@@ -399,7 +399,7 @@ export async function loadReviewHandoffs(
          LEFT JOIN circles_admin.operators assignee
            ON assignee.id = handoff.assignee_operator_id
          LEFT JOIN circles_app.users assignee_source
-           ON assignee_source."openId" = assignee.open_id
+           ON assignee_source.id = circles_admin.source_user_id_for_open_id(assignee.open_id)
          LEFT JOIN circles_app.memberships assignee_membership
            ON assignee_membership."circleId" = source_case."circleId"
           AND assignee_membership."userId" = assignee_source.id

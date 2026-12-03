@@ -653,7 +653,7 @@ export function registerAdminRoutes(app: Express): void {
   });
 
   app.post("/api/admin/logout", async (req, res) => {
-    if (!applyAllowedOrigin(req, res) || req.get("x-circles-admin") !== "1") {
+    if (!actionRequestIsSafe(req, res)) {
       noStore(res)
         .status(403)
         .json({ error: "Administrative request was not accepted" });
