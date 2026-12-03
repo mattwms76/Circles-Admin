@@ -54,6 +54,24 @@ export function ReviewHandoffsPanel({
   );
   const [bulkBusy, setBulkBusy] = React.useState(false);
   const [bulkNote, setBulkNote] = React.useState("");
+  // Empty means "claim for me"; a teammate id means "assign to them".
+  const [assignee, setAssignee] = React.useState("");
+
+  // Teammates who could be handed a case: active, non-analyst reviewers who are
+  // not the current operator. The server re-checks each one, so this list only
+  // narrows the choice; it does not grant anything.
+  const teammates = React.useMemo(
+    () =>
+      (data.team ?? []).filter(
+        member =>
+          member.status === "active" &&
+          (member.role === "owner" ||
+            member.role === "admin" ||
+            member.role === "moderator") &&
+          member.id !== data.actor.operatorId
+      ),
+    [data.team, data.actor.operatorId]
+  );
 
   const load = React.useCallback(
     async (requestIdentity = identity) => {
@@ -163,6 +181,7 @@ export function ReviewHandoffsPanel({
           circleId,
           caseIds: [...selectedCases],
           batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          ...(assignee ? { assigneeOperatorId: assignee } : {}),
         }),
       });
       if (identityRef.current !== requestIdentity) return;
@@ -170,12 +189,13 @@ export function ReviewHandoffsPanel({
         row => row.status !== "applied" && row.reason
       );
       setBulkNote(
-        `Claimed ${response.applied}` +
+        `${assignee ? "Assigned" : "Claimed"} ${response.applied}` +
           (response.skipped ? `, skipped ${response.skipped}` : "") +
           (response.failed ? `, failed ${response.failed}` : "") +
           (firstSkip?.reason ? `. First skip: ${firstSkip.reason}` : ".")
       );
       setSelectedCases(new Set());
+      setAssignee("");
       await onResolved?.();
       if (identityRef.current !== requestIdentity) return;
       await load(requestIdentity);
@@ -188,6 +208,7 @@ export function ReviewHandoffsPanel({
   }, [
     circleId,
     data.connection.mode,
+    assignee,
     identity,
     load,
     onResolved,
@@ -292,6 +313,31 @@ export function ReviewHandoffsPanel({
               <span className="muted">
                 Claiming is advisory and reversible; release a claim any time.
               </span>
+              {teammates.length === 0 ? (
+                <span className="muted">
+                  {data.actor.role === "owner" || data.actor.role === "admin"
+                    ? "No other active reviewers in this console."
+                    : "Assigning to a teammate needs an owner or admin. You can still claim these cases yourself."}
+                </span>
+              ) : null}
+              {teammates.length > 0 ? (
+                <label className="bulk-assign">
+                  <span className="sr-only">Assign selected cases to</span>
+                  <select
+                    className="input"
+                    value={assignee}
+                    disabled={bulkBusy}
+                    onChange={event => setAssignee(event.target.value)}
+                  >
+                    <option value="">Claim for me</option>
+                    {teammates.map(member => (
+                      <option key={member.id} value={member.id}>
+                        Assign to {member.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               <button
                 className="btn btn-primary"
                 type="button"
@@ -301,7 +347,7 @@ export function ReviewHandoffsPanel({
                 {bulkBusy ? (
                   <LoaderCircle className="spin" aria-hidden="true" size={16} />
                 ) : null}
-                Claim selected
+                {assignee ? "Assign selected" : "Claim selected"}
               </button>
               <button
                 className="btn btn-ghost"

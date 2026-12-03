@@ -338,7 +338,7 @@ export function ReportsPage({
               aria-expanded={showHotkeys}
               onClick={() => setShowHotkeys(current => !current)}
             >
-              Keyboard shortcuts (?)
+              <kbd>?</kbd> Keyboard shortcuts
             </button>
             {showHotkeys ? (
               <ul className="hotkey-hint-list">
