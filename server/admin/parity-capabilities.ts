@@ -8,6 +8,11 @@ type FunctionContract = {
   name: string;
   argtypes: string;
   runtimeCallable: boolean;
+  /**
+   * Optional contracts belong to a prepared artifact that may not be installed
+   * yet. Absent is fine; present must match the sealed executor contract.
+   */
+  optional?: boolean;
 };
 
 const RUNTIME_ROLE = "circles_admin_runtime";
@@ -19,6 +24,7 @@ const MAX_EXECUTOR_OWNED_FUNCTION_ROWS = 32;
 const MAX_RELATION_ROWS = 512;
 const MAX_POLICY_ROWS = 64;
 const MAX_ROLE_EDGE_ROWS = 64;
+const REMOVAL_HOLD_READ_ROUTINE = "native_post_removal_hold";
 
 const FUNCTION_CONTRACTS: readonly FunctionContract[] = [
   {
@@ -85,7 +91,39 @@ const FUNCTION_CONTRACTS: readonly FunctionContract[] = [
     argtypes: "uuid, text, text, text, text, integer, integer",
     runtimeCallable: true,
   },
+  // Removal hold (integration/prepared-removal-hold-20261203).
+  {
+    name: "native_post_restore",
+    argtypes: "uuid, text, text, text, uuid, text, text, integer",
+    runtimeCallable: true,
+    optional: true,
+  },
+  {
+    name: REMOVAL_HOLD_READ_ROUTINE,
+    argtypes: "integer",
+    runtimeCallable: true,
+    optional: true,
+  },
 ] as const;
+
+const REMOVAL_HOLD_ROUTINES = FUNCTION_CONTRACTS.filter(
+  contract => contract.optional === true
+).map(contract => contract.name);
+
+/**
+ * Executor table access the removal-hold artifact adds. Approved only while
+ * its routines are installed, and then required; without them it is drift.
+ */
+const REMOVAL_HOLD_TABLE_SELECT = new Set<string>([
+  "circles_app.contentTakedowns",
+  "circles_app.moderationAppeals",
+]);
+const REMOVAL_HOLD_TABLE_INSERT = new Set<string>([
+  "circles_app.contentTakedowns",
+]);
+const REMOVAL_HOLD_TABLE_DELETE = new Set<string>([
+  "circles_app.contentTakedowns",
+]);
 
 const EXECUTOR_TABLE_SELECT = new Set<string>([
   "circles_admin.operators",
@@ -273,6 +311,7 @@ function functionIssues(rows: readonly Row[]): string[] {
     const exact = matches.filter(
       row => normalizedWhitespace(row.argtypes) === contract.argtypes
     );
+    if (contract.optional && matches.length === 0) continue;
     if (exact.length !== 1 || matches.length !== 1) {
       issues.push(
         `${contract.name}: required signature is missing or overloaded`
@@ -421,8 +460,37 @@ function privateRuntimeReadIssues(
   return [...new Set(issues)];
 }
 
-function relationIssues(rows: readonly Row[]): string[] {
+/** True when any removal-hold routine is present in circles_admin. */
+function removalHoldPresent(functionRows: readonly Row[]): boolean {
+  return functionRows.some(row =>
+    REMOVAL_HOLD_ROUTINES.includes(String(row.proname))
+  );
+}
+
+function removalHoldCompletenessIssues(functionRows: readonly Row[]): string[] {
+  if (!removalHoldPresent(functionRows)) return [];
+  const missing = REMOVAL_HOLD_ROUTINES.filter(
+    name => !functionRows.some(row => String(row.proname) === name)
+  );
+  return missing.length > 0
+    ? ["Removal hold routines are only partly installed"]
+    : [];
+}
+
+function relationIssues(rows: readonly Row[], removalHold = false): string[] {
   const issues: string[] = [];
+  const tableSelect = new Set([
+    ...EXECUTOR_TABLE_SELECT,
+    ...(removalHold ? REMOVAL_HOLD_TABLE_SELECT : []),
+  ]);
+  const tableInsert = new Set([
+    ...EXECUTOR_TABLE_INSERT,
+    ...(removalHold ? REMOVAL_HOLD_TABLE_INSERT : []),
+  ]);
+  const tableDelete = new Set([
+    ...EXECUTOR_TABLE_DELETE,
+    ...(removalHold ? REMOVAL_HOLD_TABLE_DELETE : []),
+  ]);
   const relationRows = new Map<string, Row[]>();
   for (const row of rows) {
     const key = relationKey(row.schema_name, row.table_name);
@@ -431,10 +499,10 @@ function relationIssues(rows: readonly Row[]): string[] {
     relationRows.set(key, existing);
   }
 
-  for (const relation of EXECUTOR_TABLE_SELECT) {
+  for (const relation of tableSelect) {
     issues.push(...issueForRequiredPrivilege(rows, relation, "table_select"));
   }
-  for (const relation of EXECUTOR_TABLE_INSERT) {
+  for (const relation of tableInsert) {
     issues.push(...issueForRequiredPrivilege(rows, relation, "table_insert"));
   }
   for (const [relation, columns] of EXECUTOR_COLUMN_INSERT) {
@@ -444,7 +512,7 @@ function relationIssues(rows: readonly Row[]): string[] {
       );
     }
   }
-  for (const relation of EXECUTOR_TABLE_DELETE) {
+  for (const relation of tableDelete) {
     issues.push(...issueForRequiredPrivilege(rows, relation, "table_delete"));
   }
 
@@ -476,14 +544,14 @@ function relationIssues(rows: readonly Row[]): string[] {
     for (const row of available) {
       const column = String(row.column_name);
       const allowedSelect =
-        EXECUTOR_TABLE_SELECT.has(relation) ||
+        tableSelect.has(relation) ||
         EXECUTOR_COLUMN_SELECT.get(relation)?.has(column) === true;
       const allowedUpdate =
         EXECUTOR_COLUMN_UPDATE.get(relation)?.has(column) === true;
-      const allowedTableInsert = EXECUTOR_TABLE_INSERT.has(relation);
+      const allowedTableInsert = tableInsert.has(relation);
       const allowedColumnInsert =
         EXECUTOR_COLUMN_INSERT.get(relation)?.has(column) === true;
-      const allowedDelete = EXECUTOR_TABLE_DELETE.has(relation);
+      const allowedDelete = tableDelete.has(relation);
 
       if (
         normalizedBoolean(row.executor_table_update) ||
@@ -867,7 +935,11 @@ export async function nativeCapabilityIssues(
       ...roleIssues(roleResult.rows[0]),
       ...roleEdgeIssues(roleEdgeResult.rows, roleResult.rows[0]),
       ...runtimeBoundary,
-      ...relationIssues(relationResult.rows),
+      ...removalHoldCompletenessIssues(functionResult.rows),
+      ...relationIssues(
+        relationResult.rows,
+        removalHoldPresent(functionResult.rows)
+      ),
       ...policyIssues(relationResult.rows, policyResult.rows),
     ];
     return [...new Set(issues)];
