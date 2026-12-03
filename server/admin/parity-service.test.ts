@@ -168,6 +168,18 @@ function sourceContractResponder(
       executable: true,
     }));
   }
+  // Default to fully bound: every app-bound routine signature resolves.
+  if (sql.includes("to_regprocedure")) {
+    const count = (values ?? []).length;
+    return [
+      Object.fromEntries(
+        Array.from({ length: count }, (_v, index) => [
+          `f${index}`,
+          "circles_admin.native_x",
+        ])
+      ),
+    ];
+  }
   return [];
 }
 
@@ -988,6 +1000,29 @@ describe("source parity status", () => {
     }
   });
 
+  it("refuses to report native writes ready when the app binding is not applied", async () => {
+    // The immutable baseline carries 10-argument routines; the server calls the
+    // 11-argument app-bound successors. Name-level executability matches both, so
+    // without the exact-signature check readiness claimed writes were ready while
+    // every native action failed at call time.
+    const { pool } = poolFor((sql, values) => {
+      if (sql.includes("to_regprocedure")) {
+        const count = (values ?? []).length;
+        return [
+          Object.fromEntries(
+            Array.from({ length: count }, (_v, index) => [`f${index}`, null])
+          ),
+        ];
+      }
+      return sourceContractResponder(sql, values);
+    });
+    const status = await sourceParityStatus(pool, actor);
+    expect(status.sourceWritesReady).toBe(false);
+    const issues = status.issues.join(" ");
+    expect(issues).toContain("native application binding is not applied");
+    expect(issues).toContain("004_native_application_binding.sql");
+  });
+
   it("reports contract drift without surfacing raw database errors", async () => {
     const { pool } = poolFor((sql, values) => {
       const rows = sourceContractResponder(sql, values);
@@ -1011,23 +1046,40 @@ describe("cursor pagination for the heaviest source tables", () => {
     postCount: 0,
     circleCount: 0,
   }));
-  const posts = Array.from({ length: USER_COUNT }, (_, index) => ({
-    id: 900 - index,
-    authorId: 1,
-    circleId: null,
-    text: `Post ${index + 1}`,
-    mediaType: null,
-    // Descending, one minute apart, with deliberate duplicate timestamps so the
-    // id tiebreaker in the keyset predicate is exercised.
-    createdAt: new Date(
-      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 2) * 60_000
-    ),
-    updatedAt: new Date(
-      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 2) * 60_000
-    ),
-    reactionCount: 0,
-    commentCount: 0,
-  }));
+  // Three posts share each millisecond, distinct at microsecond precision, so a page
+  // boundary can fall inside one millisecond. A cursor truncated to milliseconds
+  // therefore skips rows, which is what the keyset test must catch.
+  const POST_MICROS = [900_000, 500_000, 100_000];
+  const posts = Array.from({ length: USER_COUNT }, (_, index) => {
+    const createdAt = new Date(
+      Date.UTC(2026, 9, 1, 12) - Math.floor(index / 3) * 60_000
+    );
+    return {
+      id: 900 - index,
+      authorId: 1,
+      circleId: null,
+      text: `Post ${index + 1}`,
+      mediaType: null,
+      createdAt,
+      updatedAt: createdAt,
+      createdAtExact: `${createdAt.toISOString().slice(0, 19)}.${String(
+        POST_MICROS[index % 3]
+      ).padStart(6, "0")}Z`,
+      reactionCount: 0,
+      commentCount: 0,
+    };
+  });
+
+  /** Microsecond-precise instant of a canonical UTC text, in microseconds. */
+  function microsOf(value: unknown): number {
+    const text = String(value);
+    const fractional = /\.(\d{3})(\d{3})?Z$/.exec(text);
+    const seconds = Date.parse(`${text.slice(0, 19)}Z`);
+    const fraction = fractional
+      ? Number(fractional[1]) * 1_000 + Number(fractional[2] ?? "0")
+      : 0;
+    return seconds * 1_000 + fraction;
+  }
 
   function likeNeedle(pattern: unknown): string {
     return String(pattern).slice(1, -1).replace(/\\(.)/g, "$1").toLowerCase();
@@ -1077,10 +1129,11 @@ describe("cursor pagination for the heaviest source tables", () => {
             4,
             7
           ) as [string, number, number];
-          const anchor = new Date(anchorCreatedAt).getTime();
+          // Compare at the precision the column actually stores.
+          const anchor = microsOf(anchorCreatedAt);
           return filtered
             .filter(row => {
-              const time = row.createdAt.getTime();
+              const time = microsOf(row.createdAtExact);
               return time < anchor || (time === anchor && row.id < anchorId);
             })
             .slice(0, limit)

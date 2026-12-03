@@ -4,6 +4,18 @@ import { Badge } from "@/admin/ui";
 import { TABLES, policyFor, toneForClassification } from "./model";
 
 /**
+ * Splits an identifier such as `activityCirclePreferences` or `_dataMigrations`
+ * at camelCase and underscore boundaries, inserting `<wbr>` so long names wrap
+ * between words instead of mid-word in the narrow selector column.
+ */
+export function withWordBreaks(name: string): React.ReactNode[] {
+  const parts = name.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Za-z0-9]_)(?=[^_])/);
+  return parts.flatMap((part, index) =>
+    index === 0 ? [part] : [<wbr key={index} />, part]
+  );
+}
+
+/**
  * The captured-table index. It shows classification per table at a glance so an
  * operator knows which tables are even browsable before selecting one.
  */
@@ -44,7 +56,7 @@ export function TableSelector({
               aria-pressed={selectedTable === name}
             >
               <span>
-                <strong>{name}</strong>
+                <strong title={name}>{withWordBreaks(name)}</strong>
                 <small>
                   {table.columns.length} fields ·{" "}
                   {table.rls_enabled ? "RLS" : "No RLS"}

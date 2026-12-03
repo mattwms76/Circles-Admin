@@ -278,7 +278,7 @@ export function TeamPage({
       {rows.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th>Operator</th>
@@ -298,7 +298,7 @@ export function TeamPage({
                       operator.openId === data.actor.openId);
                   return (
                     <tr key={operator.id}>
-                      <td>
+                      <td className="primary-cell">
                         <span className="person">
                           <Avatar name={operator.name} size="small" />
                           <span>
@@ -309,7 +309,7 @@ export function TeamPage({
                           </span>
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Role">
                         <Badge
                           tone={
                             operator.role === "owner"
@@ -324,12 +324,14 @@ export function TeamPage({
                           {titleCase(operator.role)}
                         </Badge>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Badge tone={toneForStatus(operator.status)}>
                           {titleCase(operator.status)}
                         </Badge>
                       </td>
-                      <td>{formatDate(operator.lastActiveAt, true)}</td>
+                      <td data-label="Last active">
+                        {formatDate(operator.lastActiveAt, true)}
+                      </td>
                       <td className="action-cell">
                         <button
                           className="btn btn-ghost"
@@ -341,7 +343,7 @@ export function TeamPage({
                           Edit
                         </button>
                         <button
-                          className="btn btn-danger"
+                          className="btn btn-danger-quiet"
                           type="button"
                           disabled={
                             busy ||

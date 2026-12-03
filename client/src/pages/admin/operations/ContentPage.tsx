@@ -42,6 +42,7 @@ const ContentPage = ({
   const [status, setStatus] =
     React.useState<StatusFilter<AdminPost["status"]>>("all");
   const [kind, setKind] = React.useState<"all" | AdminPost["kind"]>("all");
+  const [surface, setSurface] = React.useState<"all" | "post" | "story">("all");
   const [page, setPage] = React.useState(1);
   const [detailId, setDetailId] = React.useState<string | null>(recordParam);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
@@ -49,6 +50,7 @@ const ContentPage = ({
     setQuery("");
     setStatus("all");
     setKind("all");
+    setSurface("all");
     setPage(1);
     setDetailId(null);
     setConfirmId(null);
@@ -61,6 +63,7 @@ const ContentPage = ({
         post =>
           (status === "all" || post.status === status) &&
           (kind === "all" || post.kind === kind) &&
+          (surface === "all" || (post.surface ?? "post") === surface) &&
           matches(
             `${search} ${query}`,
             post.author,
@@ -70,12 +73,12 @@ const ContentPage = ({
             post.status
           )
       ),
-    [data.posts, kind, query, search, status]
+    [data.posts, kind, query, search, status, surface]
   );
   const pageData = pageItems(filtered, page);
   const detail = data.posts.find(post => post.id === detailId) ?? null;
   const confirmPost = data.posts.find(post => post.id === confirmId) ?? null;
-  useResetPageOnChange(setPage, [query, search, status, kind]);
+  useResetPageOnChange(setPage, [query, search, status, kind, surface]);
   useCloseStaleDetail(detailId, detail, setDetailId);
   const canChange = can("post.status");
 
@@ -111,6 +114,18 @@ const ContentPage = ({
             <option value="text">Text</option>
             <option value="photo">Photo</option>
             <option value="video">Video</option>
+          </select>
+        </label>
+        <label className="filter-group">
+          <span className="sr-only">Content surface</span>
+          <select
+            className="input"
+            value={surface}
+            onChange={event => setSurface(event.target.value as typeof surface)}
+          >
+            <option value="all">Posts &amp; 24h stories</option>
+            <option value="post">Posts</option>
+            <option value="story">24h stories</option>
           </select>
         </label>
       </div>
@@ -183,7 +198,7 @@ const ContentPage = ({
                       Review
                     </button>
                     <button
-                      className={`btn ${post.status === "published" ? "btn-danger" : "btn-secondary"}`}
+                      className={`btn ${post.status === "published" ? "btn-danger-quiet" : "btn-secondary"}`}
                       type="button"
                       disabled={busy || !canChange}
                       onClick={() => setConfirmId(post.id)}
