@@ -171,7 +171,7 @@ try:
     check('all table/column ACLs and RLS flags unchanged',privilege_snapshot()==baseline_privileges)
     check('all policies unchanged by index creation',policies()==after_policies)
     (OUTPUT/'fixture-new-indexes.json').write_text(json.dumps(newindexes,indent=2)+'\n')
-    fixture_env=ENV|{'REHEARSAL_SOCKET':str(cluster),'VITE_APP_ID':'circles-admin-rehearsal','MANUS_PROJECT_ID':'circles-admin-rehearsal','REHEARSAL_OUTPUT_DIR':str(OUTPUT)}
+    fixture_env=ENV|{'REHEARSAL_SOCKET':str(cluster),'VITE_APP_ID':'circles-admin-rehearsal','CIRCLES_ADMIN_APP_ID':'circles-admin-rehearsal','REHEARSAL_OUTPUT_DIR':str(OUTPUT)}
     boundary=subprocess.run([str(NODE),str(REPO/'node_modules/tsx/dist/cli.mjs'),str(REPO/'scripts/rehearse-prepared-maintenance-catalog.ts')],cwd=REPO,text=True,capture_output=True,env=fixture_env,timeout=120)
     (OUTPUT/'fixture-contract-cli.log').write_text(boundary.stdout+boundary.stderr)
     check('legacy native seal is exact; the 74-index read contract is ready while the exact twelve uninstalled successor write gates remain fail-closed',boundary.returncode==0)

@@ -18,14 +18,14 @@ import type {
 const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal."))
   throw new Error("Only a disposable Unix-socket fixture is accepted");
-const appId = process.env.MANUS_PROJECT_ID ?? "";
+const appId = process.env.CIRCLES_ADMIN_APP_ID ?? "";
 if (process.env.REHEARSE_APP_BOUND_NATIVE !== "1" || !appId) {
   throw new Error(
     "The enhancement rehearsal requires the app-bound PostgreSQL 17 fixture."
   );
 }
 // Fixed synthetic cursor-encryption secret, only after the disposable-socket guard.
-process.env.MANUS_JWT_SECRET =
+process.env.CIRCLES_ADMIN_SESSION_SECRET =
   "enhancement-rehearsal-secret-no-provider-or-production-access";
 
 const options = {

@@ -328,6 +328,83 @@ function acceptedMetadata(): Metadata {
   };
 }
 
+const REMOVAL_HOLD_CONTRACTS = [
+  ["native_post_restore", "uuid, text, text, text, uuid, text, text, integer"],
+  ["native_post_removal_hold", "integer"],
+] as const;
+
+function holdRelationRow(
+  table_name: string,
+  column_name: string,
+  grants: { select?: boolean; insert?: boolean; delete?: boolean }
+): Row {
+  return {
+    schema_name: "circles_app",
+    table_name,
+    column_name,
+    rls_enabled: true,
+    rls_forced: true,
+    runtime_table_select: false,
+    runtime_table_insert: false,
+    runtime_table_update: false,
+    runtime_table_delete: false,
+    runtime_table_truncate: false,
+    runtime_column_select: false,
+    runtime_column_insert: false,
+    runtime_column_update: false,
+    executor_table_select: grants.select === true,
+    executor_table_insert: grants.insert === true,
+    executor_table_update: false,
+    executor_table_delete: grants.delete === true,
+    executor_table_truncate: false,
+    executor_column_select: grants.select === true,
+    executor_column_insert: grants.insert === true,
+    executor_column_update: false,
+  };
+}
+
+function withRemovalHold(
+  metadata: Metadata,
+  options: { routines?: readonly string[]; grants?: boolean } = {}
+): Metadata {
+  const routines = options.routines ?? REMOVAL_HOLD_CONTRACTS.map(([n]) => n);
+  for (const [proname, argtypes] of REMOVAL_HOLD_CONTRACTS) {
+    if (!routines.includes(proname)) continue;
+    metadata.functions.push({
+      proname,
+      argtypes,
+      prokind: "f",
+      prosecdef: true,
+      owner_name: "circles_admin_native_executor",
+      function_config: ["search_path=pg_catalog, circles_admin, circles_app"],
+      runtime_execute: true,
+      public_execute: false,
+      named_execute_grantees: ["circles_admin_runtime"],
+    });
+    metadata.executorOwnedFunctions.push({
+      schema_name: "circles_admin",
+      proname,
+      argtypes,
+    });
+  }
+  const grants = options.grants ?? true;
+  for (const column of ["id", "targetType", "targetId", "source", "purgedAt"]) {
+    metadata.relations.push(
+      holdRelationRow("contentTakedowns", column, {
+        select: grants,
+        insert: grants,
+        delete: grants,
+      })
+    );
+  }
+  for (const column of ["id", "caseId", "status"]) {
+    metadata.relations.push(
+      holdRelationRow("moderationAppeals", column, { select: grants })
+    );
+  }
+  return metadata;
+}
+
 describe("native capability catalogue readiness", () => {
   it("accepts the complete sealed-role, function, privilege, and lock policy metadata", async () => {
     const client = new MockCatalogClient(acceptedMetadata());
@@ -583,6 +660,62 @@ describe("native capability catalogue readiness", () => {
     await expect(
       nativeCapabilityIssues(new MockCatalogClient(metadata))
     ).resolves.toContain("Native executor owns an unexpected callable helper");
+  });
+
+  it("treats the removal-hold routines as optional until they are installed", async () => {
+    await expect(
+      nativeCapabilityIssues(
+        new MockCatalogClient(
+          withRemovalHold(acceptedMetadata(), {
+            routines: [],
+            grants: false,
+          })
+        )
+      )
+    ).resolves.toEqual([]);
+  });
+
+  it("accepts the complete removal hold with its executor table access", async () => {
+    await expect(
+      nativeCapabilityIssues(
+        new MockCatalogClient(withRemovalHold(acceptedMetadata()))
+      )
+    ).resolves.toEqual([]);
+  });
+
+  it("rejects a partly installed removal hold", async () => {
+    await expect(
+      nativeCapabilityIssues(
+        new MockCatalogClient(
+          withRemovalHold(acceptedMetadata(), {
+            routines: ["native_post_restore"],
+          })
+        )
+      )
+    ).resolves.toContain("Removal hold routines are only partly installed");
+  });
+
+  it("rejects removal-hold executor grants left behind without the routines", async () => {
+    const issues = await nativeCapabilityIssues(
+      new MockCatalogClient(
+        withRemovalHold(acceptedMetadata(), { routines: [] })
+      )
+    );
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues.join("\n")).toContain("contentTakedowns");
+  });
+
+  it("rejects a removal-hold routine not owned by the native executor", async () => {
+    const metadata = withRemovalHold(acceptedMetadata());
+    const restore = metadata.functions.find(
+      row => row.proname === "native_post_restore"
+    )!;
+    restore.owner_name = "postgres";
+    await expect(
+      nativeCapabilityIssues(new MockCatalogClient(metadata))
+    ).resolves.toContain(
+      "native_post_restore: owner is not the native executor"
+    );
   });
 
   it("redacts database failures behind a fixed safe issue", async () => {

@@ -41,6 +41,7 @@ describe("schema-aligned data workspace", () => {
         data,
         search: "",
         onAction: async () => {},
+        refresh: async () => {},
       })
     );
     const suspendButtons =

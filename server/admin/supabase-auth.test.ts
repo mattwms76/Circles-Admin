@@ -11,6 +11,7 @@ import {
   SUPABASE_ADMIN_PROJECT_URL,
   SupabaseAdminAuthenticationError,
   verifySupabaseAccessToken,
+  verifySupabaseStepUpToken,
 } from "./supabase-auth";
 import * as supabaseAuth from "./supabase-auth";
 
@@ -270,8 +271,8 @@ describe("Supabase admin provider validation", () => {
 
   it("re-looks up and binds a mapped provider session in one mocked transaction", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.stubEnv("MANUS_PROJECT_ID", "unit-admin-project");
-    vi.stubEnv("MANUS_JWT_SECRET", "unit-only-session-secret");
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", "unit-admin-project");
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", "unit-only-session-secret");
     const providerExpiry = new Date(Date.now() + 2 * 60 * 60_000);
     const query = vi.fn(async (sql: string, _values?: readonly unknown[]) => {
       if (sql.includes("lookup_supabase_operator")) {
@@ -281,7 +282,7 @@ describe("Supabase admin provider validation", () => {
               id: "8fdd41e4-86ba-4c8b-92f6-e28cec66574d",
               name: "Operator",
               email: "operator@example.test",
-              open_id: "existing-manus-operator",
+              open_id: "existing-admin-operator",
               role: "admin",
               status: "active",
             },
@@ -396,7 +397,7 @@ describe("Supabase admin exchange HTTP surface", () => {
         isPlatformAdmin: true,
         name: "Operator",
         role: "admin",
-        openId: "existing-manus-operator",
+        openId: "existing-admin-operator",
         sessionFingerprint: "f".repeat(64),
         expiresAt,
       },
@@ -426,7 +427,7 @@ describe("Supabase admin exchange HTTP surface", () => {
           id: "17",
           name: "Operator",
           role: "admin",
-          openId: "existing-manus-operator",
+          openId: "existing-admin-operator",
         },
         expiresAt: expiresAt.toISOString(),
       });
@@ -434,5 +435,100 @@ describe("Supabase admin exchange HTTP surface", () => {
         "provider-bearer-not-returned"
       );
     });
+  });
+
+  describe("step-up verification freshness", () => {
+    it("accepts a fresh aal2 bearer and returns its issued-at", async () => {
+      const verified = await verifySupabaseStepUpToken(tokenFor(), {
+        env: providerEnvironment(),
+        fetchImplementation: providerFetch(),
+      });
+      expect(verified.authUserId).toBe(authUserId);
+      expect(verified.issuedAt.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    // Supabase re-issues access tokens with a fresh `iat` on every refresh
+    // without re-running MFA, so `iat` alone cannot prove a recent
+    // re-verification. Freshness must come from `auth_time` or the latest
+    // MFA `amr` entry; `iat` is only a fallback when neither is present.
+    const freshIat = Math.floor(Date.now() / 1_000) - 5;
+    const staleAuthTime = Math.floor(Date.now() / 1_000) - 600;
+
+    it("accepts a freshly-refreshed token whose auth_time is recent", async () => {
+      await expect(
+        verifySupabaseStepUpToken(
+          tokenFor({ iat: freshIat, auth_time: freshIat - 30 }),
+          { env: providerEnvironment(), fetchImplementation: providerFetch() }
+        )
+      ).resolves.toMatchObject({ authUserId });
+    });
+
+    it("accepts a token with a recent amr MFA timestamp and no auth_time", async () => {
+      await expect(
+        verifySupabaseStepUpToken(
+          tokenFor({
+            iat: freshIat,
+            amr: [
+              { method: "password", timestamp: staleAuthTime },
+              { method: "mfa/_totp", timestamp: freshIat - 30 },
+            ],
+          }),
+          { env: providerEnvironment(), fetchImplementation: providerFetch() }
+        )
+      ).resolves.toMatchObject({ authUserId });
+    });
+
+    it("rejects a freshly-refreshed token whose auth_time predates the window", async () => {
+      await expect(
+        verifySupabaseStepUpToken(
+          tokenFor({ iat: freshIat, auth_time: staleAuthTime }),
+          { env: providerEnvironment(), fetchImplementation: providerFetch() }
+        )
+      ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
+    });
+
+    it("rejects a freshly-refreshed token whose latest amr entry predates the window", async () => {
+      await expect(
+        verifySupabaseStepUpToken(
+          tokenFor({
+            iat: freshIat,
+            amr: [{ method: "mfa/totp", timestamp: staleAuthTime }],
+          }),
+          { env: providerEnvironment(), fetchImplementation: providerFetch() }
+        )
+      ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
+    });
+
+    it("falls back to iat when a token carries neither auth_time nor amr", async () => {
+      // This is the documented weaker fallback, not a freshness guarantee:
+      // the token proves nothing beyond its issue time.
+      await expect(
+        verifySupabaseStepUpToken(tokenFor({ iat: freshIat }), {
+          env: providerEnvironment(),
+          fetchImplementation: providerFetch(),
+        })
+      ).resolves.toMatchObject({ authUserId });
+    });
+
+    it.each([
+      [
+        "a bearer issued before the freshness window",
+        { iat: Math.floor(Date.now() / 1_000) - 400 },
+      ],
+      ["a non-string bearer", undefined],
+    ])(
+      "rejects %s despite an otherwise valid session",
+      async (_label, claims) => {
+        await expect(
+          verifySupabaseStepUpToken(
+            claims === undefined ? undefined : tokenFor(claims),
+            {
+              env: providerEnvironment(),
+              fetchImplementation: providerFetch(),
+            }
+          )
+        ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
+      }
+    );
   });
 });

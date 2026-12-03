@@ -1,6 +1,7 @@
+import { changesToday, summariseChanges } from "./today-changes";
 import * as React from "react";
 import { EmptyState } from "@/admin/ui";
-import type { AdminOperator } from "@shared/admin";
+import type { AdminOperator, AuditEntry } from "@shared/admin";
 import {
   LoadedPageCsvButton,
   PAGE_SIZE,
@@ -17,7 +18,44 @@ import {
   useIdentityReset,
 } from "./shared";
 import AuditExportPanel from "@/admin/AuditExportPanel";
+import { Link } from "wouter";
+import { auditTargetLink } from "@shared/audit-links";
 import { useControlPage } from "@/admin/useControlPage";
+
+/**
+ * Renders an audit target. A row that names a record the console can open is a
+ * link; a row whose record has since been deleted says so rather than dead-ending
+ * in an empty page; anything with no console surface stays plain text.
+ */
+const AuditTarget = ({ entry }: { entry: AuditEntry }) => {
+  const link = auditTargetLink(entry.target, entry.targetId);
+  if (!link)
+    return (
+      <>
+        <strong>{entry.target}</strong>
+        <small>{entry.targetId}</small>
+      </>
+    );
+  if (entry.targetExists === false)
+    return (
+      <>
+        <strong>{entry.target}</strong>
+        <small>
+          {entry.targetId} · <span className="muted">deleted</span>
+        </small>
+      </>
+    );
+  return (
+    <Link
+      href={link.href}
+      className="text-link"
+      aria-label={`Open ${link.label} ${entry.targetId}`}
+    >
+      <strong>{entry.target}</strong>
+      <small>{entry.targetId}</small>
+    </Link>
+  );
+};
 
 const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
   const [query, setQuery] = React.useState("");
@@ -38,6 +76,7 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
     targetId: string;
     note: string;
     createdAt: string;
+    targetExists?: boolean;
   }>({
     active: canReadLiveAudit,
     endpoint: "/api/admin/audit",
@@ -114,6 +153,13 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
           )
         }
       />
+      {!rawAuditRestricted && isLive ? (
+        <p className="page-note" role="status" aria-label="Changes made today">
+          {summariseChanges(
+            changesToday(data.audit, Date.now(), data.actor.name)
+          )}
+        </p>
+      ) : null}
       <details className="audit-export-disclosure">
         <summary>Export audit review period</summary>
         <AuditExportPanel data={data} />
@@ -171,7 +217,7 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
       {rows.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th>When</th>
@@ -184,17 +230,20 @@ const AuditPage = ({ data, search }: Pick<PageProps, "data" | "search">) => {
               <tbody>
                 {rows.map(entry => (
                   <tr key={entry.id}>
-                    <td>{formatDate(entry.createdAt, true)}</td>
-                    <td>
+                    <td className="primary-cell">
+                      {formatDate(entry.createdAt, true)}
+                    </td>
+                    <td data-label="Actor">
                       <strong>{entry.actor}</strong>
                       <small>{titleCase(entry.actorRole)}</small>
                     </td>
-                    <td>{entry.action}</td>
-                    <td>
-                      <strong>{entry.target}</strong>
-                      <small>{entry.targetId}</small>
+                    <td data-label="Action">{entry.action}</td>
+                    <td data-label="Target">
+                      <AuditTarget entry={entry} />
                     </td>
-                    <td className="table-note">{entry.note || "—"}</td>
+                    <td data-label="Note" className="table-note">
+                      {entry.note || "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

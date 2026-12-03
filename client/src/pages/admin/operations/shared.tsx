@@ -103,6 +103,39 @@ export function useIdentityReset(
   }, [actorId, mode, reset]);
 }
 
+/**
+ * The `?record=` deep-link value, read once when a page mounts.
+ * Returns null during server rendering, where there is no location.
+ */
+export function recordParam(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("record");
+}
+
+/**
+ * A detail drawer opened from a deep link must close when its record is gone
+ * from the current snapshot, rather than render another operator's state.
+ */
+export function useCloseStaleDetail(
+  detailId: string | null,
+  detail: unknown,
+  setDetailId: (id: string | null) => void
+) {
+  React.useEffect(() => {
+    if (detailId && !detail) setDetailId(null);
+  }, [detail, detailId, setDetailId]);
+}
+
+/** Any filter or search change returns the operator to the first page. */
+export function useResetPageOnChange(
+  setPage: (page: number) => void,
+  changed: readonly unknown[]
+) {
+  React.useEffect(() => {
+    setPage(1);
+  }, changed);
+}
+
 export function PageHeader({
   title,
   description,
@@ -358,9 +391,18 @@ export type PageProps = {
   runAction: ActionRunner;
   busy: boolean;
   error: string;
+  /** Re-pulls the workspace snapshot without a page reload. */
+  refresh: () => Promise<void>;
 };
 
 /**
  * Operational admin workspaces. All mutation actions are delegated to the parent data provider;
  * this component only maintains ephemeral view filters, dialogs, and controlled form drafts.
  */
+
+export function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
+  return (
+    data.connection.mode === "live" &&
+    (data.source?.projection === "private-projection" || data.totals === null)
+  );
+}

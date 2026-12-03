@@ -35,10 +35,7 @@ pnpm-lock.yaml
 Thumbs.db
 
 # Platform-generated files and captured source evidence are preserved byte-for-byte
-.manus-logs/
-.manus-starter-init.json
 template.json
-client/public/__manus__/
 drizzle/meta/
 docs/supabase-schema-snapshot.json
 shared/mobile-schema.json

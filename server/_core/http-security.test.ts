@@ -116,7 +116,8 @@ describe("production HTTP response-security contract", () => {
       );
       expect(csp).not.toContain("unsafe-eval");
       expect(csp).toContain("font-src 'self' https://fonts.gstatic.com");
-      expect(csp).toContain("img-src 'self' https://files.manuscdn.com data:");
+      // Only same-origin managed media and in-repo starter images are served.
+      expect(csp).toContain("img-src 'self' data:");
       expect(csp).not.toContain("img-src 'self' https: data:");
       // Violation reporting is part of the shipped policy: both delivery
       // channels (Chromium report-to, WebKit report-uri) point at the
@@ -129,7 +130,9 @@ describe("production HTTP response-security contract", () => {
       expect(csp).toContain(
         "connect-src 'self' https://vvclcsqletcxzoaayqzq.supabase.co"
       );
-      expect(csp).toContain("frame-ancestors *");
+      // Framing is deny-by-default; no allowlist is configured in this env.
+      expect(csp).toContain("frame-ancestors 'self'");
+      expect(csp).not.toContain("frame-ancestors *");
       expect(response.headers.get("x-frame-options")).toBeNull();
       expect(await response.text()).toContain(
         'style="background-color:#123456"'
@@ -149,8 +152,45 @@ describe("production HTTP response-security contract", () => {
       });
       expect(response.headers.get("strict-transport-security")).toBeNull();
       expect(response.headers.get("content-security-policy")).toContain(
-        "frame-ancestors *"
+        "frame-ancestors 'self'"
       );
+    });
+  });
+
+  it("allows framing only from explicitly configured ancestor origins", async () => {
+    const env = {
+      NODE_ENV: "production",
+      CIRCLES_ADMIN_FRAME_ANCESTORS: "https://preview.example.test",
+    };
+    await withServer(testSecurityApp(env), async base => {
+      const response = await fetch(`${base}/`);
+      expect(response.headers.get("content-security-policy")).toContain(
+        "frame-ancestors 'self' https://preview.example.test"
+      );
+    });
+  });
+
+  it("refuses a malformed frame-ancestor entry instead of widening the policy", async () => {
+    const app = express();
+    app.use(
+      createHttpSecurityHeaders({
+        env: {
+          NODE_ENV: "production",
+          CIRCLES_ADMIN_FRAME_ANCESTORS: "*",
+        },
+        nonce: () => "unit-test-nonce",
+      })
+    );
+    app.get("/", (_req, res) => res.type("html").send("<!doctype html>"));
+    // A wildcard or bare host is not an exact origin: the header builder must
+    // fail the request rather than fall back to allowing any site to frame the
+    // console.
+    await withServer(app, async base => {
+      const response = await fetch(`${base}/`);
+      expect(response.status).toBe(500);
+      expect(
+        response.headers.get("content-security-policy") ?? ""
+      ).not.toContain("frame-ancestors *");
     });
   });
 

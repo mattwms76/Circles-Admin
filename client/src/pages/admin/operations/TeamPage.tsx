@@ -29,6 +29,7 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
 } from "./shared";
 
 type OperatorDraft = {
@@ -54,7 +55,9 @@ export function TeamPage({
   busy,
   error,
 }: PageProps) {
-  const [query, setQuery] = React.useState("");
+  // A deep link from the audit log names one operator; filter to it rather
+  // than opening an editor on arrival.
+  const [query, setQuery] = React.useState(() => recordParam() ?? "");
   const [role, setRole] = React.useState<"all" | AdminOperator["role"]>("all");
   const [draft, setDraft] = React.useState<OperatorDraft>(EMPTY_OPERATOR);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -97,7 +100,8 @@ export function TeamPage({
             operator.email,
             operator.openId,
             operator.role,
-            operator.status
+            operator.status,
+            operator.id
           )
       ),
     [controlQuery, data.team, role]
@@ -274,7 +278,7 @@ export function TeamPage({
       {rows.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th>Operator</th>
@@ -294,7 +298,7 @@ export function TeamPage({
                       operator.openId === data.actor.openId);
                   return (
                     <tr key={operator.id}>
-                      <td>
+                      <td className="primary-cell">
                         <span className="person">
                           <Avatar name={operator.name} size="small" />
                           <span>
@@ -305,7 +309,7 @@ export function TeamPage({
                           </span>
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Role">
                         <Badge
                           tone={
                             operator.role === "owner"
@@ -320,12 +324,14 @@ export function TeamPage({
                           {titleCase(operator.role)}
                         </Badge>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Badge tone={toneForStatus(operator.status)}>
                           {titleCase(operator.status)}
                         </Badge>
                       </td>
-                      <td>{formatDate(operator.lastActiveAt, true)}</td>
+                      <td data-label="Last active">
+                        {formatDate(operator.lastActiveAt, true)}
+                      </td>
                       <td className="action-cell">
                         <button
                           className="btn btn-ghost"
@@ -337,7 +343,7 @@ export function TeamPage({
                           Edit
                         </button>
                         <button
-                          className="btn btn-danger"
+                          className="btn btn-danger-quiet"
                           type="button"
                           disabled={
                             busy ||

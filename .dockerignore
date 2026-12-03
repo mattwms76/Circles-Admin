@@ -3,8 +3,6 @@ dist
 .git
 .env
 .env.*
-.manus-logs
-*.manus-starter-*
 coverage
 *.log
 pnpm-debug.log*

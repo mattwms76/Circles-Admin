@@ -15,6 +15,25 @@ import {
   savedViewsStorageKey,
   writeSavedViews,
 } from "./saved-views";
+import { api } from "./useAdmin";
+
+/**
+ * A view another operator shared. It is a navigation hint, never authority: it
+ * reaches `onLoad` through the same `canLoadSavedView` gate as a local view, so
+ * it cannot widen what this operator can read. The author's role is display only.
+ */
+export interface SharedSavedViewRow {
+  id: string;
+  name: string;
+  table: SavedView["table"];
+  q: string;
+  scope: string;
+  limit: number;
+  shared: boolean;
+  ownerOperatorId: string;
+  ownerName: string;
+  updatedAt: string;
+}
 
 export interface SavedViewsPanelProps {
   /** Mode, operator, and role scope browser-local preferences. */
@@ -102,6 +121,37 @@ export function SavedViewsPanel({
   const visiblePending =
     pendingLoad?.identityKey === identityKey ? pendingLoad : null;
 
+  const [sharedViews, setSharedViews] = React.useState<SharedSavedViewRow[]>(
+    []
+  );
+  const [sharedError, setSharedError] = React.useState("");
+  const [sharing, setSharing] = React.useState(false);
+  const isLive = identity.mode === "live";
+
+  React.useEffect(() => {
+    if (!isLive) {
+      setSharedViews([]);
+      setSharedError("");
+      return;
+    }
+    let cancelled = false;
+    void api<{ views: SharedSavedViewRow[] }>("/api/admin/saved-views")
+      .then(next => {
+        if (!cancelled) setSharedViews(next.views);
+      })
+      .catch(error => {
+        if (!cancelled)
+          setSharedError(
+            error instanceof Error
+              ? error.message
+              : "Team saved views could not be loaded."
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLive, identity.operatorId, identity.role]);
+
   const viewIsAvailable = React.useCallback(
     (view: SavedView) =>
       canLoadSavedView(view, identity.role, policies, accessibleTables),
@@ -179,6 +229,60 @@ export function SavedViewsPanel({
       setNameDraft("");
       setDraftIdentityKey(identityKey);
       setScopedNotice("success", `Saved “${result.value.name}” locally.`);
+    }
+  }
+
+  /**
+   * Saves the current explorer state for every operator, not just this browser.
+   * The view is a navigation hint: another operator loading it still goes
+   * through canLoadSavedView for *their* role and the current source policies.
+   */
+  async function shareCurrent() {
+    const draft = createSavedView(createSavedViewId(), {
+      name: visibleNameDraft,
+      table: current.table,
+      q: current.q,
+      scope: current.scope,
+      limit: current.limit,
+    });
+    if (!draft.ok) {
+      setScopedNotice("error", draft.error);
+      return;
+    }
+    if (!viewIsAvailable(draft.value)) {
+      setScopedNotice(
+        "error",
+        "This table is unavailable with your current role and cannot be shared as a loadable view."
+      );
+      return;
+    }
+    setSharing(true);
+    try {
+      const created = await api<SharedSavedViewRow>("/api/admin/saved-views", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-circles-admin": "1",
+        },
+        body: JSON.stringify({
+          name: draft.value.name,
+          table: draft.value.table,
+          q: draft.value.q,
+          scope: draft.value.scope,
+          limit: draft.value.limit,
+          shared: true,
+        }),
+      });
+      setSharedViews(previous => [created, ...previous]);
+      setNameDraft("");
+      setScopedNotice("success", `Shared “${created.name}” with the team.`);
+    } catch (error) {
+      setScopedNotice(
+        "error",
+        error instanceof Error ? error.message : "The view could not be shared."
+      );
+    } finally {
+      setSharing(false);
     }
   }
 
@@ -300,6 +404,17 @@ export function SavedViewsPanel({
         >
           <BookmarkPlus size={16} /> Save current view
         </button>
+        {isLive ? (
+          <button
+            className="btn btn-primary"
+            type="button"
+            disabled={sharing || !visibleNameDraft.trim()}
+            onClick={() => void shareCurrent()}
+          >
+            {sharing ? <LoaderCircle className="spin" size={16} /> : null}
+            Share with the team
+          </button>
+        ) : null}
       </div>
 
       {scopedState.storageError ? (
@@ -419,6 +534,69 @@ export function SavedViewsPanel({
           No local saved views for this mode, operator, and role.
         </p>
       )}
+
+      {isLive ? (
+        <section aria-label="Team saved views" className="saved-views-team">
+          <h3 className="saved-views-subhead">Shared with the team</h3>
+          {sharedError ? (
+            // A failed team-list fetch is a secondary status, not an alert: it
+            // must not interrupt the operator or collide with the panel's own
+            // save/load error announcements.
+            <p className="page-note page-note-error" role="status">
+              {sharedError}
+            </p>
+          ) : null}
+          {sharedViews.length ? (
+            <ul className="saved-views-list">
+              {sharedViews.map(row => {
+                // Every row goes through the same per-role gate as a local
+                // view: a shared view never grants access on its own.
+                const view: SavedView = {
+                  id: row.id,
+                  name: row.name,
+                  table: row.table,
+                  q: row.q,
+                  scope: row.scope,
+                  limit: row.limit,
+                };
+                const available = viewIsAvailable(view);
+                const isLoading = visiblePending?.id === row.id;
+                return (
+                  <li key={row.id}>
+                    <div>
+                      <strong>{row.name}</strong>
+                      <span className="muted">
+                        {" "}
+                        {row.table}
+                        {row.scope ? ` · scope ${row.scope}` : ""} · shared by{" "}
+                        {row.ownerName}
+                      </span>
+                      {!available ? (
+                        <span className="field-help">
+                          Not loadable with your role.
+                        </span>
+                      ) : null}
+                    </div>
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      disabled={!available || Boolean(visiblePending)}
+                      onClick={() => void load(view)}
+                    >
+                      {isLoading ? (
+                        <LoaderCircle className="spin" size={16} />
+                      ) : null}
+                      Load
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : !sharedError ? (
+            <p className="page-note">No operator has shared a view yet.</p>
+          ) : null}
+        </section>
+      ) : null}
     </section>
   );
 }

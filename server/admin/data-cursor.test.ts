@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DATA_CURSOR_MAX_LIMIT,
   bindDataCursor,
@@ -7,6 +7,17 @@ import {
   type DataCursorPayload,
 } from "./data-cursor";
 import { AdminServiceError } from "./service";
+
+beforeEach(() => {
+  // Cursor keys derive from the server-only signing secret.
+  vi.stubEnv(
+    "CIRCLES_ADMIN_SESSION_SECRET",
+    "cursor-test-secret-0123456789abcdef"
+  );
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const FINGERPRINT = "a".repeat(64);
 const OTHER_FINGERPRINT = "b".repeat(64);
@@ -150,5 +161,30 @@ describe("data page cursors", () => {
     expect(bindDataCursor(payload({ anchorId: 8 }), binding)).toMatchObject({
       anchorId: 8,
     });
+  });
+});
+
+describe("data page cursor key derivation", () => {
+  it("rejects a cursor forged with the session fingerprint as the key", () => {
+    const { createHmac } =
+      require("node:crypto") as typeof import("node:crypto");
+    const payload = Buffer.from(
+      JSON.stringify({
+        version: 1,
+        table: "circles",
+        q: { search: "" },
+        scope: { kind: "all" },
+        limit: 25,
+      }),
+      "utf8"
+    ).toString("base64url");
+    // The old (forgeable) key was the fingerprint itself, which is sha256(jti)
+    // and therefore readable from the holder's own session JWT.
+    const forged = createHmac("sha256", FINGERPRINT)
+      .update(`circles-admin:data-page:${payload}`)
+      .digest("base64url");
+    expect(() => decodeDataCursor(`${payload}.${forged}`, FINGERPRINT)).toThrow(
+      /does not match this data page/
+    );
   });
 });

@@ -10,7 +10,7 @@ const fixture = vi.hoisted(() => {
     {
       appId: string;
       expiresAt: Date;
-      provider: "manus" | "supabase";
+      provider: "email" | "supabase";
       revoked: boolean;
     }
   >();
@@ -89,7 +89,7 @@ vi.mock("./store", () => {
       fixture.sessions.set(input.fingerprint, {
         appId: input.appId,
         expiresAt: input.expiresAt,
-        provider: "manus",
+        provider: "email",
         revoked: false,
       });
     },
@@ -160,7 +160,7 @@ function addDurableSession(
   id: string,
   options: {
     expiresInMs?: number;
-    provider?: "manus" | "supabase";
+    provider?: "email" | "supabase";
     revoked?: boolean;
   } = {}
 ): Date {
@@ -168,7 +168,7 @@ function addDurableSession(
   fixture.sessions.set(fixture.fingerprint(id), {
     appId,
     expiresAt,
-    provider: options.provider ?? "manus",
+    provider: options.provider ?? "email",
     revoked: options.revoked ?? false,
   });
   return expiresAt;
@@ -226,8 +226,8 @@ afterEach(() => {
 
 describe("durable-only administrative session restore", () => {
   it("requires the exact allowed origin and existing client header before a restore lookup", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", appId);
-    vi.stubEnv("MANUS_JWT_SECRET", syntheticSigningSecret);
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", appId);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", syntheticSigningSecret);
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
     const token = await applicationToken(sessionId("a"));
     addDurableSession(sessionId("a"));
@@ -259,8 +259,8 @@ describe("durable-only administrative session restore", () => {
   });
 
   it("keeps a separate valid cookie untouched when the historical revoked provider-bound bearer is rejected", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", appId);
-    vi.stubEnv("MANUS_JWT_SECRET", syntheticSigningSecret);
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", appId);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", syntheticSigningSecret);
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
     const revokedSessionId = sessionId("b");
     const revokedBearer = await applicationToken(revokedSessionId);
@@ -308,8 +308,8 @@ describe("durable-only administrative session restore", () => {
   });
 
   it("fails closed for a syntactically valid Preview-style assertion without a durable application session", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", appId);
-    vi.stubEnv("MANUS_JWT_SECRET", syntheticSigningSecret);
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", appId);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", syntheticSigningSecret);
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
     const previewLikeToken = await applicationToken(
       sessionId("d"),
@@ -339,8 +339,8 @@ describe("durable-only administrative session restore", () => {
   });
 
   it("rejects expired durable sessions without issuing or clearing a cookie", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", appId);
-    vi.stubEnv("MANUS_JWT_SECRET", syntheticSigningSecret);
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", appId);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", syntheticSigningSecret);
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
     const expiredSessionId = sessionId("e");
     const stillSignedBearer = await applicationToken(expiredSessionId);
@@ -361,15 +361,15 @@ describe("durable-only administrative session restore", () => {
     expectNoIssuance();
   });
 
-  it("returns the original active Manus token and fingerprint without issuing a replacement", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", appId);
-    vi.stubEnv("MANUS_JWT_SECRET", syntheticSigningSecret);
+  it("returns the original active operator token and fingerprint without issuing a replacement", async () => {
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", appId);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", syntheticSigningSecret);
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
     const activeSessionId = sessionId("f");
     const token = await applicationToken(activeSessionId, 13 * 60 * 60_000);
     const expiresAt = addDurableSession(activeSessionId, {
       expiresInMs: 13 * 60 * 60_000,
-      provider: "manus",
+      provider: "email",
     });
 
     const restored = await sdk.bootstrapAdminSession(token);
@@ -398,8 +398,8 @@ describe("durable-only administrative session restore", () => {
   });
 
   it("returns the original active provider-bound token with its durable expiry unchanged", async () => {
-    vi.stubEnv("MANUS_PROJECT_ID", appId);
-    vi.stubEnv("MANUS_JWT_SECRET", syntheticSigningSecret);
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", appId);
+    vi.stubEnv("CIRCLES_ADMIN_SESSION_SECRET", syntheticSigningSecret);
     vi.stubEnv("CIRCLES_ADMIN_FRONTEND_ORIGIN", origin);
     const activeSessionId = sessionId("g");
     const token = await applicationToken(activeSessionId);

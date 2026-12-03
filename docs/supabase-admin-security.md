@@ -10,7 +10,7 @@ The standalone Circles panel supports the selected `circles_app` model only. All
 
 ## Administrator login
 
-Use the Supabase sign-in form in the connection dialog. Existing Manus sign-in remains available. Email/password authentication goes directly to Supabase through its official SDK, followed by authenticator TOTP verification. An account without a verified factor can explicitly choose **Set up authenticator**, scan its private QR code and verify the factor; this is a user-performed account-security change, not an automatic agent enrollment.
+Use the Supabase sign-in form in the connection dialog. Existing Circles Admin sign-in remains available. Email/password authentication goes directly to Supabase through its official SDK, followed by authenticator TOTP verification. An account without a verified factor can explicitly choose **Set up authenticator**, scan its private QR code and verify the factor; this is a user-performed account-security change, not an automatic agent enrollment.
 
 There is no sign-up or first-login administrator pathway. Only a database-owner-approved mapping from an existing `auth.users.id` to an existing `circles_admin.operators.id` is accepted. The operator retains its explicitly linked `circles_app.users.openId`; email matching, mutable `user_metadata`, client-chosen roles and alternate `public` model IDs cannot establish authorization.
 
@@ -71,7 +71,7 @@ Supabase’s guidance warns against mutable user-metadata authorization and dist
 
 ### Authentication compatibility and revocation scope
 
-Supabase MFA is mandatory for **Supabase-bound** admin sessions. Existing Manus sign-in remains a separate authorized method with its existing lifetime; this update does not claim an all-provider MFA mandate. Revoking a Supabase subject/provider session ends provider-bound admin access, not an unrelated Manus login. To remove all panel access, revoke the operator and its durable sessions through the approved administrator workflow. The auth-subject foreign key uses `ON DELETE CASCADE`, so the mapping does not block deletion of a managed Supabase Auth account; retained session/audit evidence cannot downgrade itself into a Manus session.
+Supabase MFA is mandatory for **Supabase-bound** admin sessions. Existing Circles Admin sign-in remains a separate authorized method with its existing lifetime; this update does not claim an all-provider MFA mandate. Revoking a Supabase subject/provider session ends provider-bound admin access, not an unrelated Circles Admin login. To remove all panel access, revoke the operator and its durable sessions through the approved administrator workflow. The auth-subject foreign key uses `ON DELETE CASCADE`, so the mapping does not block deletion of a managed Supabase Auth account; retained session/audit evidence cannot downgrade itself into a operator session.
 
 ### Reviewed deployment bundle
 

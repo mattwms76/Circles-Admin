@@ -47,6 +47,31 @@ export function ReviewHandoffsPanel({
   const [state, setState] = React.useState<PanelState>("idle");
   const [error, setError] = React.useState("");
   const [busyCaseId, setBusyCaseId] = React.useState<string | null>(null);
+  // Bulk claiming is the one bulk write that carries no blast radius: claims are
+  // advisory and releasing one costs nothing.
+  const [selectedCases, setSelectedCases] = React.useState<Set<string>>(
+    new Set()
+  );
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+  const [bulkNote, setBulkNote] = React.useState("");
+  // Empty means "claim for me"; a teammate id means "assign to them".
+  const [assignee, setAssignee] = React.useState("");
+
+  // Teammates who could be handed a case: active, non-analyst reviewers who are
+  // not the current operator. The server re-checks each one, so this list only
+  // narrows the choice; it does not grant anything.
+  const teammates = React.useMemo(
+    () =>
+      (data.team ?? []).filter(
+        member =>
+          member.status === "active" &&
+          (member.role === "owner" ||
+            member.role === "admin" ||
+            member.role === "moderator") &&
+          member.id !== data.actor.operatorId
+      ),
+    [data.team, data.actor.operatorId]
+  );
 
   const load = React.useCallback(
     async (requestIdentity = identity) => {
@@ -132,6 +157,63 @@ export function ReviewHandoffsPanel({
     },
     [circleId, data.connection.mode, identity, load, onResolved]
   );
+
+  /**
+   * Claims every selected unclaimed case, one request per case so the server's
+   * per-case authorization and the claim cap both apply exactly as they do for
+   * a single click. Returns what was skipped so nobody assumes a clean sweep.
+   */
+  const bulkClaim = React.useCallback(async () => {
+    if (data.connection.mode !== "live" || selectedCases.size === 0) return;
+    const requestIdentity = identity;
+    setBulkBusy(true);
+    setBulkNote("");
+    try {
+      const response = await adminDataFetch<{
+        applied: number;
+        skipped: number;
+        failed: number;
+        results: { id: string; status: string; reason?: string }[];
+      }>("/api/admin/bulk/handoffs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-circles-admin": "1" },
+        body: JSON.stringify({
+          circleId,
+          caseIds: [...selectedCases],
+          batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          ...(assignee ? { assigneeOperatorId: assignee } : {}),
+        }),
+      });
+      if (identityRef.current !== requestIdentity) return;
+      const firstSkip = response.results.find(
+        row => row.status !== "applied" && row.reason
+      );
+      setBulkNote(
+        `${assignee ? "Assigned" : "Claimed"} ${response.applied}` +
+          (response.skipped ? `, skipped ${response.skipped}` : "") +
+          (response.failed ? `, failed ${response.failed}` : "") +
+          (firstSkip?.reason ? `. First skip: ${firstSkip.reason}` : ".")
+      );
+      setSelectedCases(new Set());
+      setAssignee("");
+      await onResolved?.();
+      if (identityRef.current !== requestIdentity) return;
+      await load(requestIdentity);
+    } catch (cause) {
+      if (identityRef.current !== requestIdentity) return;
+      setError(errorMessage(cause, "The bulk claim could not be completed."));
+    } finally {
+      if (identityRef.current === requestIdentity) setBulkBusy(false);
+    }
+  }, [
+    circleId,
+    data.connection.mode,
+    assignee,
+    identity,
+    load,
+    onResolved,
+    selectedCases,
+  ]);
 
   if (data.connection.mode !== "live") {
     return (
@@ -220,75 +302,158 @@ export function ReviewHandoffsPanel({
           description="This capped workset contains no currently eligible open cases for the selected circle."
         />
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Case</th>
-                <th scope="col">Advisory assignee</th>
-                <th scope="col">Workset action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map(item => {
-                const busy = busyCaseId === item.caseId;
-                return (
-                  <tr key={item.caseId}>
-                    <td>
-                      <strong>Case #{item.caseId}</strong>
-                    </td>
-                    <td>
-                      {item.claimedByCurrentActor ? (
-                        <Badge tone="green">Claimed by you</Badge>
-                      ) : item.assigneeName ? (
-                        <span>{item.assigneeName}</span>
-                      ) : (
-                        <Badge tone="neutral">Unclaimed</Badge>
-                      )}
-                    </td>
-                    <td>
-                      {item.claimedByCurrentActor ? (
-                        <button
-                          className="btn btn-secondary"
-                          type="button"
-                          onClick={() => void update(item.caseId, "release")}
-                          disabled={busy || busyCaseId !== null}
-                        >
-                          {busy ? (
-                            <LoaderCircle
-                              className="spin"
-                              aria-hidden="true"
-                              size={16}
-                            />
-                          ) : null}
-                          Release claim
-                        </button>
-                      ) : item.assigneeName ? (
-                        <span className="muted">Already claimed</span>
-                      ) : (
-                        <button
-                          className="btn btn-primary"
-                          type="button"
-                          onClick={() => void update(item.caseId, "claim")}
-                          disabled={busy || busyCaseId !== null}
-                        >
-                          {busy ? (
-                            <LoaderCircle
-                              className="spin"
-                              aria-hidden="true"
-                              size={16}
-                            />
-                          ) : null}
-                          Claim case
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {selectedCases.size > 0 ? (
+            <div
+              className="bulk-bar"
+              role="region"
+              aria-label="Bulk claim actions"
+            >
+              <strong>{selectedCases.size} selected</strong>
+              <span className="muted">
+                Claiming is advisory and reversible; release a claim any time.
+              </span>
+              {teammates.length === 0 ? (
+                <span className="muted">
+                  {data.actor.role === "owner" || data.actor.role === "admin"
+                    ? "No other active reviewers in this console."
+                    : "Assigning to a teammate needs an owner or admin. You can still claim these cases yourself."}
+                </span>
+              ) : null}
+              {teammates.length > 0 ? (
+                <label className="bulk-assign">
+                  <span className="sr-only">Assign selected cases to</span>
+                  <select
+                    className="input"
+                    value={assignee}
+                    disabled={bulkBusy}
+                    onChange={event => setAssignee(event.target.value)}
+                  >
+                    <option value="">Claim for me</option>
+                    {teammates.map(member => (
+                      <option key={member.id} value={member.id}>
+                        Assign to {member.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void bulkClaim()}
+              >
+                {bulkBusy ? (
+                  <LoaderCircle className="spin" aria-hidden="true" size={16} />
+                ) : null}
+                {assignee ? "Assign selected" : "Claim selected"}
+              </button>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setSelectedCases(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+          {bulkNote ? (
+            <p className="page-note" role="status">
+              {bulkNote}
+            </p>
+          ) : null}
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span className="sr-only">Select</span>
+                  </th>
+                  <th scope="col">Case</th>
+                  <th scope="col">Advisory assignee</th>
+                  <th scope="col">Workset action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map(item => {
+                  const busy = busyCaseId === item.caseId;
+                  return (
+                    <tr key={item.caseId}>
+                      <td className="select-cell">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select case ${item.caseId} for claiming`}
+                          checked={selectedCases.has(item.caseId)}
+                          disabled={Boolean(item.assigneeName)}
+                          onChange={() =>
+                            setSelectedCases(previous => {
+                              const next = new Set(previous);
+                              if (next.has(item.caseId))
+                                next.delete(item.caseId);
+                              else next.add(item.caseId);
+                              return next;
+                            })
+                          }
+                        />
+                      </td>
+                      <td>
+                        <strong>Case #{item.caseId}</strong>
+                      </td>
+                      <td>
+                        {item.claimedByCurrentActor ? (
+                          <Badge tone="green">Claimed by you</Badge>
+                        ) : item.assigneeName ? (
+                          <span>{item.assigneeName}</span>
+                        ) : (
+                          <Badge tone="neutral">Unclaimed</Badge>
+                        )}
+                      </td>
+                      <td>
+                        {item.claimedByCurrentActor ? (
+                          <button
+                            className="btn btn-secondary"
+                            type="button"
+                            onClick={() => void update(item.caseId, "release")}
+                            disabled={busy || busyCaseId !== null}
+                          >
+                            {busy ? (
+                              <LoaderCircle
+                                className="spin"
+                                aria-hidden="true"
+                                size={16}
+                              />
+                            ) : null}
+                            Release claim
+                          </button>
+                        ) : item.assigneeName ? (
+                          <span className="muted">Already claimed</span>
+                        ) : (
+                          <button
+                            className="btn btn-primary"
+                            type="button"
+                            onClick={() => void update(item.caseId, "claim")}
+                            disabled={busy || busyCaseId !== null}
+                          >
+                            {busy ? (
+                              <LoaderCircle
+                                className="spin"
+                                aria-hidden="true"
+                                size={16}
+                              />
+                            ) : null}
+                            Claim case
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {hasMore ? (

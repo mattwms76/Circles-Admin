@@ -117,7 +117,7 @@ function parsePageQuery(value: unknown): ControlPageQuery {
   };
 }
 
-function escapeLike(value: string): string {
+export function escapeLike(value: string): string {
   return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
@@ -152,7 +152,9 @@ async function requireCurrentControlOperator(
         AND s.expires_at > now()
         AND o.status = 'active'
       LIMIT 1
-      FOR UPDATE OF o, s`,
+      -- Shared, not exclusive: this is a read-only authorization projection and
+      -- many operators read the control pages at once.
+      FOR SHARE OF o, s`,
     [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const role = text(current[0]?.role);
@@ -223,6 +225,64 @@ function teamItem(row: Row): AdminOperator {
     status: row.status === "active" ? "active" : "revoked",
     lastActiveAt: date(row.last_active_at),
   };
+}
+
+/**
+ * Source tables an audit target kind can name, with the column type of their id.
+ * Only kinds with a real console surface are listed; the rest report no
+ * existence either way.
+ */
+const AUDIT_TARGET_TABLES: Record<
+  string,
+  { table: string; cast: "integer" | "uuid" }
+> = {
+  user: { table: "circles_app.users", cast: "integer" },
+  circle: { table: "circles_app.circles", cast: "integer" },
+  post: { table: "circles_app.posts", cast: "integer" },
+  report: { table: "circles_app.reports", cast: "integer" },
+  stream: { table: "circles_app.streams", cast: "integer" },
+  moderation_case: {
+    table: 'circles_app."moderationCases"',
+    cast: "integer",
+  },
+  operator: { table: "circles_admin.operators", cast: "uuid" },
+};
+
+/**
+ * An audit row outlives its target: the record it names may have been deleted
+ * since. This resolves, for one page of rows, which targets still exist, so the
+ * console can say "deleted" instead of rendering a link that dead-ends.
+ *
+ * One query per kind present on the page (at most a handful), not per row.
+ */
+async function auditTargetExistence(
+  client: AdminQueryClient,
+  entries: AuditEntry[]
+): Promise<Map<string, boolean>> {
+  const byKind = new Map<string, { ids: string[] }>();
+  for (const entry of entries) {
+    if (!AUDIT_TARGET_TABLES[entry.target] || !entry.targetId) continue;
+    const bucket = byKind.get(entry.target) ?? { ids: [] };
+    bucket.ids.push(entry.targetId);
+    byKind.set(entry.target, bucket);
+  }
+
+  const found = new Map<string, boolean>();
+  for (const [kind, { ids }] of byKind) {
+    const target = AUDIT_TARGET_TABLES[kind]!;
+    // Ids arrive as strings from a varchar column; a non-numeric id for an
+    // integer key simply matches nothing rather than failing the page.
+    const cast = target.cast;
+    const present = await rows(
+      client,
+      `SELECT id::text AS id FROM ${target.table} WHERE id::text = ANY($1::text[])`,
+      [ids]
+    );
+    const existing = new Set(present.map(row => text(row.id)));
+    for (const id of ids) found.set(`${kind}:${id}`, existing.has(id));
+    void cast;
+  }
+  return found;
 }
 
 function auditItem(row: Row): AuditEntry {
@@ -326,11 +386,78 @@ export async function loadAuditControlPage(
         pageOffset(query.page, query.pageSize),
       ]
     );
+    const page = items.slice(0, query.pageSize).map(auditItem);
+    // Moderators receive redacted rows with no target id, so nothing to resolve.
+    const existence = summaryOnly
+      ? new Map<string, boolean>()
+      : await auditTargetExistence(client, page);
     return {
-      items: items.slice(0, query.pageSize).map(auditItem),
+      items: page.map(entry => {
+        const known = existence.get(`${entry.target}:${entry.targetId}`);
+        return known === undefined ? entry : { ...entry, targetExists: known };
+      }),
       page: query.page,
       pageSize: query.pageSize,
       hasNext: items.length > query.pageSize,
     };
+  });
+}
+
+/**
+ * The audit trail for one record.
+ *
+ * An operator deciding a case needs what already happened to it: earlier review
+ * decisions, who touched it, whether the subject was suspended. That context is
+ * already in the audit table; it was simply never shown next to the record.
+ *
+ * The same role rules as the audit log apply, because this is the same data:
+ * analysts see nothing, and moderators get the redacted projection (no actor
+ * name, no note) rather than the full row.
+ */
+export async function loadRecordHistory(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  rawInput: unknown
+): Promise<AuditEntry[]> {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput))
+    throw new AdminServiceError(400, "Invalid history request");
+  const input = rawInput as Record<string, unknown>;
+  if (Object.keys(input).some(key => key !== "kind" && key !== "id"))
+    throw new AdminServiceError(400, "Invalid history request");
+
+  const kind = typeof input.kind === "string" ? input.kind : "";
+  const id = typeof input.id === "string" ? input.id : "";
+  // Both halves must be present and bounded: this is a lookup, not a scan.
+  if (!/^[a-z_]{1,32}$/.test(kind))
+    throw new AdminServiceError(400, "Invalid history target kind");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+    throw new AdminServiceError(400, "Invalid history target identifier");
+
+  return withCurrentControlProjection(pool, actor, async (client, current) => {
+    if (current.role === "analyst") {
+      throw new AdminServiceError(
+        403,
+        "Record history is not available to analysts"
+      );
+    }
+    const summaryOnly = current.role === "moderator";
+    const rows_ = await rows(
+      client,
+      `SELECT a.id::text,
+          ${summaryOnly ? "''::text" : "a.actor_name"} AS actor_name,
+          a.actor_role,
+          a.action,
+          a.target_kind,
+          ${summaryOnly ? "''::text" : "a.target_id"} AS target_id,
+          ${summaryOnly ? "'Audit details are redacted'::text" : "a.note"} AS note,
+          a.created_at
+         FROM circles_admin.audit a
+        WHERE a.target_kind = $1
+          AND a.target_id = $2
+        ORDER BY a.created_at DESC, a.id DESC
+        LIMIT 50`,
+      [kind, id]
+    );
+    return rows_.map(auditItem);
   });
 }

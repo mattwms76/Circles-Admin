@@ -3,7 +3,10 @@
   "include": [
     "client/src/platform.d.ts",
     "server/**/*.test.ts",
-    "server/**/*.spec.ts"
+    "server/**/*.spec.ts",
+    "client/**/*.test.ts",
+    "client/**/*.test.tsx",
+    "client/test-setup.ts"
   ],
   "exclude": ["node_modules", "build", "dist"],
   "compilerOptions": {

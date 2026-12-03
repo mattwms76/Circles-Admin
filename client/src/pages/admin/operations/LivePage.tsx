@@ -14,10 +14,14 @@ import {
   titleCase,
   toneForStatus,
   useIdentityReset,
+  recordParam,
+  useResetPageOnChange,
 } from "./shared";
 
 const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
-  const [query, setQuery] = React.useState("");
+  // A deep link from the audit log names one record; filter to it rather than
+  // opening the destructive end-stream confirmation on arrival.
+  const [query, setQuery] = React.useState(() => recordParam() ?? "");
   const [standing, setStanding] = React.useState("all");
   const [page, setPage] = React.useState(1);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
@@ -38,7 +42,8 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
             stream.title,
             stream.host,
             stream.circle,
-            stream.status
+            stream.status,
+            String(stream.id)
           )
       ),
     [data.streams, query, search, standing]
@@ -46,7 +51,7 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
   const pageData = pageItems(filtered, page);
   const stream = data.streams.find(item => item.id === confirmId) ?? null;
   const canEnd = can("stream.end");
-  React.useEffect(() => setPage(1), [query, search, standing]);
+  useResetPageOnChange(setPage, [query, search, standing]);
 
   return (
     <section className="panel operations-page">
@@ -67,7 +72,7 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
             onChange={event => setStanding(event.target.value)}
           >
             <option value="all">All broadcast states</option>
-            {["live", "ended"].map(status => (
+            {["live", "scheduled", "ended"].map(status => (
               <option key={status} value={status}>
                 {titleCase(status)}
               </option>
@@ -120,7 +125,7 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
                   <div className="card-actions">
                     {item.status === "live" ? (
                       <button
-                        className="btn btn-danger"
+                        className="btn btn-danger-quiet"
                         type="button"
                         disabled={busy || !canEnd}
                         onClick={() => setConfirmId(item.id)}

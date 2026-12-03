@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { RequestHandler } from "express";
-import { trustedAdminPublicHttpsOrigin } from "../admin/config";
+import {
+  configuredFrameAncestors,
+  trustedAdminPublicHttpsOrigin,
+} from "../admin/config";
 
 export const HTTP_SECURITY_POLICY_VERSION = "2026-11-22.1";
 const HSTS_VALUE = "max-age=31536000";
@@ -10,7 +13,10 @@ export type HttpSecurityHeaderOptions = {
   nonce?: () => string;
 };
 
-export function contentSecurityPolicy(nonce: string): string {
+export function contentSecurityPolicy(
+  nonce: string,
+  frameAncestors: string[] = ["'self'"]
+): string {
   return [
     "default-src 'self'",
     // The application bootstrap and compiled application scripts are same-origin;
@@ -26,12 +32,12 @@ export function contentSecurityPolicy(nonce: string): string {
     // untrusted and never widen script-src with unsafe-inline or unsafe-eval.
     "style-src-attr 'unsafe-inline'",
     "font-src 'self' https://fonts.gstatic.com",
-    // Source media is written only as same-origin /manus-storage/ keys or one
-    // of the fixed starter images on files.manuscdn.com (the source app
+    // Source media is written only as same-origin /media/ keys or one of the
+    // fixed in-repo starter images (
     // rejects user-provided absolute URLs at write time), so image loading is
     // allowlisted to exactly those origins instead of any HTTPS host. MFA
     // enrollment intentionally uses a transient data URI SVG.
-    "img-src 'self' https://files.manuscdn.com data:",
+    "img-src 'self' data:",
     // Violation reports are the smoke alarm: a blocked directive means either
     // an attempted bypass or a data-contract drift from the policy, and both
     // deserve a durable log line. report-uri is deprecated but is the only
@@ -43,9 +49,13 @@ export function contentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    // Preview is deliberately embedded cross-site. Do not replace this with
-    // X-Frame-Options or a self/none frame-ancestors directive.
-    "frame-ancestors *",
+    // The console holds live administrative authority, so framing is
+    // deny-by-default. Cross-site Preview embedding must be opted into per
+    // deployment through CIRCLES_ADMIN_FRAME_ANCESTORS; any site can frame the
+    // console under a `*` policy, which permits clickjacking of revoke-others,
+    // handoff claims and native actions even though CSRF tokens and custom
+    // headers stop forged requests.
+    `frame-ancestors ${frameAncestors.join(" ")}`,
   ].join("; ");
 }
 
@@ -76,7 +86,10 @@ export function createHttpSecurityHeaders(
     if (production) {
       const requestNonce = nonce();
       res.locals.cspNonce = requestNonce;
-      const policy = contentSecurityPolicy(requestNonce);
+      const policy = contentSecurityPolicy(
+        requestNonce,
+        configuredFrameAncestors(env)
+      );
       res.set("Reporting-Endpoints", 'csp-endpoint="/api/csp-report"');
       // Report-Only rollout: set CIRCLES_ADMIN_CSP_REPORT_ONLY=1 to observe
       // violations for a bounded period without enforcing, then remove the
