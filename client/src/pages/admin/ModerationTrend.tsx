@@ -27,6 +27,12 @@ type HistoryResponse = {
   days: ModerationDay[];
   bucket: Bucket;
   windowDays: number;
+  comparison?: {
+    previous: { reports: number };
+    reportsChange: number;
+    reportsChangePercent: number | null;
+    direction: "up" | "down" | "flat" | "new";
+  };
 };
 
 type DecisionsResponse = {
@@ -117,6 +123,7 @@ export function ModerationTrend() {
           days: Array.isArray(next?.days) ? next.days : [],
           bucket: next?.bucket ?? bucket,
           windowDays: next?.windowDays ?? range.days,
+          comparison: next?.comparison,
         });
       })
       .catch(cause => {
@@ -280,6 +287,26 @@ export function ModerationTrend() {
           );
         })}
       </div>
+      {history.comparison ? (
+        <p className="trend-comparison" role="status">
+          {(() => {
+            const c = history.comparison!;
+            const word =
+              c.direction === "up"
+                ? "Up"
+                : c.direction === "down"
+                  ? "Down"
+                  : c.direction === "new"
+                    ? "New activity"
+                    : "Flat";
+            const pct =
+              c.reportsChangePercent === null
+                ? ""
+                : ` (${c.reportsChangePercent > 0 ? "+" : ""}${c.reportsChangePercent}%)`;
+            return `${word} against the previous ${range.days} days: ${c.reportsChange > 0 ? "+" : ""}${c.reportsChange} reports${pct}.`;
+          })()}
+        </p>
+      ) : null}
       <ul className="trend-legend">
         <li>
           <strong>{days.reduce((sum, day) => sum + day.resolved, 0)}</strong>{" "}

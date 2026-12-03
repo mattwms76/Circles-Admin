@@ -461,6 +461,11 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(await loadAuditExport(pool, actor, req.body));
@@ -478,6 +483,11 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       if (!isEmptySessionRevocationRequest(req.body))
         throw new AdminServiceError(
           400,
@@ -500,6 +510,11 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res).json(
