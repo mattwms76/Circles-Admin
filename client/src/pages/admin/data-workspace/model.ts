@@ -111,7 +111,7 @@ export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
   socialSeedMarkers: [],
   socialUploads: [],
   streams: ["stream.forceEnd"],
-  users: [],
+  users: ["user.suspend", "user.unsuspend"],
 };
 
 export function toneForClassification(
@@ -241,6 +241,8 @@ export function actionLabel(action: NativeActionType) {
     "membership.remove": "Remove member",
     "moderation.resolve": "Resolve case",
     "stream.forceEnd": "Force end stream",
+    "user.suspend": "Suspend account",
+    "user.unsuspend": "Lift suspension",
   };
   return labels[action];
 }
@@ -263,6 +265,10 @@ export function actionDescription(action: NativeActionType) {
       "Resolve the displayed source case from open to kept or removed. Removing is irreversible, cascades source content deletion, and has no restore action.",
     "stream.forceEnd":
       "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked.",
+    "user.suspend":
+      "Suspend this member's account. Their live streams end, and their open reports are closed as actioned. Only an owner or admin can do this, and it needs a fresh re-verification.",
+    "user.unsuspend":
+      "Lift this member's suspension. Only an owner or admin can do this, and it needs a fresh re-verification.",
   };
   return descriptions[action];
 }
@@ -279,6 +285,8 @@ export function actionAvailableForRow(action: NativeActionType, row: Row) {
     return stringValue(row, "status") === "open";
   if (action === "stream.forceEnd")
     return stringValue(row, "status") === "live";
+  if (action === "user.suspend") return row.suspended === false;
+  if (action === "user.unsuspend") return row.suspended === true;
   return true;
 }
 

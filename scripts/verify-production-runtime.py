@@ -105,7 +105,11 @@ try:
         check('production CSP preserves scripts and reviewed inline-style attributes',
               "script-src 'self' 'nonce-" in csp and "script-src-attr 'none'" in csp and
               "style-src-attr 'unsafe-inline'" in csp and "'unsafe-eval'" not in csp)
-        check('cross-site Preview is not blocked by frame headers', 'X-Frame-Options' not in headers and 'frame-ancestors *' in csp)
+        # Framing is deny-by-default (server/_core/http-security.ts): the console
+        # holds live administrative authority, so only its own origin may frame
+        # it unless CIRCLES_ADMIN_FRAME_ANCESTORS opts specific origins in.
+        check('production framing is limited to the console origin by default',
+              "frame-ancestors 'self'" in csp and 'frame-ancestors *' not in csp)
         check('production MIME sniffing is disabled', headers.get('X-Content-Type-Options') == 'nosniff')
     result['passed'] = True
 except Exception as error:

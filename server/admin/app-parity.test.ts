@@ -122,7 +122,7 @@ describe("pinned app capability inventory integrity", () => {
     });
     expect(captured.inventoryComplete).toBe(true);
     expect(captured.mappedTables).toBe(27);
-    expect(captured.nativeOperations).toBe(8);
+    expect(captured.nativeOperations).toBe(10);
     expect(captured.privacyBoundaries).toBe(inventory.capabilities.length);
     expect(captured.runtimeSourceReady).toBe(false);
     expect(captured.runtimeNativeReady).toBe(false);
