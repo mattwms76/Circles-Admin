@@ -38,8 +38,16 @@ import {
 
 import { loadAuditExport } from "./audit-export";
 import { loadSystemPosture } from "./posture";
-import { checkAndAlertPosture, evaluatePostureAlerts } from "./posture-alerts";
-import { fillHistoryDays, loadModerationHistory } from "./moderation-history";
+import {
+  checkAndAlertPosture,
+  evaluatePostureAlerts,
+  sendPostureDigest,
+} from "./posture-alerts";
+import {
+  fillHistoryDays,
+  loadModerationDecisions,
+  loadModerationHistory,
+} from "./moderation-history";
 import { bulkClaimHandoffs, bulkResolveReports } from "./bulk";
 import {
   createSavedView,
@@ -60,7 +68,13 @@ import {
   createActionRateLimiter,
   rejectActionBudget,
 } from "./action-rate-limit";
-import { actionRequiresStepUp, presentedStepUpToken } from "./step-up";
+import {
+  actionMayUseStepUpWindow,
+  actionRequiresStepUp,
+  consumeStepUpWindow,
+  grantStepUpWindow,
+  presentedStepUpToken,
+} from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
 
 function noStore(res: Response): Response {
@@ -531,6 +545,9 @@ export function registerAdminRoutes(app: Express): void {
       // bearer; the sensitive-action alert then shows whether re-verification
       // accompanied the change.
       let stepUpVerified: true | undefined;
+      // Covered by a live window from an earlier verified step-up; used only when
+      // no token is presented at all.
+      let stepUpWindow: true | undefined;
       // Step-up: sensitive actions require a fresh MFA-proven provider token
       // on the request itself, not just a valid session cookie. Verification
       // happens after authentication so the bearer can be bound to the acting
@@ -543,36 +560,48 @@ export function registerAdminRoutes(app: Express): void {
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      if (
-        actionRequiresStepUp(
-          typeof actionType === "string" ? actionType : undefined
-        )
-      ) {
+      const stepUpAction =
+        typeof actionType === "string" ? actionType : undefined;
+      if (actionRequiresStepUp(stepUpAction)) {
         const stepUpToken = presentedStepUpToken(req);
-        if (!stepUpToken)
-          throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
-        let verification: Awaited<ReturnType<typeof verifySupabaseStepUpToken>>;
-        try {
-          verification = await verifySupabaseStepUpToken(stepUpToken);
-        } catch {
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+        if (!stepUpToken) {
+          const covered =
+            actionMayUseStepUpWindow(stepUpAction) &&
+            (await consumeStepUpWindow(
+              pool,
+              actor.operatorId,
+              actor.sessionFingerprint
+            ));
+          if (!covered)
+            throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+          stepUpWindow = true;
         }
-        // The bearer must belong to the acting operator. `authUserId` is the
-        // Supabase auth UUID, which is NOT the operator's source openId, so the
-        // two cannot be compared directly: resolve the provider session to the
-        // provisioned operator through the same owner-checked lookup sign-in
-        // uses, then require that operator to be the one making this request.
-        const bound =
-          !verification ||
-          typeof verification.authUserId !== "string" ||
-          typeof verification.providerSessionId !== "string" ||
-          !(verification.tokenExpiresAt instanceof Date) ||
-          Number.isNaN(verification.tokenExpiresAt.getTime())
-            ? null
-            : await lookupStepUpOperator(pool, verification);
-        if (!bound || bound.operatorId !== actor.operatorId)
-          throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
-        stepUpVerified = true;
+        if (stepUpToken) {
+          let verification: Awaited<
+            ReturnType<typeof verifySupabaseStepUpToken>
+          >;
+          try {
+            verification = await verifySupabaseStepUpToken(stepUpToken);
+          } catch {
+            throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+          }
+          // The bearer must belong to the acting operator. `authUserId` is the
+          // Supabase auth UUID, which is NOT the operator's source openId, so the
+          // two cannot be compared directly: resolve the provider session to the
+          // provisioned operator through the same owner-checked lookup sign-in
+          // uses, then require that operator to be the one making this request.
+          const bound =
+            !verification ||
+            typeof verification.authUserId !== "string" ||
+            typeof verification.providerSessionId !== "string" ||
+            !(verification.tokenExpiresAt instanceof Date) ||
+            Number.isNaN(verification.tokenExpiresAt.getTime())
+              ? null
+              : await lookupStepUpOperator(pool, verification);
+          if (!bound || bound.operatorId !== actor.operatorId)
+            throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+          stepUpVerified = true;
+        }
       }
       const parsed = parseActionRequest(
         req.body,
@@ -584,8 +613,17 @@ export function registerAdminRoutes(app: Express): void {
         parsed.action,
         parsed.requestId,
         undefined,
-        { stepUpVerified }
+        { stepUpVerified, stepUpWindow }
       );
+      // A fresh verification on a windowable action opens the window for the related
+      // actions that follow. A window-covered request never extends it.
+      if (stepUpVerified && actionMayUseStepUpWindow(stepUpAction)) {
+        await grantStepUpWindow(
+          pool,
+          actor.operatorId,
+          actor.sessionFingerprint
+        );
+      }
       noStore(res)
         .status(result.idempotent ? 200 : 201)
         .json({ requestId: parsed.requestId, result });
@@ -682,11 +720,35 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      const history = await loadModerationHistory(pool, actor, req.query.days);
+      const history = await loadModerationHistory(
+        pool,
+        actor,
+        req.query.days,
+        req.query.bucket
+      );
       noStore(res).json({
         ...history,
         days: fillHistoryDays(history),
       });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.get("/api/admin/moderation-history/decisions", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(
+        await loadModerationDecisions(
+          pool,
+          actor,
+          req.query.day,
+          req.query.bucket,
+          req.query.days
+        )
+      );
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
@@ -780,6 +842,26 @@ export function registerAdminRoutes(app: Express): void {
       if (!pool) throw new AdminDatabaseUnavailableError();
       const alerts = await checkAndAlertPosture(pool, actor);
       noStore(res).json({ alerts });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  // Daily summary for a channel that reads posture on a schedule. Operator
+  // authenticated and budgeted like other outbound actions, so it cannot be
+  // used to flood the channel.
+  app.post("/api/admin/posture/digest", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      const posture = await loadSystemPosture(pool, actor);
+      noStore(res).json({ sent: sendPostureDigest(posture) });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
