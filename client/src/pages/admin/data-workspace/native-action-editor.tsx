@@ -13,6 +13,7 @@ import {
 import { ModerationConfirmationDialog } from "./moderation-confirmation-dialog";
 import {
   actionDescription,
+  removalHolds,
   actionLabel,
   asciiCaseFold,
   codePointLength,
@@ -243,7 +244,9 @@ export function NativeActionEditor({
 
   const confirmationDescription =
     action === "moderation.resolve" && resolution === "remove"
-      ? "This removes the source post and cascades deletion. It is irreversible and there is no restore action. Confirm only after reviewing the displayed source case."
+      ? removalHolds(row)
+        ? "This places the source post on a 90-day hold. It is hidden from everyone at once; during the hold the author can appeal and an admin can restore it. After 90 days it is permanently deleted with its media, unless an appeal is still pending. Confirm only after reviewing the displayed source case."
+        : "This removes the source post and cascades deletion. It is irreversible and there is no restore action. Confirm only after reviewing the displayed source case."
       : action === "stream.forceEnd"
         ? "This disruptive source operation immediately ends the displayed live stream for hosts and viewers."
         : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
@@ -254,7 +257,9 @@ export function NativeActionEditor({
         <DialogContent className="drawer drawer-content parity-action-dialog">
           <DialogHeader>
             <DialogTitle>{actionLabel(action)}</DialogTitle>
-            <DialogDescription>{actionDescription(action)}</DialogDescription>
+            <DialogDescription>
+              {actionDescription(action, row)}
+            </DialogDescription>
           </DialogHeader>
           <div className="note-box parity-action-context">
             <strong>Source target</strong>: {table} #{rowId || "unavailable"}
@@ -407,7 +412,9 @@ export function NativeActionEditor({
                   >
                     <option value="keep">keep</option>
                     <option value="remove">
-                      remove — irreversible cascade, no restore
+                      {removalHolds(row)
+                        ? "remove — 90-day hold, then deleted"
+                        : "remove — irreversible cascade, no restore"}
                     </option>
                   </select>
                   <span className="field-help">
@@ -470,6 +477,7 @@ export function NativeActionEditor({
           description={confirmationDescription}
           note={moderationNote.trim()}
           remove={resolution === "remove"}
+          holds={removalHolds(row)}
           onConfirm={() => confirm(moderationNote.trim())}
         />
       ) : (

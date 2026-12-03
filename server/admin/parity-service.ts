@@ -267,6 +267,26 @@ async function nativeRows(
   return queryRows(client, sql, values, nativeError);
 }
 
+/**
+ * The removal-hold read routine ships with the prepared removal-hold artifact
+ * (integration/prepared-removal-hold-20261203). Until it is installed, native
+ * moderation removal still deletes the post, so hold state is neither read nor
+ * claimed.
+ */
+async function removalHoldInstalled(
+  client: AdminQueryClient
+): Promise<boolean> {
+  const rows = await safeRows(
+    client,
+    `SELECT EXISTS (
+       SELECT 1 FROM pg_catalog.pg_proc p
+       JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'circles_admin' AND p.proname = 'native_post_removal_hold'
+     ) AS present`
+  );
+  return rows[0]?.present === true;
+}
+
 async function requireLiveReader(
   client: AdminQueryClient,
   actor: AdminIdentity,
@@ -801,10 +821,12 @@ async function loadDataPageForReader(
     case "posts": {
       const allowPrivatePosts =
         canReadPrivateBroadly(reader) || page.scope !== null;
+      const holdInstalled = await removalHoldInstalled(client);
       const select = `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
            p."mediaType"::text AS "mediaType", p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt",
            (SELECT count(*)::int FROM circles_app.reactions r WHERE r."postId" = p.id) AS "reactionCount",
-           (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount"
+           (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount",
+           ${holdInstalled ? "circles_admin.native_post_removal_hold(p.id)" : "NULL::jsonb"} AS "removalHold"
          FROM circles_app.posts p
          LEFT JOIN circles_app.circles c ON c.id = p."circleId"`;
       const where = `WHERE ($1::int IS NULL OR p."circleId" = $1)
@@ -958,10 +980,14 @@ async function loadDataPageForReader(
     }
     case "moderationCases": {
       const circleId = requireScope(page, "moderationCases");
+      const removalMode = (await removalHoldInstalled(client))
+        ? "hold"
+        : "delete";
       const result = await paged(
         client,
         page,
         `SELECT id, "circleId" AS "circleId", "postId" AS "postId", "sourcePostId" AS "sourcePostId",
+           '${removalMode}'::text AS "removalMode",
            status, "reportCount" AS "reportCount", reasons, "createdAt" AS "createdAt",
            "lastReportedAt" AS "lastReportedAt", "resolvedAt" AS "resolvedAt"
          FROM circles_app."moderationCases"

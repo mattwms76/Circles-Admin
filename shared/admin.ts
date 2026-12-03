@@ -68,6 +68,19 @@ export interface AdminPost {
   circle: string;
   circleId: string | null;
   status: "published" | "removed";
+  /**
+   * Removal hold (shared/removal-hold.ts). Set while `status` is "removed":
+   * when it was removed, when the hold ends, and when it was permanently
+   * deleted (then the text and media are gone and only the record remains).
+   */
+  removedAt?: string;
+  purgeAfter?: string;
+  purgedAt?: string | null;
+  /** An appeal against the removal is pending; the hold lasts until decided. */
+  appealPending?: boolean;
+  /** Who removed it. An author's own deletion is never restorable. */
+  removalSource?:
+    "admin" | "circle_moderation" | "moderator_removed" | "author_deleted";
   likes: number;
   comments: number;
   createdAt: string;

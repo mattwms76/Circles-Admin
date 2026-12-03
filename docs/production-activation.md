@@ -44,7 +44,7 @@ Unsupported live `user.status`, `user.verify`, `circle.status`, `post.status`, `
 
 Native source operations use `POST /api/admin/native-action` and independently verified named-operation privileges. They derive the mobile user from the current session, check active operator/session authority and exact resource scope inside the transaction, and record immutable audit/idempotency evidence. Native circle administration still requires real source owner/moderator authority; a console role cannot impersonate a circle role.
 
-Post removal through native moderation is irreversible and cascades related rows. It resolves the actual `moderationCases`/`moderationActions` lifecycle atomically and has no restore action. The old live report review overlay is retired; historical administrative overlay rows are not native case state. Stream force-end is disruptive and must perform source lifecycle/lease/signaling cleanup rather than write an overlay.
+Post removal through native moderation resolves the actual `moderationCases`/`moderationActions` lifecycle atomically. Until `integration/prepared-removal-hold-20261203/001_native_removal_hold.sql` is approved and applied it is irreversible and cascades related rows; after that it places a 90-day hold (`contentTakedowns`, `source = 'circle_moderation'`) that can be restored until the mobile purge deletes the post, and restore is refused once `"purgedAt"` is set. The old live report review overlay is retired; historical administrative overlay rows are not native case state. Stream force-end is disruptive and must perform source lifecycle/lease/signaling cleanup rather than write an overlay.
 
 ## Verification endpoints
 
