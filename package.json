@@ -10,6 +10,7 @@
     "check": "tsc --noEmit",
     "check:tests": "tsc --noEmit -p tsconfig.tests.json",
     "check:scripts": "tsc --noEmit -p tsconfig.scripts.json",
+    "check:db": "bash scripts/rehearse-admin-db.sh",
     "check:all": "pnpm check && pnpm check:tests && pnpm check:scripts",
     "format": "node scripts/format-source.mjs --write",
     "test": "vitest run",

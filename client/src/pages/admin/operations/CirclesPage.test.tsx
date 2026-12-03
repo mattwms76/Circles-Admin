@@ -19,6 +19,7 @@ function renderPage(
       runAction={runAction as (action: AdminAction) => Promise<void>}
       busy={false}
       error=""
+      refresh={vi.fn().mockResolvedValue(undefined)}
       {...overrides}
     />
   );

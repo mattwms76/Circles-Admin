@@ -1,3 +1,5 @@
+import { codePointLength } from "@shared/enhancements/saved-views";
+export { codePointLength };
 import type { AdminRole } from "@shared/admin";
 import {
   MOBILE_SCHEMA,
@@ -104,14 +106,14 @@ export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
   messages: [],
   moderationActions: [],
   moderationCases: ["moderation.resolve"],
-  posts: [],
+  posts: ["post.takedown", "post.restore"],
   profiles: ["profile.correct"],
   reactions: [],
   reports: [],
   socialSeedMarkers: [],
   socialUploads: [],
   streams: ["stream.forceEnd"],
-  users: [],
+  users: ["user.suspend", "user.unsuspend"],
 };
 
 export function toneForClassification(
@@ -191,10 +193,6 @@ export function positiveInteger(value: unknown) {
   return Number.isInteger(parsed) && parsed > 0 ? String(parsed) : "";
 }
 
-export function codePointLength(value: string) {
-  return Array.from(value).length;
-}
-
 /** Fold only portable ASCII letters; do not transform or discard Unicode text. */
 export function asciiCaseFold(value: string) {
   return value.replace(/[A-Z]/g, letter => letter.toLowerCase());
@@ -241,11 +239,24 @@ export function actionLabel(action: NativeActionType) {
     "membership.remove": "Remove member",
     "moderation.resolve": "Resolve case",
     "stream.forceEnd": "Force end stream",
+    "user.suspend": "Suspend account",
+    "user.unsuspend": "Lift suspension",
+    "post.takedown": "Take down post",
+    "post.restore": "Restore post",
   };
   return labels[action];
 }
 
-export function actionDescription(action: NativeActionType) {
+/**
+ * Whether native removal on this source row places the 90-day hold. The server
+ * reports "hold" only once the prepared removal-hold routines are installed;
+ * until then native removal still deletes the post and the copy says so.
+ */
+export function removalHolds(row: Row | null | undefined): boolean {
+  return row?.removalMode === "hold";
+}
+
+export function actionDescription(action: NativeActionType, row?: Row | null) {
   const descriptions: Record<NativeActionType, string> = {
     "profile.correct":
       "Only the mobile profile public name, handle, and bio can be corrected. Avatar, cover, interests, and onboarding details are never changed here.",
@@ -259,10 +270,19 @@ export function actionDescription(action: NativeActionType) {
       "Change this membership between member and moderator. A global console moderator is not automatically a native circle moderator; the source verifies scope.",
     "membership.remove":
       "Remove this membership from the displayed circle. The source verifies scope and may reject an owner or an invalid transition.",
-    "moderation.resolve":
-      "Resolve the displayed source case from open to kept or removed. Removing is irreversible, cascades source content deletion, and has no restore action.",
+    "moderation.resolve": removalHolds(row)
+      ? "Resolve the displayed source case from open to kept or removed. Removing places the post on a 90-day hold: hidden from everyone, restorable and appealable, then permanently deleted with its media unless an appeal is pending."
+      : "Resolve the displayed source case from open to kept or removed. Until the removal-hold routines are installed, removing is irreversible, cascades source content deletion, and has no restore action.",
     "stream.forceEnd":
       "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked.",
+    "user.suspend":
+      "Suspend this member's account. Their live streams end, and their open reports are closed as actioned. Only an owner or admin can do this, and it needs a fresh re-verification.",
+    "user.unsuspend":
+      "Lift this member's suspension. Only an owner or admin can do this, and it needs a fresh re-verification.",
+    "post.takedown":
+      "Take down this post across every read surface while preserving it as safety evidence. Open reports on it are closed as actioned. Needs a fresh re-verification.",
+    "post.restore":
+      "Lift a platform or circle-moderation takedown on this post. Posts deleted by their own author stay deleted. Needs a fresh re-verification.",
   };
   return descriptions[action];
 }
@@ -279,6 +299,10 @@ export function actionAvailableForRow(action: NativeActionType, row: Row) {
     return stringValue(row, "status") === "open";
   if (action === "stream.forceEnd")
     return stringValue(row, "status") === "live";
+  if (action === "user.suspend") return row.suspended === false;
+  if (action === "user.unsuspend") return row.suspended === true;
+  if (action === "post.takedown") return row.takenDown === false;
+  if (action === "post.restore") return row.takenDown === true;
   return true;
 }
 

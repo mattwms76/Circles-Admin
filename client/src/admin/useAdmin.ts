@@ -3,7 +3,9 @@ import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { setStepUpToken, stepUpHeaders } from "./step-up";
 import { STEP_UP_MESSAGES } from "@shared/const";
-import { applyDemoAction, createDemo } from "./demo";
+import { applyDemoAction, createDemo, purgeDemoHolds } from "./demo";
+
+import { isAdminSnapshotShape, SNAPSHOT_SHAPE_MESSAGE } from "./snapshot-shape";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
 export const LOGOUT_REVOCATION_TIMEOUT_MS = 5_000;
@@ -19,8 +21,7 @@ function demoStorage(): Storage | null {
 function loadDemo(): AdminSnapshot {
   try {
     const storage = demoStorage();
-    const raw =
-      storage?.getItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
+    const raw = storage?.getItem(STORAGE_KEY) ?? null;
     if (raw) {
       const value = JSON.parse(raw);
       if (
@@ -39,7 +40,9 @@ function loadDemo(): AdminSnapshot {
         value.settings &&
         value.totals
       )
-        return value;
+        // Saved demos predate or outlive holds: start missing holds and run
+        // the demo purge so expired holds read as permanently deleted.
+        return purgeDemoHolds(value);
     }
   } catch {
     /* Use fresh isolated sample data when browser storage is unavailable. */
@@ -47,15 +50,7 @@ function loadDemo(): AdminSnapshot {
   return createDemo();
 }
 
-function removeLegacyAuthStorage() {
-  try {
-  } catch {
-    /* Cookie authentication remains available when browser storage is blocked. */
-  }
-}
-
 function clearLocalAdminWorkspace() {
-  removeLegacyAuthStorage();
   try {
     demoStorage()?.removeItem(STORAGE_KEY);
   } catch {
@@ -195,7 +190,6 @@ export function useAdmin() {
 
   useEffect(() => {
     // Remove the retired Preview compatibility marker before any admin traffic.
-    removeLegacyAuthStorage();
     const controller = beginRequest();
     void api<typeof status>("/api/admin/status", { signal: controller.signal })
       .then(next => {
@@ -283,6 +277,8 @@ export function useAdmin() {
         const next = await api<AdminSnapshot>("/api/admin/snapshot", {
           signal: controller.signal,
         });
+        if (!isAdminSnapshotShape(next))
+          throw new Error(SNAPSHOT_SHAPE_MESSAGE);
         if (activeEpoch === epoch.current) {
           current.current = next;
           setData(next);
@@ -342,6 +338,7 @@ export function useAdmin() {
       const next = await api<AdminSnapshot>("/api/admin/snapshot", {
         signal: controller.signal,
       });
+      if (!isAdminSnapshotShape(next)) throw new Error(SNAPSHOT_SHAPE_MESSAGE);
       if (activeEpoch === epoch.current) {
         current.current = next;
         setData(next);

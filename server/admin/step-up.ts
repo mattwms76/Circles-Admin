@@ -48,3 +48,95 @@ export function presentedStepUpToken(req: Request): string | undefined {
  * verification fall back to the weaker `iat` check.
  */
 export const STEP_UP_MAX_AGE_SECONDS = 300;
+
+type StepUpQueryable = {
+  query: (
+    text: string,
+    values: unknown[]
+  ) => Promise<{ rows: Array<Record<string, unknown>> }>;
+};
+
+/**
+ * Step-up windows. A verified step-up for one of these actions opens a short
+ * window in which the same session may run a few more of them without
+ * re-verifying. The window is deliberately narrow:
+ *
+ * - Only operator.save and settings.update qualify. operator.revoke is
+ *   excluded: removing an operator always needs a fresh provider token.
+ * - It is bound to one operator and one session fingerprint, so a stolen cookie
+ *   from another session gains nothing from it.
+ * - It lasts STEP_UP_WINDOW_SECONDS and covers at most STEP_UP_WINDOW_USES
+ *   further actions, whichever ends first. Using it never extends it.
+ * - A request that presents a token is always verified in full; the window is
+ *   only ever used when no token is presented at all.
+ */
+export const STEP_UP_WINDOW_ACTIONS: ReadonlySet<string> = new Set([
+  "operator.save",
+  "settings.update",
+]);
+export const STEP_UP_WINDOW_SECONDS = 300;
+export const STEP_UP_WINDOW_USES = 3;
+
+export function actionMayUseStepUpWindow(
+  actionType: string | undefined
+): boolean {
+  return (
+    typeof actionType === "string" && STEP_UP_WINDOW_ACTIONS.has(actionType)
+  );
+}
+
+/** Opens a fresh window for this operator and session, replacing any earlier one. */
+export async function grantStepUpWindow(
+  db: StepUpQueryable,
+  operatorId: string,
+  sessionFingerprint: string
+): Promise<void> {
+  // A single upsert on (operator_id, session_fingerprint). Two racing grants
+  // resolve to one row: the later one replaces the earlier window's clock and
+  // uses, never adds to them.
+  await db.query(
+    `INSERT INTO circles_admin.step_up_windows
+       (id, operator_id, session_fingerprint, expires_at, uses_remaining)
+     VALUES (gen_random_uuid(), $1::uuid, $2,
+             now() + ($3::int * interval '1 second'), $4::int)
+     ON CONFLICT (operator_id, session_fingerprint) DO UPDATE
+       SET expires_at = EXCLUDED.expires_at,
+           uses_remaining = EXCLUDED.uses_remaining`,
+    [
+      operatorId,
+      sessionFingerprint,
+      STEP_UP_WINDOW_SECONDS,
+      STEP_UP_WINDOW_USES,
+    ]
+  );
+}
+
+/**
+ * Spends one use of a live window, atomically. Returns false when there is no
+ * live window for this operator and session, or it is out of uses. The row lock
+ * and SKIP LOCKED stop two concurrent requests from spending the same last use.
+ */
+export async function consumeStepUpWindow(
+  db: StepUpQueryable,
+  operatorId: string,
+  sessionFingerprint: string
+): Promise<boolean> {
+  const result = await db.query(
+    `UPDATE circles_admin.step_up_windows
+        SET uses_remaining = uses_remaining - 1
+      WHERE id = (
+        SELECT id
+          FROM circles_admin.step_up_windows
+         WHERE operator_id = $1::uuid
+           AND session_fingerprint = $2
+           AND expires_at > now()
+           AND uses_remaining > 0
+         ORDER BY expires_at DESC
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id`,
+    [operatorId, sessionFingerprint]
+  );
+  return result.rows.length === 1;
+}

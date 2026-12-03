@@ -79,7 +79,7 @@ export async function findDurableAdminSession(
       source_user.id::text AS source_user_id, source_user.role::text AS source_role
      FROM circles_admin.sessions s
      JOIN circles_admin.operators o ON o.id = s.operator_id
-     LEFT JOIN circles_app.users source_user ON source_user."openId" = o.open_id
+     LEFT JOIN circles_app.users source_user ON source_user.id = circles_admin.source_user_id_for_open_id(o.open_id)
      WHERE s.fingerprint = $1
        AND o.open_id = $2
        AND s.app_id = $3
