@@ -29,6 +29,18 @@ import {
   useResetPageOnChange,
   useCloseStaleDetail,
 } from "./shared";
+import {
+  RemovalHoldNote,
+  describeRemovalHold,
+  removalHoldNotice,
+  type RemovalHoldSummary,
+} from "./removal-hold";
+
+function holdTone(summary: RemovalHoldSummary) {
+  if (summary.state === "purged") return "neutral" as const;
+  if (summary.state === "appeal-pending") return "amber" as const;
+  return "coral" as const;
+}
 
 const ContentPage = ({
   data,
@@ -81,6 +93,7 @@ const ContentPage = ({
   useResetPageOnChange(setPage, [query, search, status, kind, surface]);
   useCloseStaleDetail(detailId, detail, setDetailId);
   const canChange = can("post.status");
+  const detailHold = detail ? describeRemovalHold(detail) : null;
 
   return (
     <section className="panel operations-page">
@@ -132,88 +145,101 @@ const ContentPage = ({
       {filtered.length ? (
         <>
           <div className="card-grid content-grid">
-            {pageData.items.map(post => (
-              <article className="content-card" key={post.id}>
-                {post.image ? (
-                  <div className="post-media">
-                    <img
-                      src={post.image}
-                      alt={`Media attached to post ${post.id}: ${post.text.slice(0, 100)}`}
-                    />
-                    {post.kind === "video" ? (
-                      <span className="media-kind">
-                        <Video aria-hidden="true" size={15} />
-                        Video
-                      </span>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="post-placeholder">
-                    <FileText aria-hidden="true" size={26} />
-                  </div>
-                )}
-                <div className="content-card-body">
-                  <div className="content-meta">
-                    <span className="person">
-                      <Avatar
-                        name={post.author}
-                        src={post.avatar}
-                        size="small"
+            {pageData.items.map(post => {
+              const hold = describeRemovalHold(post);
+              return (
+                <article className="content-card" key={post.id}>
+                  {post.image ? (
+                    <div className="post-media">
+                      <img
+                        src={post.image}
+                        alt={`Media attached to post ${post.id}: ${post.text.slice(0, 100)}`}
                       />
-                      <strong>{post.author}</strong>
-                    </span>
-                    <Badge tone={toneForStatus(post.status)}>
-                      {titleCase(post.status)}
-                    </Badge>
+                      {post.kind === "video" ? (
+                        <span className="media-kind">
+                          <Video aria-hidden="true" size={15} />
+                          Video
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="post-placeholder">
+                      <FileText aria-hidden="true" size={26} />
+                    </div>
+                  )}
+                  <div className="content-card-body">
+                    <div className="content-meta">
+                      <span className="person">
+                        <Avatar
+                          name={post.author}
+                          src={post.avatar}
+                          size="small"
+                        />
+                        <strong>{post.author}</strong>
+                      </span>
+                      <Badge
+                        tone={
+                          hold ? holdTone(hold) : toneForStatus(post.status)
+                        }
+                      >
+                        {hold ? hold.badge : titleCase(post.status)}
+                      </Badge>
+                    </div>
+                    <p className="content-copy">
+                      {hold?.state === "purged"
+                        ? "Content permanently deleted. The moderation record remains."
+                        : post.text || "No text provided with this post."}
+                    </p>
+                    {hold ? <RemovalHoldNote summary={hold} /> : null}
+                    <div className="content-meta muted">
+                      <span>{post.circle || "No circle"}</span>
+                      <span>
+                        {post.kind === "photo" ? (
+                          <ImageIcon aria-hidden="true" size={14} />
+                        ) : post.kind === "video" ? (
+                          <Video aria-hidden="true" size={14} />
+                        ) : (
+                          <FileText aria-hidden="true" size={14} />
+                        )}
+                        {titleCase(post.kind)}
+                      </span>
+                    </div>
+                    <div className="content-meta muted">
+                      <span>
+                        {post.likes} likes · {post.comments} comments
+                      </span>
+                      <span>{formatDate(post.createdAt)}</span>
+                    </div>
+                    <div className="card-actions">
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        onClick={() => setDetailId(post.id)}
+                      >
+                        <Eye aria-hidden="true" size={16} />
+                        Review
+                      </button>
+                      {post.status === "published" || hold?.canRestore ? (
+                        <button
+                          className={`btn ${post.status === "published" ? "btn-danger" : "btn-secondary"}`}
+                          type="button"
+                          disabled={busy || !canChange}
+                          aria-label={`${post.status === "published" ? "Remove" : "Restore"} post ${post.id}`}
+                          onClick={() => setConfirmId(post.id)}
+                        >
+                          {post.status === "published" ? (
+                            <Trash2 aria-hidden="true" size={16} />
+                          ) : (
+                            <RefreshCcw aria-hidden="true" size={16} />
+                          )}
+                          {post.status === "published" ? "Remove" : "Restore"}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <p className="content-copy">
-                    {post.text || "No text provided with this post."}
-                  </p>
-                  <div className="content-meta muted">
-                    <span>{post.circle || "No circle"}</span>
-                    <span>
-                      {post.kind === "photo" ? (
-                        <ImageIcon aria-hidden="true" size={14} />
-                      ) : post.kind === "video" ? (
-                        <Video aria-hidden="true" size={14} />
-                      ) : (
-                        <FileText aria-hidden="true" size={14} />
-                      )}
-                      {titleCase(post.kind)}
-                    </span>
-                  </div>
-                  <div className="content-meta muted">
-                    <span>
-                      {post.likes} likes · {post.comments} comments
-                    </span>
-                    <span>{formatDate(post.createdAt)}</span>
-                  </div>
-                  <div className="card-actions">
-                    <button
-                      className="btn btn-ghost"
-                      type="button"
-                      onClick={() => setDetailId(post.id)}
-                    >
-                      <Eye aria-hidden="true" size={16} />
-                      Review
-                    </button>
-                    <button
-                      className={`btn ${post.status === "published" ? "btn-danger" : "btn-secondary"}`}
-                      type="button"
-                      disabled={busy || !canChange}
-                      onClick={() => setConfirmId(post.id)}
-                    >
-                      {post.status === "published" ? (
-                        <Trash2 aria-hidden="true" size={16} />
-                      ) : (
-                        <RefreshCcw aria-hidden="true" size={16} />
-                      )}
-                      {post.status === "published" ? "Remove" : "Restore"}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
           <Pagination
             page={pageData.currentPage}
@@ -264,7 +290,11 @@ const ContentPage = ({
                     <small>{formatDate(detail.createdAt, true)}</small>
                   </span>
                 </div>
-                <p>{detail.text || "No text provided with this post."}</p>
+                <p>
+                  {detailHold?.state === "purged"
+                    ? "Content permanently deleted. The moderation record remains."
+                    : detail.text || "No text provided with this post."}
+                </p>
               </div>
             </div>
             <div className="detail-grid">
@@ -285,28 +315,48 @@ const ContentPage = ({
               <div>
                 <span className="field-label">Status</span>
                 <p>
-                  <Badge tone={toneForStatus(detail.status)}>
-                    {titleCase(detail.status)}
+                  <Badge
+                    tone={
+                      detailHold
+                        ? holdTone(detailHold)
+                        : toneForStatus(detail.status)
+                    }
+                  >
+                    {detailHold ? detailHold.badge : titleCase(detail.status)}
                   </Badge>
                 </p>
               </div>
+              {detailHold ? (
+                <div>
+                  <span className="field-label">Removal hold</span>
+                  <RemovalHoldNote summary={detailHold} />
+                </div>
+              ) : null}
             </div>
             <div className="divider" />
-            <button
-              className={`btn ${detail.status === "published" ? "btn-danger" : "btn-primary"}`}
-              type="button"
-              disabled={busy || !canChange}
-              onClick={() => setConfirmId(detail.id)}
-            >
-              {detail.status === "published" ? (
-                <Trash2 aria-hidden="true" size={16} />
-              ) : (
-                <RefreshCcw aria-hidden="true" size={16} />
-              )}
-              {detail.status === "published"
-                ? "Remove content"
-                : "Restore content"}
-            </button>
+            {detail.status === "published" || detailHold?.canRestore ? (
+              <button
+                className={`btn ${detail.status === "published" ? "btn-danger" : "btn-primary"}`}
+                type="button"
+                disabled={busy || !canChange}
+                onClick={() => setConfirmId(detail.id)}
+              >
+                {detail.status === "published" ? (
+                  <Trash2 aria-hidden="true" size={16} />
+                ) : (
+                  <RefreshCcw aria-hidden="true" size={16} />
+                )}
+                {detail.status === "published"
+                  ? "Remove content"
+                  : "Restore content"}
+              </button>
+            ) : (
+              <p className="page-note">
+                {detailHold?.state === "purged"
+                  ? "This post was permanently deleted after its 90-day hold and cannot be restored."
+                  : "A post its author deleted cannot be restored."}
+              </p>
+            )}
           </>
         ) : null}
       </DetailDialog>
@@ -320,8 +370,8 @@ const ContentPage = ({
         }
         description={`Post ${confirmPost?.id ?? ""}: ${confirmPost?.text.slice(0, 140) ?? ""}. ${
           confirmPost?.status === "published"
-            ? "Removal hides this post from its normal published context. It can be restored later."
-            : "Restoring republishes this post to its previous context."
+            ? removalHoldNotice()
+            : "Restoring ends the hold and makes this post visible again exactly as before."
         }`}
         confirmLabel={
           confirmPost?.status === "published"

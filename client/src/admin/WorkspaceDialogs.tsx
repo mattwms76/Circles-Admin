@@ -59,8 +59,8 @@ export function WorkspaceDialogs({
               <h3>Start with the reports queue</h3>
               <p>
                 {mode === "demo"
-                  ? "Review context, add a reason, and record a decision. Demo content can be restored within this sample workspace."
-                  : "Review source context and authority before recording a decision. Live content removal is irreversible and may delete related records."}
+                  ? "Review context, add a reason, and record a decision. Removed demo posts are held for 90 days and can be restored until then."
+                  : "Review source context and authority before recording a decision. Once the removal-hold routines are installed, removed posts are held for 90 days before permanent deletion; until then live removal is irreversible."}
               </p>
             </div>
           </div>

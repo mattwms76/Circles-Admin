@@ -1,9 +1,15 @@
 import {
   canAct,
   type AdminAction,
+  type AdminPost,
   type AdminSnapshot,
   type AnalyticsPoint,
 } from "@shared/admin";
+import {
+  canRestoreHeld,
+  holdEndsAt,
+  removalHoldState,
+} from "@shared/removal-hold";
 
 const daysAgo = (days: number) =>
   new Date(Date.now() - days * 86400000).toISOString();
@@ -167,11 +173,56 @@ export function createDemo(): AdminSnapshot {
     kind: i < 5 ? "photo" : "text",
     circle: circles[i % 6].name,
     circleId: circles[i % 6].id,
-    status: i === 8 ? "removed" : "published",
+    status: "published",
     likes: 38 + i * 11,
     comments: 5 + i * 3,
     createdAt: daysAgo(i / 4),
   }));
+  // Removed posts at different points in the 90-day hold: just removed, near
+  // expiry, past the hold with an appeal still pending, and one that the purge
+  // already deleted (only its record remains).
+  holdPost(posts[8], 0.03);
+  const heldSeeds: [string, number, AdminPost["kind"], boolean][] = [
+    [
+      "Selling my old gear, DM me for prices, cash only, no questions asked.",
+      86,
+      "photo",
+      false,
+    ],
+    [
+      "Filmed the whole meet-up. Watch until the end for the surprise.",
+      95,
+      "video",
+      true,
+    ],
+    [
+      "Follow this account for guaranteed returns on every trade.",
+      120,
+      "text",
+      false,
+    ],
+  ];
+  heldSeeds.forEach(([text, removedDaysAgo, kind, appealPending], j) => {
+    const i = 9 + j;
+    const post: AdminPost = {
+      id: String(posts.length + 1),
+      authorId: users[i].id,
+      author: users[i].name,
+      avatar: users[i].avatar,
+      text,
+      image: kind === "text" ? "" : circles[i % 6].image,
+      kind,
+      circle: circles[i % 6].name,
+      circleId: circles[i % 6].id,
+      status: "published",
+      likes: 12 + j * 7,
+      comments: 2 + j,
+      createdAt: daysAgo(removedDaysAgo + 2),
+    };
+    holdPost(post, removedDaysAgo);
+    post.appealPending = appealPending;
+    posts.push(post);
+  });
   const reportSeeds = [
     [
       "7",
@@ -248,7 +299,7 @@ export function createDemo(): AdminSnapshot {
       reports: 8 + (i % 11),
     };
   });
-  return {
+  return purgeDemoHolds({
     actor: {
       id: "demo-operator",
       name: "Demo operator",
@@ -394,7 +445,53 @@ export function createDemo(): AdminSnapshot {
       message:
         "Sample data only. Changes are saved in this browser and never affect the mobile app.",
     },
-  };
+  });
+}
+
+/** Starts the 90-day hold on a post, as a removal does. */
+function holdPost(
+  post: AdminPost,
+  removedDaysAgo: number,
+  now: number = Date.now()
+): void {
+  const removedAt = new Date(now - removedDaysAgo * 86400000);
+  post.status = "removed";
+  post.removedAt = removedAt.toISOString();
+  post.purgeAfter = holdEndsAt(removedAt).toISOString();
+  post.purgedAt = null;
+  post.appealPending = false;
+  post.removalSource = "admin";
+}
+
+/**
+ * The demo stand-in for the mobile purge job. Removed posts whose hold has
+ * ended with no pending appeal are permanently deleted: their text and media
+ * are dropped and only the moderation record (with purgedAt) remains. Removed
+ * posts saved before the hold existed start their hold now.
+ */
+export function purgeDemoHolds(
+  snapshot: AdminSnapshot,
+  now: Date = new Date()
+): AdminSnapshot {
+  for (const post of snapshot.posts) {
+    if (post.status !== "removed") continue;
+    if (!post.removedAt || !post.purgeAfter) holdPost(post, 0, now.getTime());
+    const state = removalHoldState(
+      {
+        purgeAfter: post.purgeAfter!,
+        purgedAt: post.purgedAt,
+        appealPending: post.appealPending,
+      },
+      now
+    );
+    if (state !== "due") continue;
+    post.purgedAt = post.purgeAfter!;
+    post.text = "";
+    post.image = "";
+    post.likes = 0;
+    post.comments = 0;
+  }
+  return snapshot;
 }
 export function applyDemoAction(
   snapshot: AdminSnapshot,
@@ -441,7 +538,31 @@ export function applyDemoAction(
       const p = requireItem(next.posts, action.id);
       if (p.authorId === snapshot.actor.id)
         throw new Error("You cannot moderate your own content.");
-      p.status = action.value;
+      if (action.value === "removed") {
+        if (p.status === "removed")
+          throw new Error("This post is already removed.");
+        holdPost(p, 0);
+      } else {
+        if (p.status !== "removed")
+          throw new Error("This post is not removed.");
+        const state = removalHoldState({
+          purgeAfter: p.purgeAfter ?? new Date().toISOString(),
+          purgedAt: p.purgedAt,
+          appealPending: p.appealPending,
+        });
+        if (!canRestoreHeld(state))
+          throw new Error(
+            "This content was permanently deleted after its 90-day hold and cannot be restored."
+          );
+        if (p.removalSource === "author_deleted")
+          throw new Error("A post its author deleted cannot be restored.");
+        p.status = "published";
+        delete p.removedAt;
+        delete p.purgeAfter;
+        delete p.purgedAt;
+        delete p.appealPending;
+        delete p.removalSource;
+      }
       target = `Post #${p.id} · ${p.author}`;
       targetId = p.id;
       break;
@@ -545,7 +666,7 @@ export function applyDemoAction(
     note,
     createdAt: new Date().toISOString(),
   });
-  return next;
+  return purgeDemoHolds(next);
 }
 export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
   if (!rows.length) return;

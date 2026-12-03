@@ -3,7 +3,7 @@ import type { AdminAction, AdminRole, AdminSnapshot } from "@shared/admin";
 import { toast } from "sonner";
 import { setStepUpToken, stepUpHeaders } from "./step-up";
 import { STEP_UP_MESSAGES } from "@shared/const";
-import { applyDemoAction, createDemo } from "./demo";
+import { applyDemoAction, createDemo, purgeDemoHolds } from "./demo";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
 export const LOGOUT_REVOCATION_TIMEOUT_MS = 5_000;
@@ -39,7 +39,9 @@ function loadDemo(): AdminSnapshot {
         value.settings &&
         value.totals
       )
-        return value;
+        // Saved demos predate or outlive holds: start missing holds and run
+        // the demo purge so expired holds read as permanently deleted.
+        return purgeDemoHolds(value);
     }
   } catch {
     /* Use fresh isolated sample data when browser storage is unavailable. */

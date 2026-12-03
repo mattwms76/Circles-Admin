@@ -172,6 +172,8 @@ The policy-approved operation list is fixed. Source preparation is not evidence 
 | `moderation.resolve` | Current source Circle owner/moderator                                       | Exact Circle/case only; self-review denied; final case operation, not global moderation. `MOD-NOTE-OPTIONALITY` is tracked.                                                 |
 | `stream.forceEnd`    | Console owner/admin **and** mapped source user role `admin`                 | Named source-platform-admin exception only; not consumer-host impersonation, stream creation, viewer mutation, or signal payload access. `LIVE-SEM-001` is tracked.         |
 
+`moderation.resolve` with `remove` is not an irreversible delete under the 3 Dec 2026 removal rule: once `integration/prepared-removal-hold-20261203/001_native_removal_hold.sql` is approved and applied it places a 90-day `contentTakedowns` hold (restorable, appealable, then purged by the mobile app). Until then the console detects the missing routine and keeps describing removal as irreversible.
+
 ## Identity, consumer, and operational exclusions
 
 - The four ordinary-email routes (`GET /api/auth/email/status`, and `POST /api/auth/email/{sign-in,sign-up,connect}`) are explicit `separate-auth-lifecycle` coverage. Provider links remain private; the separate admin MFA/provider map is not a consumer-link reader or writer.
