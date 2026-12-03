@@ -811,11 +811,23 @@ async function loadDataPageForReader(
     case "posts": {
       const allowPrivatePosts =
         canReadPrivateBroadly(reader) || page.scope !== null;
+      const takedownInstalled =
+        (
+          await nativeRows(
+            client,
+            `SELECT EXISTS (
+             SELECT 1 FROM pg_catalog.pg_proc p
+             JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'circles_admin' AND p.proname = 'native_post_taken_down'
+           ) AS present`
+          )
+        )[0]?.present === true;
       const select = `SELECT p.id, p."authorId" AS "authorId", p."circleId" AS "circleId", p.text,
            p."mediaType"::text AS "mediaType", p."createdAt" AS "createdAt", p."updatedAt" AS "updatedAt",
            to_char(p."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAtExact",
            (SELECT count(*)::int FROM circles_app.reactions r WHERE r."postId" = p.id) AS "reactionCount",
-           (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount"
+           (SELECT count(*)::int FROM circles_app.comments cm WHERE cm."postId" = p.id) AS "commentCount",
+           ${takedownInstalled ? "circles_admin.native_post_taken_down(p.id)" : "NULL::boolean"} AS "takenDown"
          FROM circles_app.posts p
          LEFT JOIN circles_app.circles c ON c.id = p."circleId"`;
       const where = `WHERE ($1::int IS NULL OR p."circleId" = $1)
@@ -1353,6 +1365,15 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
         note: normalizedNote(body.note),
       };
     }
+    case "post.takedown":
+    case "post.restore": {
+      requireExactKeys(body, ["type", "id", "note"]);
+      return {
+        type,
+        id: String(positiveId(body.id, "post identifier")),
+        note: normalizedNote(body.note),
+      };
+    }
     default:
       throw new AdminServiceError(400, "Unsupported native action");
   }
@@ -1547,6 +1568,33 @@ async function callNativeOperation(
           ? `SELECT circles_admin.native_user_suspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`
           : `SELECT circles_admin.native_user_unsuspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
         [...context, positiveId(action.userId, "member user identifier")]
+      );
+      return;
+    }
+    case "post.takedown":
+    case "post.restore": {
+      const routine =
+        action.type === "post.takedown"
+          ? "native_post_takedown"
+          : "native_post_restore";
+      const installed = await nativeRows(
+        client,
+        `SELECT EXISTS (
+           SELECT 1 FROM pg_catalog.pg_proc p
+           JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname = 'circles_admin' AND p.proname = $1
+         ) AS present`,
+        [routine]
+      );
+      if (installed[0]?.present !== true)
+        throw new AdminServiceError(
+          503,
+          "Content takedown is not available until its migration is applied"
+        );
+      await nativeRows(
+        client,
+        `SELECT circles_admin.${routine}($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
+        [...context, positiveId(action.id, "post identifier")]
       );
       return;
     }

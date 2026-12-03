@@ -85,7 +85,9 @@ export type NativeAction =
    * admins only, always with a fresh provider re-verification on the request.
    */
   | { type: "user.suspend"; userId: string; note: string }
-  | { type: "user.unsuspend"; userId: string; note: string };
+  | { type: "user.unsuspend"; userId: string; note: string }
+  | { type: "post.takedown"; id: string; note: string }
+  | { type: "post.restore"; id: string; note: string };
 /**
  * Which console roles may run each native source operation. This is the single
  * rule both the UI (which actions to offer) and the server (which requests to

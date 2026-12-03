@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadAuditExport, parseAuditExportInput } from "./audit-export";
+import {
+  formatAuditExportCsv,
+  formatAuditExportNdjson,
+  loadAuditExport,
+  parseAuditExportInput,
+} from "./audit-export";
 
 const CURSOR_TEST_SECRET = "cursor-test-secret-0123456789abcdef";
 
@@ -281,5 +286,54 @@ describe("bounded audit exports", () => {
     ).toBe(true);
     expect(client.calls.map(call => call.sql)).toContain("ROLLBACK");
     expect(client.calls.map(call => call.sql)).not.toContain("COMMIT");
+  });
+});
+
+describe("streamed CSV and NDJSON audit export formatting", () => {
+  const sampleEntry = {
+    id: "11111111-1111-4111-8111-111111111111",
+    createdAt: "2026-11-01T10:00:00.000000Z",
+    actor: "Owner",
+    actorRole: "owner" as const,
+    action: "user.suspend",
+    target: "user",
+    targetId: "42",
+    note: "=cmd|'/C calc'!A0, reason",
+  };
+
+  it("neutralizes spreadsheet formulas and quotes commas in CSV output", () => {
+    const csv = formatAuditExportCsv([sampleEntry]);
+    expect(
+      csv.startsWith(
+        "id,createdAt,actor,actorRole,action,target,targetId,note\r\n"
+      )
+    ).toBe(true);
+    expect(csv).toContain(`"'=cmd|'/C calc'!A0, reason"`);
+  });
+
+  it("formats entries and trailing metadata as newline-delimited JSON", () => {
+    const ndjson = formatAuditExportNdjson({
+      entries: [sampleEntry],
+      nextCursor: null,
+      cap: 100,
+      truncated: false,
+      asOf: "2026-11-01T12:00:00.000000Z",
+    });
+    const lines = ndjson
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({
+      id: sampleEntry.id,
+      action: "user.suspend",
+    });
+    expect(lines[1]).toEqual({
+      type: "meta",
+      asOf: "2026-11-01T12:00:00.000000Z",
+      cap: 100,
+      truncated: false,
+      nextCursor: null,
+    });
   });
 });
