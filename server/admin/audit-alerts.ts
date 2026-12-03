@@ -96,3 +96,87 @@ export function maybeEmitSensitiveActionAlert(
     })
     .finally(() => clearTimeout(timeout));
 }
+
+/**
+ * Operator-visible signals for write pressure. A budget rejection means someone, or a script
+ * acting for someone, is hitting an admin write faster than a person would; an audit export means
+ * a bulk read left the console. Both go to the same structured line and the same webhook as the
+ * sensitive-action alerts, so there is one place to watch.
+ */
+export type AdminPressureAlert =
+  | {
+      alert: "circles-admin-budget-rejected";
+      route: string;
+      actorOperatorId: string;
+      actorRole: string;
+      at: string;
+    }
+  | {
+      alert: "circles-admin-audit-export";
+      actorOperatorId: string;
+      actorRole: string;
+      rowCap: number | null;
+      at: string;
+    };
+
+function deliverPressureAlert(
+  alert: AdminPressureAlert,
+  emit: (line: string) => void
+): void {
+  emit(JSON.stringify(alert));
+  const url = deliveryUrl();
+  if (!url) return;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3_000);
+  const text =
+    alert.alert === "circles-admin-budget-rejected"
+      ? `Circles admin: write budget exhausted on ${alert.route} for ${alert.actorRole}`
+      : `Circles admin: audit export by ${alert.actorRole}${alert.rowCap ? ` (cap ${alert.rowCap} rows)` : ""}`;
+  void fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal: controller.signal,
+  })
+    .catch(() => {
+      // Best-effort by contract: a webhook outage is logged, never thrown.
+      console.warn("AUDIT-ALERT webhook delivery failed to connect");
+    })
+    .finally(() => clearTimeout(timeout));
+}
+
+export function emitBudgetRejectionAlert(
+  context: { route: string; actorOperatorId: string; actorRole: string },
+  emit: (line: string) => void = line => console.warn(line)
+): void {
+  deliverPressureAlert(
+    {
+      alert: "circles-admin-budget-rejected",
+      route: context.route,
+      actorOperatorId: context.actorOperatorId,
+      actorRole: context.actorRole,
+      at: new Date().toISOString(),
+    },
+    emit
+  );
+}
+
+export function emitAuditExportAlert(
+  context: {
+    actorOperatorId: string;
+    actorRole: string;
+    rowCap: number | null;
+  },
+  emit: (line: string) => void = line => console.warn(line)
+): void {
+  deliverPressureAlert(
+    {
+      alert: "circles-admin-audit-export",
+      actorOperatorId: context.actorOperatorId,
+      actorRole: context.actorRole,
+      rowCap: context.rowCap,
+      at: new Date().toISOString(),
+    },
+    emit
+  );
+}

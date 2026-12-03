@@ -221,6 +221,8 @@ export function NativeActionEditor({
       case "moderation.resolve":
         return { type: action, circleId, id: rowId, value: resolution, note };
       case "stream.forceEnd":
+      case "post.takedown":
+      case "post.restore":
         return { type: action, id: rowId, note };
       case "user.suspend":
       case "user.unsuspend":
@@ -256,7 +258,9 @@ export function NativeActionEditor({
         ? "This disruptive source operation immediately ends the displayed live stream for hosts and viewers."
         : action === "user.suspend"
           ? "This suspends the member. Their live streams end and their open reports are closed as actioned. You will be asked to re-verify first."
-          : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
+          : action === "post.takedown"
+            ? "This hides the post everywhere while keeping the row as safety evidence, and closes open reports on it as actioned. You will be asked to re-verify first."
+            : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
 
   return (
     <>

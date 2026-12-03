@@ -27,6 +27,18 @@ import type { AdminIdentity, AdminTransactionalPool } from "./types";
 export const BULK_REPORT_LIMIT = 50;
 
 /**
+ * The reason shown for one failed item. Only our own service errors carry a numeric status and an
+ * authored message. Anything else (a driver error, for instance) may hold SQL text or hostnames,
+ * so it gets a fixed reason.
+ */
+export function itemFailureReason(error: unknown): string {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && error instanceof Error
+    ? error.message
+    : "The item could not be updated.";
+}
+
+/**
  * Report states a bulk request may set. Only reversible moves: returning a report to review, or
  * dismissing it. Resolving a report with an action stays single-item, like content removal,
  * because a resolution closes the case and can take the matching action.
@@ -155,10 +167,7 @@ export async function bulkResolveReports(
       results.push({ id, status: "applied" });
     } catch (error) {
       const status = (error as { status?: unknown }).status;
-      const message =
-        error instanceof Error
-          ? error.message
-          : "The item could not be updated.";
+      const message = itemFailureReason(error);
       if (status === 403 || status === 404) {
         // Not this operator's to change, or no longer open: a skip, not a fault.
         results.push({ id, status: "skipped", reason: message });
@@ -373,10 +382,7 @@ export async function bulkSetUserStatus(
       results.push({ id, status: "applied" });
     } catch (error) {
       const status = (error as { status?: unknown }).status;
-      const message =
-        error instanceof Error
-          ? error.message
-          : "The account could not be updated.";
+      const message = itemFailureReason(error);
       if (status === 403 || status === 404) {
         // Protected account, not this operator's to change, or not found: a
         // skip, not a fault.

@@ -1,3 +1,4 @@
+import { emitAuditExportAlert, emitBudgetRejectionAlert } from "./audit-alerts";
 import {
   COOKIE_NAME,
   STEP_UP_REJECTED_MESSAGE,
@@ -36,7 +37,11 @@ import {
   executeNativeAction,
 } from "./parity-service";
 
-import { loadAuditExport } from "./audit-export";
+import {
+  formatAuditExportCsv,
+  formatAuditExportNdjson,
+  loadAuditExport,
+} from "./audit-export";
 import { loadSafetyQueue } from "./safety-queue";
 import { loadSystemPosture } from "./posture";
 import {
@@ -482,12 +487,41 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      noStore(res).json(await loadAuditExport(pool, actor, req.body));
+      const exported = await loadAuditExport(pool, actor, req.body);
+      const cap = (req.body as { cap?: unknown } | null)?.cap;
+      emitAuditExportAlert({
+        actorOperatorId: actor.operatorId,
+        actorRole: actor.role,
+        rowCap: typeof cap === "number" ? cap : null,
+      });
+      const format = req.query.format;
+      if (format === "csv") {
+        noStore(res)
+          .set("Content-Type", "text/csv; charset=utf-8")
+          .set(
+            "Content-Disposition",
+            'attachment; filename="circles-admin-audit.csv"'
+          )
+          .send(formatAuditExportCsv(exported.entries));
+        return;
+      }
+      if (format === "ndjson") {
+        noStore(res)
+          .set("Content-Type", "application/x-ndjson; charset=utf-8")
+          .send(formatAuditExportNdjson(exported));
+        return;
+      }
+      noStore(res).json(exported);
     } catch (error) {
       errorResponse(req, res, error);
     }
@@ -504,6 +538,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -531,6 +570,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -560,6 +604,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -568,7 +617,12 @@ export function registerAdminRoutes(app: Express): void {
       // Suspension always needs a fresh provider token on this request. Unlike
       // configuration changes it never runs inside a step-up window.
       const nativeType = (req.body as { type?: unknown } | undefined)?.type;
-      if (nativeType === "user.suspend" || nativeType === "user.unsuspend") {
+      if (
+        nativeType === "user.suspend" ||
+        nativeType === "user.unsuspend" ||
+        nativeType === "post.takedown" ||
+        nativeType === "post.restore"
+      ) {
         const stepUpToken = presentedStepUpToken(req);
         if (!stepUpToken)
           throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
@@ -616,6 +670,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -697,6 +756,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -725,6 +789,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -769,6 +838,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -843,6 +917,16 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       noStore(res)
@@ -862,6 +946,16 @@ export function registerAdminRoutes(app: Express): void {
     }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const body = req.body as { id?: unknown };
@@ -902,6 +996,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }
@@ -922,6 +1021,11 @@ export function registerAdminRoutes(app: Express): void {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);
       if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
         rejectActionBudget(res, budget.retryAfterSeconds);
         return;
       }

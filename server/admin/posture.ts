@@ -11,10 +11,18 @@ export type { PostureState, SystemPosture };
 
 const BACKUP_STALE_AFTER_HOURS = 36;
 
-function readingReason(error: unknown): string {
-  return error instanceof Error && error.message
-    ? error.message
-    : "The signal could not be read.";
+/**
+ * Posture reasons reach the operator's screen and the alert webhook. Driver and network errors can
+ * carry SQL text, hostnames or addresses, so a reading failure always gets this fixed text. The
+ * detail stays in the server log.
+ */
+export function readingReason(error: unknown): string {
+  // Log the error class only, never its message, so the log stays as safe as the screen.
+  console.warn(
+    "[admin posture] signal unreadable:",
+    error instanceof Error ? error.constructor.name : typeof error
+  );
+  return "The signal could not be read.";
 }
 
 async function databasePosture(pool: Pool): Promise<SystemPosture["database"]> {
