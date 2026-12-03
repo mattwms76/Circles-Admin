@@ -41,6 +41,7 @@ type OperationsProps = {
   page: PageKey;
   data: AdminSnapshot;
   onAction: (action: AdminAction) => Promise<void>;
+  refresh: () => Promise<void>;
   search: string;
 };
 
@@ -103,6 +104,7 @@ export default function Operations({
   page,
   data,
   onAction,
+  refresh,
   search,
 }: OperationsProps) {
   const [busy, setBusy] = React.useState(false);
@@ -152,7 +154,7 @@ export default function Operations({
     },
     [can, onAction]
   );
-  const common = { data, search, can, runAction, busy, error };
+  const common = { data, search, can, runAction, busy, error, refresh };
   if (isPrivateLiveSourceSnapshot(data) && LIVE_SOURCE_SNAPSHOT_PAGES.has(page))
     return <SourceWorkspaceNotice data={data} page={page} />;
   switch (page) {
@@ -178,6 +180,7 @@ export default function Operations({
           runAction={runAction}
           busy={busy}
           error={error}
+          refresh={refresh}
         />
       );
     default:

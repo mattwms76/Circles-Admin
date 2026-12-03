@@ -391,6 +391,8 @@ export type PageProps = {
   runAction: ActionRunner;
   busy: boolean;
   error: string;
+  /** Re-pulls the workspace snapshot without a page reload. */
+  refresh: () => Promise<void>;
 };
 
 /**

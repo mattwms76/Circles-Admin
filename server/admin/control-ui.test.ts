@@ -15,6 +15,7 @@ function renderOperations(
       data,
       search: "",
       onAction: async () => {},
+      refresh: async () => {},
     })
   );
 }
@@ -107,6 +108,7 @@ describe("scoped control page behavior", () => {
           data,
           search: "",
           onAction: async () => {},
+          refresh: async () => {},
         })
       );
 
