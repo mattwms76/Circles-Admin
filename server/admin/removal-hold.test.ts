@@ -213,6 +213,7 @@ describe("prepared removal-hold artifact", () => {
       "current_setting('circles.dbpolicy_approval', true) IS DISTINCT FROM 'DBPOLICY_OWNER_APPROVED_V1'"
     );
     expect(sql).toContain("-- Rollback");
+    expect(sql).toContain("002_rollback_native_removal_hold.sql");
     expect(sql.trim().endsWith("COMMIT;")).toBe(true);
   });
 
@@ -231,7 +232,10 @@ describe("prepared removal-hold artifact", () => {
     expect(restore).toContain(
       "This content was permanently deleted after its 90-day hold and cannot be restored"
     );
-    expect(restore).toContain("source = 'author_deleted'");
+    expect(restore).toContain("source <> 'author_deleted'");
+    expect(restore).toContain("a post its author deleted cannot be restored");
+    expect(restore).toContain('DELETE FROM circles_app."contentTakedowns"');
+    expect(restore).not.toMatch(/^\s*(?:SELECT|PERFORM)[^;]*FOR\s+UPDATE/m);
   });
 
   it("grants every routine to the runtime role only", () => {
@@ -246,5 +250,98 @@ describe("prepared removal-hold artifact", () => {
         )
       );
     }
+  });
+  it("creates every routine as the native executor, never postgres", () => {
+    expect(sql).not.toMatch(/OWNER\s+TO\s+postgres/i);
+    const asExecutor = sql.indexOf(
+      "SELECT set_config('role', 'circles_admin_native_executor', true);"
+    );
+    const back = sql.indexOf(
+      "SELECT set_config('role', current_setting('circles_admin.removal_hold_principal'), true);"
+    );
+    expect(asExecutor).toBeGreaterThan(0);
+    expect(back).toBeGreaterThan(asExecutor);
+    for (const name of [
+      "native_moderation_resolve",
+      "native_post_restore",
+      "native_post_removal_hold",
+    ]) {
+      const at = sql.indexOf(
+        `CREATE OR REPLACE FUNCTION circles_admin.${name}`
+      );
+      expect(at).toBeGreaterThan(asExecutor);
+      expect(at).toBeLessThan(back);
+      const grant = sql.search(
+        new RegExp(`GRANT EXECUTE ON FUNCTION circles_admin\\.${name}\\(`)
+      );
+      expect(grant).toBeGreaterThan(asExecutor);
+      expect(grant).toBeLessThan(back);
+    }
+  });
+
+  it("gives the executor only the takedown and appeal access the hold needs", () => {
+    expect(sql).toContain(
+      'GRANT SELECT, INSERT, DELETE ON TABLE circles_app."contentTakedowns" TO circles_admin_native_executor;'
+    );
+    expect(sql).toContain(
+      'GRANT SELECT ON TABLE circles_app."moderationAppeals" TO circles_admin_native_executor;'
+    );
+    expect(sql).not.toMatch(/GRANT[^;]*UPDATE[^;]*"contentTakedowns"/);
+    expect(sql).toContain("circles_admin_native_exec_contenttakedowns");
+    expect(sql).toContain("circles_admin_native_exec_moderationappeals");
+  });
+
+  it("returns the temporary SET capability and schema CREATE before commit", () => {
+    expect(sql).toContain(
+      "REVOKE CREATE ON SCHEMA circles_admin FROM circles_admin_native_executor;"
+    );
+    expect(sql).toContain("REVOKE circles_admin_native_executor FROM %I");
+  });
+});
+
+describe("prepared removal-hold rollback", () => {
+  const sql = readFileSync(
+    new URL(
+      "../../integration/prepared-removal-hold-20261203/002_rollback_native_removal_hold.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+
+  it("is prepared only behind the owner-approval guard", () => {
+    expect(sql).toMatch(/^-- PREPARED ONLY/);
+    expect(sql).toContain(
+      "current_setting('circles.dbpolicy_approval', true) IS DISTINCT FROM 'DBPOLICY_OWNER_APPROVED_V1'"
+    );
+    expect(sql.trim().endsWith("COMMIT;")).toBe(true);
+  });
+
+  it("restores the sealed hard-delete resolve as the native executor", () => {
+    expect(sql).not.toMatch(/OWNER\s+TO\s+postgres/i);
+    const asExecutor = sql.indexOf(
+      "SELECT set_config('role', 'circles_admin_native_executor', true);"
+    );
+    const resolve = sql.indexOf(
+      "CREATE OR REPLACE FUNCTION circles_admin.native_moderation_resolve"
+    );
+    expect(asExecutor).toBeGreaterThan(0);
+    expect(resolve).toBeGreaterThan(asExecutor);
+    expect(sql.slice(resolve)).toContain("DELETE FROM circles_app.posts");
+  });
+
+  it("drops the hold routines, policies and executor grants but keeps holds", () => {
+    expect(sql).toMatch(
+      /DROP FUNCTION IF EXISTS circles_admin\.native_post_restore\(/
+    );
+    expect(sql).toMatch(
+      /DROP FUNCTION IF EXISTS circles_admin\.native_post_removal_hold\(/
+    );
+    expect(sql).toContain("circles_admin_native_exec_contenttakedowns");
+    expect(sql).toContain("circles_admin_native_exec_moderationappeals");
+    expect(sql).toContain(
+      'REVOKE ALL ON TABLE circles_app."contentTakedowns" FROM circles_admin_native_executor;'
+    );
+    expect(sql).not.toMatch(/DELETE FROM circles_app\."contentTakedowns"/);
+    expect(sql).not.toMatch(/^\s*TRUNCATE\b/im);
   });
 });
