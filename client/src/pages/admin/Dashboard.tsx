@@ -130,7 +130,8 @@ export function TrendChart({
             axisLine={false}
             tickLine={false}
             minTickGap={50}
-            tick={{ fontSize: 11, fill: "#94968E" }}
+            padding={{ left: 8, right: 18 }}
+            tick={{ fontSize: 12, fill: "#666b5e" }}
             tickFormatter={d =>
               new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
                 month: "short",
@@ -142,7 +143,7 @@ export function TrendChart({
           <YAxis
             axisLine={false}
             tickLine={false}
-            tick={{ fontSize: 11, fill: "#94968E" }}
+            tick={{ fontSize: 12, fill: "#666b5e" }}
           />
           <Tooltip
             contentStyle={{
@@ -528,14 +529,14 @@ export default function Dashboard({
                       dataKey="date"
                       minTickGap={45}
                       tickFormatter={d => d.slice(5)}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 11 }}
+                      tick={{ fontSize: 12 }}
                     />
                     <Tooltip />
                     <Bar

@@ -1,6 +1,6 @@
 export const REVIEW_HANDOFFS_MAX_LIMIT = 50;
 
-export type ReviewHandoffAction = "claim" | "release";
+export type ReviewHandoffAction = "claim" | "release" | "assign";
 
 /**
  * A deliberately narrow workset projection. It contains neither source-case
@@ -30,6 +30,12 @@ export interface ReviewHandoffUpdateInput {
   circleId: string;
   caseId: string;
   action: ReviewHandoffAction;
+  /**
+   * Only with "assign". A candidate reviewer id, checked by the server against
+   * the database. It is never trusted as an identity: the server decides whether
+   * that operator can take the case.
+   */
+  assigneeOperatorId?: string;
 }
 
 export interface ReviewHandoffUpdateResponse {
