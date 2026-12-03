@@ -399,3 +399,10 @@ export type PageProps = {
  * Operational admin workspaces. All mutation actions are delegated to the parent data provider;
  * this component only maintains ephemeral view filters, dialogs, and controlled form drafts.
  */
+
+export function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
+  return (
+    data.connection.mode === "live" &&
+    (data.source?.projection === "private-projection" || data.totals === null)
+  );
+}

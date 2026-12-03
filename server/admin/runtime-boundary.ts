@@ -11,19 +11,23 @@ const EXPECTED_SEARCH_PATH =
 const MAX_ROLE_EDGE_ROWS = 64;
 const MAX_INITIAL_OWNER_ROWS = 2;
 
-function normalizedBoolean(value: unknown): boolean {
+export function normalizedBoolean(value: unknown): boolean {
   return value === true || value === "t" || value === "true" || value === 1;
 }
 
-function normalizedWhitespace(value: unknown): string {
+export function normalizedWhitespace(value: unknown): string {
   return String(value ?? "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function settings(value: unknown): string[] {
+export function settings(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(normalizedWhitespace);
   return typeof value === "string" ? [normalizedWhitespace(value)] : [];
+}
+
+export function roleNames(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
 }
 
 function runtimeRoleIssues(row: Row | undefined): string[] {

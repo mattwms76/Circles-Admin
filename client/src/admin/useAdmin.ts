@@ -47,15 +47,7 @@ function loadDemo(): AdminSnapshot {
   return createDemo();
 }
 
-function removeLegacyAuthStorage() {
-  try {
-  } catch {
-    /* Cookie authentication remains available when browser storage is blocked. */
-  }
-}
-
 function clearLocalAdminWorkspace() {
-  removeLegacyAuthStorage();
   try {
     demoStorage()?.removeItem(STORAGE_KEY);
   } catch {
@@ -195,7 +187,6 @@ export function useAdmin() {
 
   useEffect(() => {
     // Remove the retired Preview compatibility marker before any admin traffic.
-    removeLegacyAuthStorage();
     const controller = beginRequest();
     void api<typeof status>("/api/admin/status", { signal: controller.signal })
       .then(next => {
