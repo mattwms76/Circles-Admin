@@ -368,7 +368,7 @@ const ContentPage = ({
             ? "Remove content"
             : "Restore content"
         }
-        description={`Post ${confirmPost?.id ?? ""}: ${confirmPost?.text.slice(0, 140) ?? ""}. ${
+        description={`Post ${confirmPost?.id ?? ""}: “${confirmPost?.text.slice(0, 140) ?? ""}” ${
           confirmPost?.status === "published"
             ? removalHoldNotice()
             : "Restoring ends the hold and makes this post visible again exactly as before."
