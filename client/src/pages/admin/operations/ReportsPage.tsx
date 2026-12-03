@@ -137,6 +137,7 @@ export function ReportsPage({
       return;
     }
     if (intent.kind === "escape") {
+      event.preventDefault();
       setFocusedIndex(-1);
       return;
     }
@@ -399,11 +400,18 @@ export function ReportsPage({
                 </tr>
               </thead>
               <tbody>
-                {pageData.items.map(report => (
+                {pageData.items.map((report, index) => (
                   <tr
                     key={report.id}
                     className={
-                      selected.has(report.id) ? "row-selected" : undefined
+                      [
+                        // The keyboard cursor must be visible: hotkey triage
+                        // without a highlighted row is triage blind.
+                        index === focusedIndex ? "row-focused" : undefined,
+                        selected.has(report.id) ? "row-selected" : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
                     }
                   >
                     <td className="select-cell">

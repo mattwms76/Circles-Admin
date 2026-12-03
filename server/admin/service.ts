@@ -41,6 +41,15 @@ import type {
 } from "./types";
 import { actionTarget, requiresMobileEnforcement } from "./validation";
 
+/**
+ * Payload digest that idempotent replay is bound to: sha256 of the action's
+ * stable JSON. Bulk item request ids mix it in too, so a reused batch id with
+ * different values never collides with the first request.
+ */
+export function actionFingerprint(action: AdminAction): string {
+  return createHash("sha256").update(stableJson(action), "utf8").digest("hex");
+}
+
 const SNAPSHOT_LIMIT = 100;
 const AUDIT_LIMIT = 200;
 const DEFAULT_SETTINGS: PlatformSettings = {
@@ -404,9 +413,7 @@ async function executeAdminActionOnce(
       action.type === "operator.save" && !action.id && liveRole === "admin";
     if (!canAct(liveRole, action.type) && !canProvisionLinkedOperator)
       throw new AdminServiceError(403, "Your role cannot perform this action");
-    const digest = createHash("sha256")
-      .update(stableJson(action), "utf8")
-      .digest("hex");
+    const digest = actionFingerprint(action);
     const prior = await rows(
       client,
       `SELECT action, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
