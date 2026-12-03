@@ -1,3 +1,19 @@
+:root {
+  /* Type scale: 12px is the floor for anything an operator reads. */
+  --font-ui: "DM Sans", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-28: 28px;
+  /* One height for every single-line control so toolbars line up. */
+  --control-h: 37px;
+  /* Corner radius rule: controls are 6px, panels 10px, badges are pills. */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
 @import "tailwindcss";
 @import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
@@ -22,11 +38,11 @@
 :root {
   --background: #f9f8f5;
   --foreground: #242825;
-  --primary: #ed604a;
+  --primary: #c2452f;
   --primary-foreground: #fff;
   --card: #fff;
   --muted: #f3f4ee;
-  --muted-foreground: #858980;
+  --muted-foreground: #666b5e;
   --border: #e8e9e2;
   --surface-elevated: #fff;
   --surface-subtle: #f3f4ee;
@@ -54,12 +70,18 @@
   box-sizing: border-box;
   border-color: var(--border);
 }
+/* Reserve the scrollbar track so the content column never shifts when a page
+   gains or loses its scrollbar. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: "DM Sans", sans-serif;
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: var(--text-14);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -100,7 +122,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #ed604a;
+  outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
 h1,
@@ -112,7 +134,7 @@ p {
 h1,
 h2,
 h3 {
-  font-family: "Manrope", sans-serif;
+  font-family: var(--font-ui);
 }
 img {
   object-fit: cover;
@@ -126,7 +148,7 @@ strong {
   font-weight: 600;
 }
 .muted {
-  color: #858980;
+  color: var(--muted-foreground);
 }
 .sage-text {
   color: var(--sage);
@@ -135,7 +157,7 @@ strong {
   color: var(--coral);
 }
 .eyebrow {
-  font-size: 10px;
+  font-size: var(--text-12);
   font-weight: 700;
   letter-spacing: 1.5px;
   color: #96998f;
@@ -172,9 +194,9 @@ strong {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: "Manrope", sans-serif;
+  font-family: var(--font-ui);
   font-weight: 800;
-  font-size: 31px;
+  font-size: var(--text-28);
   letter-spacing: -1.4px;
   line-height: 1;
 }
@@ -207,13 +229,13 @@ strong {
 }
 .workspace-label {
   padding: 13px 0 0 16px;
-  font-size: 9px;
+  font-size: var(--text-12);
   letter-spacing: 2px;
   color: #92968c;
   font-weight: 600;
 }
 .nav-section-label {
-  font-size: 10px;
+  font-size: var(--text-12);
   letter-spacing: 1px;
   color: #989b93;
   font-weight: 500;
@@ -231,7 +253,7 @@ strong {
   min-height: 43px;
   padding: 11px 13px;
   margin-bottom: 3px;
-  font-size: 12px;
+  font-size: var(--text-12);
   font-weight: 500;
   transition:
     background 0.15s,
@@ -262,7 +284,7 @@ strong {
   margin-left: auto;
   color: #cf5946;
   background: #fce0d8;
-  font-size: 10px;
+  font-size: var(--text-12);
   min-width: 22px;
   text-align: center;
   border-radius: 5px;
@@ -296,12 +318,12 @@ strong {
   opacity: 0.45;
 }
 .care-card h3 {
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 650;
   line-height: 1.5;
 }
 .care-card p {
-  font-size: 10px;
+  font-size: var(--text-12);
   color: #8a8f81;
   margin-top: 5px;
 }
@@ -311,7 +333,7 @@ strong {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  font-size: 10px;
+  font-size: var(--text-12);
   font-weight: 600;
   color: #77856f;
 }
@@ -321,7 +343,7 @@ strong {
   align-items: center;
   gap: 10px;
   color: #83877f;
-  font-size: 11px;
+  font-size: var(--text-12);
   padding: 20px 9px;
 }
 .sidebar-help svg:last-child {
@@ -342,10 +364,10 @@ strong {
   flex-direction: column;
 }
 .operator-profile strong {
-  font-size: 11px;
+  font-size: var(--text-12);
 }
 .operator-profile small {
-  font-size: 9px;
+  font-size: var(--text-12);
   color: #90958b;
   text-transform: capitalize;
 }
@@ -362,7 +384,7 @@ strong {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: var(--text-12);
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -389,7 +411,7 @@ strong {
 .breadcrumb {
   display: flex;
   gap: 14px;
-  font-size: 11px;
+  font-size: var(--text-12);
   white-space: nowrap;
   color: #979b93;
 }
@@ -415,7 +437,7 @@ strong {
   background: none;
   border: none;
   outline: none;
-  font-size: 11px;
+  font-size: var(--text-12);
   width: 100%;
   min-width: 0;
 }
@@ -428,7 +450,7 @@ strong {
   border: 1px solid #edefe7;
   color: #9a9f94;
   border-radius: 4px;
-  font-size: 9px;
+  font-size: var(--text-12);
   padding: 2px 5px;
 }
 .topbar-divider {
@@ -437,7 +459,7 @@ strong {
   background: #e8eae2;
 }
 .environment-badge {
-  font-size: 10px;
+  font-size: var(--text-12);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -486,15 +508,23 @@ strong {
   display: none;
 }
 .environment-strip {
-  padding: 9px 35px;
+  padding: 6px 35px;
   background: #f5f3eb;
   border-bottom: 1px solid #eceae2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
-  color: #8c8879;
+  font-size: var(--text-12);
+  color: #6b6453;
   gap: 16px;
+}
+/* Icon and text sit on one line; the icon never drops above the words. */
+.environment-strip > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 .environment-strip > span {
   display: flex;
@@ -506,12 +536,12 @@ strong {
   color: #85795f;
 }
 .environment-strip button {
-  color: #8c8062;
+  color: #6b6453;
   display: flex;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: var(--text-12);
 }
 .environment-strip.live {
   background: #f0f4ec;
@@ -529,7 +559,7 @@ strong {
   margin-bottom: 29px;
 }
 .page-heading h1 {
-  font-size: 29px;
+  font-size: var(--text-28);
   letter-spacing: -1px;
   font-weight: 750;
   line-height: 1.4;
@@ -537,7 +567,7 @@ strong {
 }
 .page-heading p {
   color: #91958b;
-  font-size: 11px;
+  font-size: var(--text-12);
   margin-top: 6px;
 }
 .heading-actions {
@@ -546,7 +576,7 @@ strong {
   gap: 16px;
 }
 .heading-date {
-  font-size: 10px;
+  font-size: var(--text-12);
   color: #979c90;
 }
 .btn {
@@ -558,7 +588,7 @@ strong {
   padding: 9px 14px;
   border: 1px solid transparent;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 600;
   transition: background 0.15s;
 }
@@ -598,7 +628,7 @@ strong {
   display: inline-flex;
   gap: 4px;
   align-items: center;
-  font-size: 10px;
+  font-size: var(--text-12);
   font-weight: 500;
   color: #8c9284;
   white-space: nowrap;
@@ -640,7 +670,7 @@ strong {
 }
 .trend-bar-label {
   margin-top: 6px;
-  font-size: 0.68rem;
+  font-size: var(--text-12);
   color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
@@ -654,7 +684,7 @@ strong {
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.78rem;
+  font-size: var(--text-12);
   color: var(--muted-foreground);
 }
 .trend-legend strong {
@@ -664,7 +694,7 @@ strong {
   margin-top: 4px;
 }
 .record-history h3 {
-  font-size: 0.82rem;
+  font-size: var(--text-13);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted-foreground);
@@ -676,15 +706,13 @@ strong {
   list-style: none;
   display: grid;
   gap: 8px;
-  max-height: 240px;
-  overflow-y: auto;
 }
 .record-history-list li {
   display: grid;
   gap: 2px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
-  font-size: 0.82rem;
+  font-size: var(--text-13);
 }
 .record-history-list li:last-child {
   border-bottom: 0;
@@ -692,7 +720,7 @@ strong {
 }
 .record-history-when {
   color: var(--muted-foreground);
-  font-size: 0.74rem;
+  font-size: var(--text-12);
 }
 .record-history-note {
   color: var(--muted-foreground);
@@ -712,7 +740,7 @@ strong {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.78rem;
+  font-size: var(--text-12);
   color: var(--muted-foreground);
 }
 .hotkey-hint-list kbd {
@@ -724,7 +752,7 @@ strong {
   border-radius: 4px;
   background: var(--card);
   font-family: inherit;
-  font-size: 0.72rem;
+  font-size: var(--text-12);
   text-align: center;
 }
 .table-wrap:focus-visible {
@@ -747,7 +775,7 @@ tr.row-focused {
 }
 .bulk-bar .muted {
   flex: 1 1 240px;
-  font-size: 0.78rem;
+  font-size: var(--text-12);
   color: var(--muted-foreground);
 }
 .select-cell {

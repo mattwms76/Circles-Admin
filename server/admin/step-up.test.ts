@@ -132,7 +132,15 @@ beforeEach(() => {
   // The step-up branch resolves the bearer to an operator through the
   // owner-defined lookup; default to the acting operator.
   spies.poolQuery.mockResolvedValue({ rows: [{ id: actor.operatorId }] });
-  spies.pool.mockReturnValue({ query: spies.poolQuery });
+  // Window queries see no live window unless a test sets one up, as a real database
+  // would. Other queries (the operator lookup) go to the pool mock.
+  spies.pool.mockReturnValue({
+    query: vi.fn(async (sql: string, values?: unknown[]) =>
+      sql.includes("step_up_windows")
+        ? { rows: [] }
+        : spies.poolQuery(sql, values)
+    ),
+  });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -336,6 +344,161 @@ describe("step-up authentication on sensitive admin actions", () => {
       });
       expect(response.status).toBe(401);
       expect(spies.execute).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("step-up windows on the action route", () => {
+  // A stateful stand-in for the window table, so the route is exercised against
+  // real grant, spend and expiry behaviour rather than a canned answer.
+  function windowDb() {
+    let uses: number | null = null;
+    return {
+      query: vi.fn(async (sql: string, values?: unknown[]) => {
+        if (sql.includes("DELETE FROM circles_admin.step_up_windows")) {
+          uses = null;
+          return { rows: [] };
+        }
+        if (sql.includes("INSERT INTO circles_admin.step_up_windows")) {
+          uses = 3;
+          return { rows: [] };
+        }
+        if (sql.includes("UPDATE circles_admin.step_up_windows")) {
+          if (uses !== null && uses > 0) {
+            uses -= 1;
+            return { rows: [{ id: "window" }] };
+          }
+          return { rows: [] };
+        }
+        return spies.poolQuery(sql, values);
+      }),
+    };
+  }
+
+  const settings = {
+    action: { type: "settings.update", value: {}, note: "n" },
+  };
+
+  it("lets a related action run after a verified step-up, without a new token", async () => {
+    spies.pool.mockReturnValue(windowDb());
+    spies.parse.mockImplementation((body: { action: unknown }) => ({
+      action: body.action,
+      requestId: `req-${Math.random()}`,
+    }));
+    await withServer(async base => {
+      const verified = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(settings),
+      });
+      expect(verified.status).toBe(201);
+      const covered = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(settings),
+      });
+      expect(covered.status).toBe(201);
+      const lastCall = spies.execute.mock.calls.at(-1)!;
+      expect(lastCall[5]).toEqual({
+        stepUpVerified: undefined,
+        stepUpWindow: true,
+      });
+    });
+  });
+
+  it("stops after the window's uses are spent", async () => {
+    spies.pool.mockReturnValue(windowDb());
+    spies.parse.mockImplementation((body: { action: unknown }) => ({
+      action: body.action,
+      requestId: `req-${Math.random()}`,
+    }));
+    await withServer(async base => {
+      await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(settings),
+      });
+      const statuses: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const response = await fetch(`${base}/api/admin/action`, {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(settings),
+        });
+        statuses.push(response.status);
+      }
+      // Three covered actions, then the fourth needs a fresh token again.
+      expect(statuses).toEqual([201, 201, 201, 401]);
+    });
+  });
+
+  it("never covers operator removal, even inside a live window", async () => {
+    spies.pool.mockReturnValue(windowDb());
+    spies.parse.mockImplementation((body: { action: unknown }) => ({
+      action: body.action,
+      requestId: `req-${Math.random()}`,
+    }));
+    await withServer(async base => {
+      await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(settings),
+      });
+      const revoke = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(actionBody),
+      });
+      expect(revoke.status).toBe(401);
+    });
+  });
+
+  it("never falls back to the window when a token was presented and refused", async () => {
+    spies.pool.mockReturnValue(windowDb());
+    spies.parse.mockImplementation((body: { action: unknown }) => ({
+      action: body.action,
+      requestId: `req-${Math.random()}`,
+    }));
+    await withServer(async base => {
+      await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "fresh-token" }),
+        body: JSON.stringify(settings),
+      });
+      spies.verify.mockRejectedValueOnce(new Error("expired"));
+      const refused = await fetch(`${base}/api/admin/action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "stale-token" }),
+        body: JSON.stringify(settings),
+      });
+      expect(refused.status).toBe(401);
+    });
+  });
+});
+
+describe("platform suspension on the native route", () => {
+  const suspend = { type: "user.suspend", userId: "42", note: "spam ring" };
+
+  it("refuses suspension without a fresh provider token", async () => {
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/native-action`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify(suspend),
+      });
+      expect(response.status).toBe(401);
+    });
+  });
+
+  it("refuses suspension with a token that does not verify, before any write", async () => {
+    spies.verify.mockRejectedValueOnce(new Error("expired"));
+    await withServer(async base => {
+      const response = await fetch(`${base}/api/admin/native-action`, {
+        method: "POST",
+        headers: headers({ "x-admin-step-up": "stale-token" }),
+        body: JSON.stringify(suspend),
+      });
+      expect(response.status).toBe(401);
     });
   });
 });
