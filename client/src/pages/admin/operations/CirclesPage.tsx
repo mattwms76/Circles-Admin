@@ -139,7 +139,7 @@ const CirclesPage = ({
       {filtered.length ? (
         <>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table responsive-table">
               <thead>
                 <tr>
                   <th>Circle</th>
@@ -155,7 +155,7 @@ const CirclesPage = ({
               <tbody>
                 {pageData.items.map(circle => (
                   <tr key={circle.id}>
-                    <td>
+                    <td className="primary-cell">
                       <button
                         className="person person-button"
                         type="button"
@@ -176,7 +176,7 @@ const CirclesPage = ({
                         </span>
                       </button>
                     </td>
-                    <td>
+                    <td data-label="Access">
                       <Badge
                         tone={circle.privacy === "public" ? "green" : "neutral"}
                       >
@@ -191,9 +191,11 @@ const CirclesPage = ({
                         {titleCase(circle.status)}
                       </Badge>
                     </td>
-                    <td>{circle.owner}</td>
-                    <td>{circle.members.toLocaleString()}</td>
-                    <td>{formatDate(circle.createdAt)}</td>
+                    <td data-label="Owner">{circle.owner}</td>
+                    <td data-label="Members">
+                      {circle.members.toLocaleString()}
+                    </td>
+                    <td data-label="Created">{formatDate(circle.createdAt)}</td>
                     <td className="action-cell">
                       <button
                         className="btn btn-ghost"
@@ -326,7 +328,11 @@ const CirclesPage = ({
                 : "Reactivate circle"}
             </button>
             <div className="divider" />
-            <RecordHistory targetKind="circle" targetId={detail.id} />
+            <RecordHistory
+              targetKind="circle"
+              targetId={detail.id}
+              live={data.connection.mode === "live"}
+            />
           </>
         ) : null}
       </DetailDialog>

@@ -1,12 +1,12 @@
+import { describeDataAsOf } from "@/admin/data-as-of";
 import {
   cancelNativeStepUp,
   completeNativeStepUp,
   useNativeStepUpPending,
 } from "@/admin/native-step-up";
-import { describeDataAsOf } from "@/admin/data-as-of";
 import SessionControls from "@/admin/SessionControls";
 import * as React from "react";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import {
   LayoutDashboard,
@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   ScrollText,
   Settings,
-  Search,
   Bell,
   ChevronDown,
   ArrowUpRight,
@@ -30,8 +29,6 @@ import {
   RefreshCw,
   LogOut,
   FlaskConical,
-  Check,
-  ArrowRight,
   Loader2,
   LockKeyhole,
 } from "lucide-react";
@@ -45,12 +42,20 @@ import {
 } from "@/components/ui/dialog";
 import ErrorBoundary from "./components/ErrorBoundary";
 import NotFound from "@/pages/NotFound";
-const Dashboard = lazy(() => import("@/pages/admin/Dashboard"));
-const Operations = lazy(() => import("@/pages/admin/Operations"));
-const DataWorkspace = lazy(() => import("@/pages/admin/DataWorkspace"));
+import { ChunkBoundary } from "./components/ChunkBoundary";
+import { lazyWithReload } from "@/lib/lazy-with-reload";
+const Dashboard = lazyWithReload(() => import("@/pages/admin/Dashboard"));
+const Operations = lazyWithReload(() => import("@/pages/admin/Operations"));
+const DataWorkspace = lazyWithReload(
+  () => import("@/pages/admin/DataWorkspace")
+);
 import { useAdmin } from "@/admin/useAdmin";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
-const SupabaseLogin = lazy(() => import("@/admin/SupabaseLogin"));
+import { GlobalSearch } from "@/admin/GlobalSearch";
+import { ThemeToggle } from "@/admin/ThemeToggle";
+import { WorkspaceDialogs } from "@/admin/WorkspaceDialogs";
+export { GlobalSearch } from "@/admin/GlobalSearch";
+const SupabaseLogin = lazyWithReload(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
 import { PAGE_TITLES, type PageKey, type AdminRole } from "@shared/admin";
 const navigation: [PageKey, typeof Users][] = [
@@ -80,138 +85,6 @@ function Brand() {
     </div>
   );
 }
-type SearchResult = {
-  label: string;
-  sub: string;
-  route: string;
-  term: string;
-};
-
-export function GlobalSearch({
-  query,
-  setQuery,
-  results,
-  onSelect,
-  live = false,
-}: {
-  live?: boolean;
-  query: string;
-  setQuery: (query: string) => void;
-  results: SearchResult[];
-  onSelect: (result: SearchResult) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const searchRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const id = useId();
-  const resultsId = `${id}-results`;
-  const showResults = open && Boolean(query.trim());
-
-  useEffect(() => setActiveIndex(-1), [query]);
-
-  const select = (result: SearchResult) => {
-    onSelect(result);
-    setOpen(false);
-    setActiveIndex(-1);
-  };
-
-  return (
-    <div
-      className="global-search"
-      ref={searchRef}
-      onBlur={event => {
-        const next = event.relatedTarget as Node | null;
-        if (!next || !searchRef.current?.contains(next)) {
-          setOpen(false);
-          setActiveIndex(-1);
-        }
-      }}
-    >
-      <Search size={16} aria-hidden="true" />
-      <input
-        ref={inputRef}
-        data-global-search-input
-        value={query}
-        onChange={event => setQuery(event.target.value)}
-        onFocus={() => setOpen(true)}
-        onKeyDown={event => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            setOpen(false);
-            setActiveIndex(-1);
-            return;
-          }
-          if (!results.length) return;
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setOpen(true);
-            setActiveIndex(index => (index + 1) % results.length);
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            setOpen(true);
-            setActiveIndex(index =>
-              index <= 0 ? results.length - 1 : index - 1
-            );
-          } else if (event.key === "Enter" && activeIndex >= 0) {
-            event.preventDefault();
-            select(results[activeIndex]);
-          }
-        }}
-        placeholder={
-          live ? "Find a workspace section…" : "Find users, circles or reports…"
-        }
-        role="combobox"
-        aria-label="Search your workspace"
-        aria-autocomplete="list"
-        aria-controls={resultsId}
-        aria-expanded={showResults}
-        aria-activedescendant={
-          activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined
-        }
-      />
-      <kbd>
-        {/Mac|iPhone|iPad/.test(
-          typeof navigator === "undefined" ? "" : navigator.platform
-        )
-          ? "⌘ K"
-          : "Ctrl K"}
-      </kbd>
-      {showResults && (
-        <div className="search-results" id={resultsId} role="listbox">
-          <div className="eyebrow">WORKSPACE RESULTS</div>
-          {results.length ? (
-            results.map((result, index) => (
-              <button
-                type="button"
-                id={`${id}-option-${index}`}
-                role="option"
-                aria-selected={activeIndex === index}
-                key={`${result.route}-${index}`}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => select(result)}
-              >
-                <Search size={15} aria-hidden="true" />
-                <span>
-                  <strong>{result.label}</strong>
-                  <small>{result.sub}</small>
-                </span>
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            ))
-          ) : (
-            <p role="status">
-              {live
-                ? "No section matches. Use the search inside a section for authorized source records."
-                : "No matches in users, circles or reports. Try a name or report number."}
-            </p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function Console() {
   const admin = useAdmin();
   const nativeStepUpPending = useNativeStepUpPending();
@@ -432,8 +305,8 @@ export function Console() {
               <Circle size={18} />
               <ShieldCheck size={20} />
             </div>
-            <h3>A safe space for everyone.</h3>
-            <p>Your care makes the difference.</p>
+            <h3>Moderation guide</h3>
+            <p>Roles, decisions and escalation steps.</p>
             <button onClick={() => openDrawerDialog("help")}>
               Admin guide
               <ArrowUpRight size={14} />
@@ -519,6 +392,7 @@ export function Console() {
                 : "Live workspace"}
               <ChevronDown size={12} />
             </button>
+            <ThemeToggle />
             <button
               className="icon-button notification-button"
               aria-label={
@@ -651,6 +525,7 @@ export function Console() {
                         page={p}
                         data={data}
                         onAction={admin.onAction}
+                        refresh={() => admin.refresh()}
                         search={recordSearch}
                       />
                     )}
@@ -771,18 +646,22 @@ export function Console() {
               </button>
             </div>
             {connection && (
-              <Suspense
-                fallback={<p className="page-note">Loading secure sign-in…</p>}
-              >
-                <SupabaseLogin
-                  onSuccess={async () => {
-                    clearSessionExpired();
-                    setConnectionError("");
-                    await admin.connectLive();
-                    setConnection(false);
-                  }}
-                />
-              </Suspense>
+              <ChunkBoundary label="Secure sign-in">
+                <Suspense
+                  fallback={
+                    <p className="page-note">Loading secure sign-in…</p>
+                  }
+                >
+                  <SupabaseLogin
+                    onSuccess={async () => {
+                      clearSessionExpired();
+                      setConnectionError("");
+                      await admin.connectLive();
+                      setConnection(false);
+                    }}
+                  />
+                </Suspense>
+              </ChunkBoundary>
             )}
           </div>
           {connection && data.connection.mode === "live" ? (
@@ -839,176 +718,42 @@ export function Console() {
               again to confirm it; the action is retried right after.
             </DialogDescription>
           </DialogHeader>
-          <Suspense
-            fallback={<p className="page-note">Loading secure sign-in…</p>}
-          >
-            <SupabaseLogin
-              verifyOnly
-              onSuccess={async () => {
-                await admin.connectLive();
-              }}
-              onVerified={token =>
-                nativeStepUpPending
-                  ? completeNativeStepUp(token)
-                  : admin.retryStepUp(token)
-              }
-            />
-          </Suspense>
-        </DialogContent>
-      </Dialog>
-      <Dialog
-        open={help}
-        onOpenChange={open => closeWorkspaceDialog("help", open)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Thoughtful care, clear controls.</DialogTitle>
-            <DialogDescription>
-              A quick guide to the Circles admin workspace.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="guide-item">
-            <ShieldCheck />
-            <div>
-              <h3>Start with the reports queue</h3>
-              <p>
-                {data.connection.mode === "demo"
-                  ? "Review context, add a reason, and record a decision. Demo content can be restored within this sample workspace."
-                  : "Review source context and authority before recording a decision. Live content removal is irreversible and may delete related records; it cannot be restored in this console."}
-              </p>
-            </div>
-          </div>
-          <div className="guide-item">
-            <Users />
-            <div>
-              <h3>The right access for your team</h3>
-              <p>
-                Owners manage operators. Admins manage users, circles and
-                settings. Moderators review content and reports. Analysts have
-                read-only access.
-              </p>
-            </div>
-          </div>
-          <div className="guide-item">
-            <ScrollText />
-            <div>
-              <h3>Every action has a history</h3>
-              <p>
-                Administrative changes include an actor, target, reason and
-                timestamp. Private direct-message bodies are never exposed here.
-              </p>
-            </div>
-          </div>
-          <div className="guide-item">
-            <Database />
-            <div>
-              <h3>Demo is not production</h3>
-              <p>
-                Sample changes stay in your browser. Configure the live
-                integration separately; no live account is created automatically
-                by signing in.
-              </p>
-            </div>
-          </div>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              setHelp(false);
-              go("/reports");
-            }}
-          >
-            Open reports
-            <ArrowRight size={15} />
-          </button>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={notifications} onOpenChange={setNotifications}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Needs your attention</DialogTitle>
-            <DialogDescription>
-              {data.connection.mode === "live"
-                ? "This control-plane snapshot does not assess the source moderation queue."
-                : `${pending.length} reports await review in this demo workspace. These are queue items, not push notifications.`}
-            </DialogDescription>
-          </DialogHeader>
-          {pending.slice(0, 5).map(r => (
-            <button
-              key={r.id}
-              className="notification-row"
-              onClick={() => {
-                setNotifications(false);
-                setRecordSearch(r.id);
-                setQuery("");
-                navigate("/reports");
-              }}
+          <ChunkBoundary label="Secure sign-in">
+            <Suspense
+              fallback={<p className="page-note">Loading secure sign-in…</p>}
             >
-              <span className={`report-icon ${r.priority}`}>
-                <Flag size={17} />
-              </span>
-              <span>
-                <strong>{r.reason}</strong>
-                <small>
-                  {r.subject} · Report #{r.id}
-                </small>
-              </span>
-              <ArrowUpRight size={16} />
-            </button>
-          ))}
-          {data.connection.mode === "live" ? (
-            <div className="page-note" role="status">
-              <p>
-                Queue status unavailable. Open Reports to check authorized
-                source cases for your scope.
-              </p>
-              <button
-                className="btn btn-secondary"
-                onClick={() => {
-                  setNotifications(false);
-                  go("/reports");
+              <SupabaseLogin
+                verifyOnly
+                onSuccess={async () => {
+                  await admin.connectLive();
                 }}
-              >
-                Open scoped reports
-              </button>
-            </div>
-          ) : (
-            !pending.length && (
-              <div className="empty-state">
-                <Check />
-                All caught up.
-              </div>
-            )
-          )}
+                onVerified={token =>
+                  nativeStepUpPending
+                    ? completeNativeStepUp(token)
+                    : admin.retryStepUp(token)
+                }
+              />
+            </Suspense>
+          </ChunkBoundary>
         </DialogContent>
       </Dialog>
-      <Dialog open={resetConfirm} onOpenChange={setResetConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reset this demo workspace?</DialogTitle>
-            <DialogDescription>
-              This removes only this browser’s sample edits and restores the
-              original sample records. The mobile app is unaffected.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="button-row">
-            <button
-              className="btn btn-secondary"
-              onClick={() => setResetConfirm(false)}
-            >
-              Cancel
-            </button>
-            <button
-              className="btn btn-danger"
-              onClick={() => {
-                admin.resetDemo();
-                setResetConfirm(false);
-              }}
-            >
-              Reset sample data
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <WorkspaceDialogs
+        help={help}
+        onHelpOpenChange={open => closeWorkspaceDialog("help", open)}
+        notifications={notifications}
+        onNotificationsOpenChange={setNotifications}
+        resetConfirm={resetConfirm}
+        onResetConfirmOpenChange={setResetConfirm}
+        mode={data.connection.mode}
+        pending={pending}
+        onOpenReports={() => go("/reports")}
+        onSelectReport={reportId => {
+          setRecordSearch(reportId);
+          setQuery("");
+          navigate("/reports");
+        }}
+        onResetDemo={() => admin.resetDemo()}
+      />
     </div>
   );
 }
