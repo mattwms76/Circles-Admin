@@ -44,7 +44,7 @@
 .parity-table-option strong {
   display: block;
   font-size: var(--text-12);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .parity-table-option small {
   color: #73786f;
@@ -52,7 +52,11 @@
   margin-top: 3px;
   font-size: var(--text-12);
 }
+.parity-table-option > span {
+  min-width: 0;
+}
 .parity-table-option .badge {
+  flex-shrink: 0;
   font-size: var(--text-12);
   padding: 3px 6px;
 }
