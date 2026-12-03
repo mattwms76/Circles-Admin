@@ -1011,6 +1011,14 @@
   min-width: 200px;
   width: auto;
 }
+
+/* The comparison line sits above the legend and states direction in words. */
+.trend-comparison {
+  margin: 10px 0 0;
+  font-size: var(--text-13);
+  color: var(--foreground);
+  font-weight: 500;
+}
 /* Consolidated tablet sticky-first-column and diagnostic tab bar styles */
 .diagnostics-tab-bar {
   display: flex;
