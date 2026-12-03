@@ -18,6 +18,7 @@ function renderReport(reportId: string) {
       runAction={runAction as (action: AdminAction) => Promise<void>}
       busy={false}
       error=""
+      refresh={vi.fn().mockResolvedValue(undefined)}
     />
   );
   return { data, runAction };
