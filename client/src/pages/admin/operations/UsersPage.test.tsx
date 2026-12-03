@@ -17,6 +17,7 @@ function renderPage(overrides: Partial<Parameters<typeof UsersPage>[0]> = {}) {
       runAction={runAction as (action: AdminAction) => Promise<void>}
       busy={false}
       error=""
+      refresh={vi.fn().mockResolvedValue(undefined)}
       {...overrides}
     />
   );
