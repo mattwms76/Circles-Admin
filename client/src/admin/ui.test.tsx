@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { ThemeToggle, ADMIN_THEME_STORAGE_KEY } from "./ThemeToggle";
 import {
   Avatar,
   Badge,
@@ -223,5 +224,19 @@ describe("ConfirmDialog", () => {
           .value
       ).toBe("reported by moderator")
     );
+  });
+});
+
+describe("ThemeToggle and progressive disclosure design additions", () => {
+  it("toggles document.documentElement.dark and persists the theme choice", async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem(ADMIN_THEME_STORAGE_KEY);
+    document.documentElement.classList.remove("dark");
+    render(<ThemeToggle />);
+    const btn = screen.getByRole("button", { name: /Switch to dark theme/i });
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    await user.click(btn);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem(ADMIN_THEME_STORAGE_KEY)).toBe("dark");
   });
 });
