@@ -1,3 +1,9 @@
+import {
+  REPORT_SORTS,
+  REPORT_SORT_LABELS,
+  sortReports,
+  type ReportSort,
+} from "./report-sort";
 import * as React from "react";
 import { Check, Clock3, Eye, FileText, Trash2, X } from "lucide-react";
 import type { AdminReport } from "@shared/admin";
@@ -43,6 +49,7 @@ export function ReportsPage({
   const [query, setQuery] = React.useState("");
   const [status, setStatus] =
     React.useState<StatusFilter<AdminReport["status"]>>("all");
+  const [sort, setSort] = React.useState<ReportSort>("priority");
   const [priority, setPriority] = React.useState<
     "all" | AdminReport["priority"]
   >("all");
@@ -193,7 +200,11 @@ export function ReportsPage({
       ),
     [data.reports, priority, query, search, status]
   );
-  const pageData = pageItems(filtered, page);
+  const sorted = React.useMemo(
+    () => sortReports(filtered, sort),
+    [filtered, sort]
+  );
+  const pageData = pageItems(sorted, page);
   const detail = data.reports.find(report => report.id === detailId) ?? null;
   const currentPost = detail
     ? (data.posts.find(post => post.id === detail.postId) ?? null)
@@ -278,6 +289,20 @@ export function ReportsPage({
             <option value="high">High priority</option>
             <option value="medium">Medium priority</option>
             <option value="low">Low priority</option>
+          </select>
+        </label>
+        <label className="filter-group">
+          <span className="sr-only">Sort reports</span>
+          <select
+            className="input"
+            value={sort}
+            onChange={event => setSort(event.target.value as ReportSort)}
+          >
+            {REPORT_SORTS.map(option => (
+              <option key={option} value={option}>
+                {REPORT_SORT_LABELS[option]}
+              </option>
+            ))}
           </select>
         </label>
       </div>
