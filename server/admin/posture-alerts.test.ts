@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   POSTURE_ALERT_THRESHOLD,
+  buildPostureDigest,
   evaluatePostureAlerts,
+  webhookUrlFor,
   resetPostureAlertState,
 } from "./posture-alerts";
 import type { PostureState, SystemPosture } from "../../shared/posture";
@@ -64,7 +66,96 @@ describe("posture alerting", () => {
     evaluatePostureAlerts(posture({ database: "ok" }), { emit });
     evaluatePostureAlerts(posture({ database: "warn" }), { emit });
     evaluatePostureAlerts(posture({ database: "warn" }), { emit });
-    expect(emit).toHaveBeenCalledTimes(2);
+    const statuses = emit.mock.calls.map(
+      ([line]) => JSON.parse(line as string).status
+    );
+    // Fire, announce the recovery, then fire again for the new incident.
+    expect(statuses).toEqual(["firing", "resolved", "firing"]);
+  });
+
+  it("routes critical signals to the critical channel when one is set", () => {
+    vi.stubEnv(
+      "CIRCLES_ADMIN_POSTURE_WEBHOOK_URL",
+      "https://general.example.test/h"
+    );
+    vi.stubEnv(
+      "CIRCLES_ADMIN_POSTURE_CRITICAL_WEBHOOK_URL",
+      "https://critical.example.test/h"
+    );
+    try {
+      expect(webhookUrlFor("critical")).toBe("https://critical.example.test/h");
+      expect(webhookUrlFor("warning")).toBe("https://general.example.test/h");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("falls back to the general route for critical signals when none is set", () => {
+    vi.stubEnv(
+      "CIRCLES_ADMIN_POSTURE_WEBHOOK_URL",
+      "https://general.example.test/h"
+    );
+    vi.stubEnv("CIRCLES_ADMIN_POSTURE_CRITICAL_WEBHOOK_URL", "");
+    try {
+      expect(webhookUrlFor("critical")).toBe("https://general.example.test/h");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("tags severity, and sends the recovery to the same route as the alert", async () => {
+    vi.stubEnv(
+      "CIRCLES_ADMIN_POSTURE_WEBHOOK_URL",
+      "https://general.example.test/h"
+    );
+    vi.stubEnv(
+      "CIRCLES_ADMIN_POSTURE_CRITICAL_WEBHOOK_URL",
+      "https://critical.example.test/h"
+    );
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => new Response("ok")
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const emit = vi.fn();
+      evaluatePostureAlerts(posture({ database: "warn", sessions: "warn" }), {
+        emit,
+      });
+      evaluatePostureAlerts(posture({ database: "warn", sessions: "warn" }), {
+        emit,
+      });
+      evaluatePostureAlerts(posture({ database: "ok", sessions: "ok" }), {
+        emit,
+      });
+      const fired = emit.mock.calls.map(([line]) => JSON.parse(line as string));
+      expect(fired.find(a => a.signal === "database").severity).toBe(
+        "critical"
+      );
+      expect(fired.find(a => a.signal === "sessions").severity).toBe("warning");
+      const urls = fetchMock.mock.calls.map(call => call[0]);
+      expect(urls).toContain("https://critical.example.test/h");
+      expect(urls).toContain("https://general.example.test/h");
+      const resolvedText = fetchMock.mock.calls
+        .map(
+          ([, init]) =>
+            JSON.parse((init as RequestInit).body as string).text as string
+        )
+        .find(text => text.includes("recovered"));
+      expect(resolvedText).toMatch(/^\[Resolved\]/);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("builds a digest that names every signal and flags the ones needing attention", () => {
+    const text = buildPostureDigest(
+      posture({ database: "warn", backup: "unknown" })
+    );
+    expect(text).toContain("Some signals need attention.");
+    expect(text).toContain("- database: NEEDS ATTENTION.");
+    expect(text).toContain("- backup: COULD NOT BE READ.");
+    expect(text).toContain("- sessions: OK.");
   });
 
   it("never treats unknown as confirmation", () => {
