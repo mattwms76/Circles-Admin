@@ -8,7 +8,12 @@ import {
 import { ShieldAlert } from "lucide-react";
 import { EmptyState } from "@/admin/ui";
 
-import { ActionRunner, CanPerform, PageHeader } from "./operations/shared";
+import {
+  ActionRunner,
+  CanPerform,
+  isPrivateLiveSourceSnapshot,
+  PageHeader,
+} from "./operations/shared";
 import { UsersPage } from "./operations/UsersPage";
 import { ReportsPage } from "./operations/ReportsPage";
 import { TeamPage } from "./operations/TeamPage";
@@ -47,13 +52,6 @@ const LIVE_SOURCE_SNAPSHOT_PAGES = new Set<PageKey>([
   "reports",
   "live",
 ]);
-
-function isPrivateLiveSourceSnapshot(data: AdminSnapshot): boolean {
-  return (
-    data.connection.mode === "live" &&
-    data.source?.projection === "private-projection"
-  );
-}
 
 function SourceWorkspaceNotice({
   data,
