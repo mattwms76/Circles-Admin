@@ -760,8 +760,22 @@ export function registerAdminRoutes(app: Express): void {
   });
 
   app.post("/api/admin/posture/check", async (req, res) => {
+    // evaluatePostureAlerts has side effects (alert delivery), so this write path
+    // carries the same cross-site request guard as every other POST and shares
+    // the per-operator action budget.
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
     try {
       const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const alerts = await checkAndAlertPosture(pool, actor);
