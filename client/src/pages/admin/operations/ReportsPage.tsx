@@ -11,7 +11,15 @@ import {
   type ReportSort,
 } from "./report-sort";
 import * as React from "react";
-import { Check, Clock3, Eye, FileText, Trash2, X } from "lucide-react";
+import {
+  Check,
+  Clock3,
+  Eye,
+  FileText,
+  RefreshCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { AdminReport } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import {
@@ -38,6 +46,11 @@ import {
 import { api } from "@/admin/useAdmin";
 import { toast } from "sonner";
 import { RecordHistory } from "@/admin/RecordHistory";
+import {
+  RemovalHoldNote,
+  describeRemovalHold,
+  removalHoldNotice,
+} from "./removal-hold";
 import {
   REPORT_HOTKEY_HELP,
   nextFocusedIndex,
@@ -175,6 +188,7 @@ export function ReportsPage({
     setDecision(intent.decision);
   }
 
+  const [restoreOpen, setRestoreOpen] = React.useState(false);
   const [decision, setDecision] = React.useState<
     "resolved" | "dismissed" | "remove" | null
   >(null);
@@ -186,6 +200,7 @@ export function ReportsPage({
     setDetailId(null);
     setReviewNote("");
     setDecision(null);
+    setRestoreOpen(false);
   }, []);
   useIdentityReset(reset, data.actor.id, data.connection.mode);
 
@@ -223,6 +238,7 @@ export function ReportsPage({
   const currentPost = detail
     ? (data.posts.find(post => post.id === detail.postId) ?? null)
     : null;
+  const currentHold = currentPost ? describeRemovalHold(currentPost) : null;
   const cannotReviewSelf = detail?.subjectUserId === data.actor.id;
   const canResolve = can("report.resolve");
   const canRemove = can("post.status");
@@ -242,8 +258,7 @@ export function ReportsPage({
     decision === "remove"
       ? {
           title: "Remove content and resolve report",
-          description:
-            "The current post will be removed first, then this report will be recorded as resolved.",
+          description: `The current post will be removed first, then this report will be recorded as resolved. ${removalHoldNotice()}`,
           label: "Remove and resolve",
           danger: true,
         }
@@ -605,11 +620,39 @@ export function ReportsPage({
                     </span>
                   </div>
                   <p>
-                    {currentPost.text || "No text provided with this post."}
+                    {currentHold?.state === "purged"
+                      ? "Content permanently deleted. The moderation record remains."
+                      : currentPost.text || "No text provided with this post."}
                   </p>
-                  <Badge tone={toneForStatus(currentPost.status)}>
-                    {titleCase(currentPost.status)}
+                  <Badge
+                    tone={
+                      currentHold?.state === "appeal-pending"
+                        ? "amber"
+                        : currentHold?.state === "purged"
+                          ? "neutral"
+                          : toneForStatus(currentPost.status)
+                    }
+                  >
+                    {currentHold
+                      ? currentHold.badge
+                      : titleCase(currentPost.status)}
                   </Badge>
+                  {currentHold ? (
+                    <RemovalHoldNote summary={currentHold} />
+                  ) : null}
+                  {currentHold?.canRestore ? (
+                    <div className="card-actions">
+                      <button
+                        className="btn btn-secondary"
+                        type="button"
+                        disabled={busy || !canRemove}
+                        onClick={() => setRestoreOpen(true)}
+                      >
+                        <RefreshCcw aria-hidden="true" size={16} />
+                        Restore post
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -743,6 +786,24 @@ export function ReportsPage({
             note,
           });
           setReviewNote(note);
+        }}
+      />
+      <ConfirmDialog
+        open={restoreOpen && Boolean(currentHold?.canRestore)}
+        onOpenChange={open => !open && setRestoreOpen(false)}
+        title="Restore post"
+        description={`Post ${currentPost?.id ?? ""}: restoring ends the hold and makes this post visible again exactly as before. The report decision is not changed.`}
+        confirmLabel="Restore post"
+        danger={false}
+        onConfirm={async note => {
+          if (!currentPost) return;
+          await runAction({
+            type: "post.status",
+            id: currentPost.id,
+            value: "published",
+            note,
+          });
+          setRestoreOpen(false);
         }}
       />
     </section>

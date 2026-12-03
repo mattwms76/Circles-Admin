@@ -10,7 +10,8 @@ import {
 } from "@/components/ui/dialog";
 
 /**
- * The last gate before an irreversible source resolution. It keeps the failure
+ * The last gate before a source resolution (a 90-day hold once the removal-hold
+ * routines are installed; an irreversible deletion before that). It keeps the failure
  * message inline so an operator can retry without losing the note they wrote.
  */
 export function ModerationConfirmationDialog({
@@ -19,6 +20,7 @@ export function ModerationConfirmationDialog({
   description,
   note,
   remove,
+  holds = false,
   onConfirm,
 }: {
   open: boolean;
@@ -26,6 +28,8 @@ export function ModerationConfirmationDialog({
   description: string;
   note: string;
   remove: boolean;
+  /** Removal places the 90-day hold instead of deleting at once. */
+  holds?: boolean;
   onConfirm: () => Promise<void>;
 }) {
   const [error, setError] = React.useState("");
@@ -89,7 +93,11 @@ export function ModerationConfirmationDialog({
             {submitting ? (
               <LoaderCircle className="spin" aria-hidden="true" size={16} />
             ) : null}
-            {remove ? "Remove permanently" : "Apply source action"}
+            {remove
+              ? holds
+                ? "Remove and hold 90 days"
+                : "Remove permanently"
+              : "Apply source action"}
           </button>
         </DialogFooter>
       </DialogContent>

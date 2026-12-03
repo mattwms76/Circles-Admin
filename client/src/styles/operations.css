@@ -740,3 +740,42 @@
 .data-workspace .data-table th {
   white-space: nowrap;
 }
+
+/* Removal hold: removed posts are held 90 days before permanent deletion. */
+.removal-hold-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: -8px 0 14px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #9a4632;
+  white-space: normal;
+}
+.removal-hold-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.removal-hold-note.removal-hold-appeal-pending {
+  color: #7a6230;
+}
+.removal-hold-note.removal-hold-purged {
+  color: #5f6a55;
+}
+.detail-grid .removal-hold-note,
+.report-post .removal-hold-note {
+  margin: 6px 0 0;
+}
+.report-post .card-actions {
+  margin-top: 10px;
+}
+:root.dark .removal-hold-note {
+  color: #f2a08c;
+}
+:root.dark .removal-hold-note.removal-hold-appeal-pending {
+  color: #e3c58a;
+}
+:root.dark .removal-hold-note.removal-hold-purged {
+  color: #b5bcae;
+}

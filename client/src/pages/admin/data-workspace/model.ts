@@ -247,7 +247,16 @@ export function actionLabel(action: NativeActionType) {
   return labels[action];
 }
 
-export function actionDescription(action: NativeActionType) {
+/**
+ * Whether native removal on this source row places the 90-day hold. The server
+ * reports "hold" only once the prepared removal-hold routines are installed;
+ * until then native removal still deletes the post and the copy says so.
+ */
+export function removalHolds(row: Row | null | undefined): boolean {
+  return row?.removalMode === "hold";
+}
+
+export function actionDescription(action: NativeActionType, row?: Row | null) {
   const descriptions: Record<NativeActionType, string> = {
     "profile.correct":
       "Only the mobile profile public name, handle, and bio can be corrected. Avatar, cover, interests, and onboarding details are never changed here.",
@@ -261,8 +270,9 @@ export function actionDescription(action: NativeActionType) {
       "Change this membership between member and moderator. A global console moderator is not automatically a native circle moderator; the source verifies scope.",
     "membership.remove":
       "Remove this membership from the displayed circle. The source verifies scope and may reject an owner or an invalid transition.",
-    "moderation.resolve":
-      "Resolve the displayed source case from open to kept or removed. Removing is irreversible, cascades source content deletion, and has no restore action.",
+    "moderation.resolve": removalHolds(row)
+      ? "Resolve the displayed source case from open to kept or removed. Removing places the post on a 90-day hold: hidden from everyone, restorable and appealable, then permanently deleted with its media unless an appeal is pending."
+      : "Resolve the displayed source case from open to kept or removed. Until the removal-hold routines are installed, removing is irreversible, cascades source content deletion, and has no restore action.",
     "stream.forceEnd":
       "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked.",
     "user.suspend":
