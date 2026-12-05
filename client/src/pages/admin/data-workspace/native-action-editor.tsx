@@ -1,7 +1,12 @@
 import * as React from "react";
 import type { AdminSnapshot } from "@shared/admin";
-import type { MobileTable, NativeAction } from "@shared/parity";
+import {
+  canNativeAct,
+  type MobileTable,
+  type NativeAction,
+} from "@shared/parity";
 import { ConfirmDialog } from "@/admin/ui";
+import { useNativeStepUpPending } from "@/admin/native-step-up";
 import {
   Dialog,
   DialogContent,
@@ -12,8 +17,13 @@ import {
 } from "@/components/ui/dialog";
 import { ModerationConfirmationDialog } from "./moderation-confirmation-dialog";
 import {
+  moderationConsequence,
+  nativeActionReview,
+  nativeFinalLabel,
+  sourceRemovalMode,
+} from "./native-action-review";
+import {
   actionDescription,
-  removalHolds,
   actionLabel,
   asciiCaseFold,
   codePointLength,
@@ -23,22 +33,7 @@ import {
   type Row,
 } from "./model";
 
-/**
- * The editor for one write to source data. Each action gets its own fields and
- * validation, and every irreversible path goes through a second confirmation.
- * The request id is pinned to the payload so a retry replays one action rather
- * than applying it twice.
- */
-export function NativeActionEditor({
-  open,
-  onOpenChange,
-  action,
-  row,
-  table,
-  scope,
-  actor,
-  onApply,
-}: {
+export interface NativeActionEditorProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   action: NativeActionType | null;
@@ -47,57 +42,129 @@ export function NativeActionEditor({
   scope: string;
   actor: AdminSnapshot["actor"];
   onApply: (action: NativeAction, requestId: string) => Promise<void>;
-}) {
-  const [name, setName] = React.useState("");
-  const [handle, setHandle] = React.useState("");
-  const [bio, setBio] = React.useState("");
-  const [welcomeMessage, setWelcomeMessage] = React.useState("");
-  const [rules, setRules] = React.useState<string[]>([]);
-  const [pinnedPostId, setPinnedPostId] = React.useState("");
-  const [role, setRole] = React.useState<"member" | "moderator">("member");
+}
+
+/**
+ * Context changes unmount sensitive drafts immediately, without a dismissal
+ * guard. Parent mount keys additionally own connection/authority boundaries.
+ */
+export function NativeActionEditor(props: NativeActionEditorProps) {
+  if (!props.open || !props.action || !props.row) return null;
+  if (!canNativeAct(props.actor.role, props.action)) return null;
+  const recordId = props.table === "profiles" ? props.row.userId : props.row.id;
+  const key = JSON.stringify([
+    props.actor.operatorId ?? props.actor.id,
+    props.actor.id,
+    props.actor.role,
+    props.table,
+    props.scope,
+    props.action,
+    recordId,
+    props.row.circleId,
+    props.row.userId,
+  ]);
+  return (
+    <NativeActionDraft
+      key={key}
+      {...props}
+      action={props.action}
+      row={props.row}
+    />
+  );
+}
+
+/** One modal with edit/review/discard stages; payload-bound IDs survive retry. */
+function NativeActionDraft({
+  open,
+  onOpenChange,
+  action,
+  row,
+  table,
+  scope,
+  actor,
+  onApply,
+}: NativeActionEditorProps & { action: NativeActionType; row: Row }) {
+  const [name, setName] = React.useState(() => stringValue(row, "name"));
+  const [handle, setHandle] = React.useState(() => stringValue(row, "handle"));
+  const [bio, setBio] = React.useState(() => stringValue(row, "bio"));
+  const [welcomeMessage, setWelcomeMessage] = React.useState(() =>
+    stringValue(row, "welcomeMessage")
+  );
+  const [rules, setRules] = React.useState<string[]>(() =>
+    Array.isArray(row.rules) ? row.rules.map(String) : []
+  );
+  const [pinnedPostId, setPinnedPostId] = React.useState(() =>
+    positiveInteger(row.pinnedPostId)
+  );
+  const [role, setRole] = React.useState<"member" | "moderator">(() =>
+    stringValue(row, "role") === "moderator" ? "moderator" : "member"
+  );
   const [resolution, setResolution] = React.useState<"keep" | "remove">("keep");
   const [moderationNote, setModerationNote] = React.useState("");
   const [formError, setFormError] = React.useState("");
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [confirmationError, setConfirmationError] = React.useState("");
+  const [stage, setStage] = React.useState<"edit" | "review" | "discard">(
+    "edit"
+  );
+  const [auditReason, setAuditReason] = React.useState("");
+  const [pending, setPending] = React.useState(false);
+  const stepUpPending = useNativeStepUpPending();
+  const contentRef = React.useRef<HTMLDivElement>(null);
+  const mountedRef = React.useRef(true);
   const payloadRef = React.useRef<{
     signature: string;
     requestId: string;
   } | null>(null);
 
   React.useEffect(() => {
-    if (!open || !row || !action) return;
-    setName(stringValue(row, "name"));
-    setHandle(stringValue(row, "handle"));
-    setBio(stringValue(row, "bio"));
-    setWelcomeMessage(stringValue(row, "welcomeMessage"));
-    const existingRules = row.rules;
-    setRules(
-      Array.isArray(existingRules)
-        ? existingRules.map(item => String(item))
-        : []
-    );
-    setPinnedPostId(positiveInteger(row.pinnedPostId));
-    setRole(stringValue(row, "role") === "moderator" ? "moderator" : "member");
-    setResolution("keep");
-    setModerationNote("");
-    setFormError("");
-    setConfirmOpen(false);
-    payloadRef.current = null;
-  }, [action, open, row, table, scope, actor.id]);
-
-  if (!action || !row) return null;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  React.useLayoutEffect(() => {
+    const content = contentRef.current;
+    const target =
+      content?.querySelector<HTMLElement>(
+        stage === "discard"
+          ? "[data-keep-editing]"
+          : "textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [data-stage-focus]"
+      ) ?? content?.querySelector<HTMLElement>("[data-review-title]");
+    target?.focus();
+  }, [stage, stepUpPending]);
 
   // The profile projection intentionally excludes its internal profile ID. The
   // active native contract names this exact returned userId as its "profile
   // user identifier", so it is the allowed profile.correct target.
   const rowId =
-    positiveInteger(row.id) ||
-    (table === "profiles" ? positiveInteger(row.userId) : "");
-  const targetUserId = positiveInteger(row.userId);
+    table === "profiles"
+      ? positiveInteger(row.userId)
+      : positiveInteger(row.id);
+  const targetUserId = positiveInteger(table === "users" ? row.id : row.userId);
   const circleId =
     positiveInteger(row.circleId) || (table === "circles" ? rowId : "");
   const sourceStatus = stringValue(row, "status");
   const sourceRole = stringValue(row, "role");
+  const mode = sourceRemovalMode(row);
+  const proposedAction = buildAction(
+    action === "moderation.resolve" ? moderationNote.trim() : auditReason.trim()
+  );
+  const initialSignature = React.useRef(JSON.stringify(proposedAction));
+  const dirty = JSON.stringify(proposedAction) !== initialSignature.current;
+  const review = nativeActionReview({
+    action: proposedAction,
+    row,
+    table,
+    scope,
+    actor,
+  });
+
+  function dismiss() {
+    if (pending) return;
+    if (stage !== "edit") setStage("edit");
+    else if (dirty) setStage("discard");
+    else onOpenChange(false);
+  }
 
   function validate() {
     if (!rowId) return "This returned row has no valid source ID.";
@@ -237,10 +304,13 @@ export function NativeActionEditor({
     event.preventDefault();
     const error = validate();
     setFormError(error);
-    if (!error) setConfirmOpen(true);
+    setConfirmationError("");
+    if (!error) setStage("review");
   }
 
   async function confirm(reason: string) {
+    const error = validate();
+    if (error) throw new Error(error);
     const sourceAction = buildAction(reason);
     const signature = JSON.stringify(sourceAction);
     const requestId =
@@ -249,264 +319,340 @@ export function NativeActionEditor({
         : crypto.randomUUID();
     payloadRef.current = { signature, requestId };
     await onApply(sourceAction, requestId);
-    onOpenChange(false);
+    if (mountedRef.current) onOpenChange(false);
   }
 
-  const confirmationDescription =
-    action === "moderation.resolve" && resolution === "remove"
-      ? removalHolds(row)
-        ? "This places the source post on a 90-day hold. It is hidden from everyone at once; during the hold the author can appeal and an admin can restore it. After 90 days it is permanently deleted with its media, unless an appeal is still pending. Confirm only after reviewing the displayed source case."
-        : "This removes the source post and cascades deletion. It is irreversible and there is no restore action. Confirm only after reviewing the displayed source case."
-      : action === "stream.forceEnd"
-        ? "This disruptive source operation immediately ends the displayed live stream for hosts and viewers."
-        : action === "user.suspend"
-          ? "This suspends the member. Their live streams end and their open reports are closed as actioned. You will be asked to re-verify first."
-          : action === "post.takedown"
-            ? "This hides the post everywhere while keeping the row as safety evidence, and closes open reports on it as actioned. You will be asked to re-verify first."
-            : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
-
   return (
-    <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="drawer drawer-content parity-action-dialog">
-          <DialogHeader>
-            <DialogTitle>{actionLabel(action)}</DialogTitle>
-            <DialogDescription>
-              {actionDescription(action, row)}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="note-box parity-action-context">
-            <strong>Source target</strong>: {table} #{rowId || "unavailable"}
-            {circleId ? ` · circle ${circleId}` : ""}
-            {scope ? ` · requested scope ${scope}` : ""}
-            <br />
-            <strong>Current operator</strong>: {actor.name} ({actor.role}).
-            Backend scope checks may reject this action; console role alone does
-            not grant native circle authority.
-          </div>
-          <form onSubmit={beginConfirmation}>
-            {action === "profile.correct" ? (
-              <>
+    <Dialog
+      open={open && !stepUpPending}
+      onOpenChange={next => {
+        if (!next) dismiss();
+      }}
+    >
+      <DialogContent
+        ref={contentRef}
+        className="drawer drawer-content parity-action-dialog"
+        showCloseButton={!pending}
+        onCloseAutoFocus={event => {
+          if (stepUpPending) event.preventDefault();
+        }}
+        onEscapeKeyDown={event => {
+          if (pending) event.preventDefault();
+        }}
+        onInteractOutside={event => {
+          if (pending) event.preventDefault();
+        }}
+      >
+        {stage === "edit" ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{actionLabel(action)}</DialogTitle>
+              <DialogDescription>
+                {action === "moderation.resolve"
+                  ? "Resolve this exact open source case with keep or remove. The final review repeats the source-reported removal consequence."
+                  : actionDescription(action, row)}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="note-box parity-action-context">
+              <strong>Source target</strong>: {table} #{rowId || "unavailable"}
+              {circleId ? ` · circle ${circleId}` : ""}
+              {scope ? ` · requested scope ${scope}` : ""}
+              <br />
+              <strong>Current operator</strong>: {actor.name} ({actor.role}, ID{" "}
+              {actor.operatorId ?? actor.id}). Backend scope checks may reject
+              this action; console role alone does not grant native circle
+              authority.
+            </div>
+            <form onSubmit={beginConfirmation}>
+              {action === "profile.correct" ? (
+                <>
+                  <label className="field">
+                    <span className="field-label">Public name</span>
+                    <input
+                      className="input"
+                      value={name}
+                      onChange={event => setName(event.target.value)}
+                      maxLength={120}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Public handle</span>
+                    <input
+                      className="input"
+                      value={handle}
+                      onChange={event => setHandle(event.target.value)}
+                      maxLength={48}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Public bio</span>
+                    <textarea
+                      className="input"
+                      value={bio}
+                      onChange={event => setBio(event.target.value)}
+                      maxLength={2000}
+                    />
+                  </label>
+                </>
+              ) : null}
+              {action === "circle.home" ? (
+                <>
+                  <label className="field">
+                    <span className="field-label">Welcome text</span>
+                    <textarea
+                      className="input"
+                      value={welcomeMessage}
+                      onChange={event => setWelcomeMessage(event.target.value)}
+                      maxLength={4000}
+                      aria-label="Welcome text"
+                    />
+                    <span className="field-help">
+                      {codePointLength(welcomeMessage)}/2000 code points
+                    </span>
+                  </label>
+                  <fieldset className="field parity-rules-field">
+                    <legend className="field-label">Rules</legend>
+                    <span className="field-help">
+                      Up to 10 Unicode rules, one line each, maximum 300 code
+                      points. Duplicate checks fold ASCII A–Z only and preserve
+                      Unicode exactly.
+                    </span>
+                    {rules.map((rule, index) => (
+                      <div className="parity-rule-row" key={index}>
+                        <input
+                          className="input"
+                          value={rule}
+                          maxLength={600}
+                          aria-label={`Rule ${index + 1}`}
+                          onChange={event =>
+                            setRules(current =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index ? event.target.value : item
+                              )
+                            )
+                          }
+                        />
+                        <button
+                          className="btn btn-ghost"
+                          type="button"
+                          onClick={() =>
+                            setRules(current =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index
+                              )
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      disabled={rules.length >= 10}
+                      onClick={() => setRules(current => [...current, ""])}
+                    >
+                      Add rule
+                    </button>
+                  </fieldset>
+                </>
+              ) : null}
+              {action === "circle.pin" ? (
                 <label className="field">
-                  <span className="field-label">Public name</span>
+                  <span className="field-label">Pinned post ID</span>
                   <input
                     className="input"
-                    value={name}
-                    onChange={event => setName(event.target.value)}
-                    maxLength={120}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">Public handle</span>
-                  <input
-                    className="input"
-                    value={handle}
-                    onChange={event => setHandle(event.target.value)}
-                    maxLength={48}
-                    required
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">Public bio</span>
-                  <textarea
-                    className="input"
-                    value={bio}
-                    onChange={event => setBio(event.target.value)}
-                    maxLength={2000}
-                  />
-                </label>
-              </>
-            ) : null}
-            {action === "circle.home" ? (
-              <>
-                <label className="field">
-                  <span className="field-label">Welcome text</span>
-                  <textarea
-                    className="input"
-                    value={welcomeMessage}
-                    onChange={event => setWelcomeMessage(event.target.value)}
-                    maxLength={4000}
+                    inputMode="numeric"
+                    value={pinnedPostId}
+                    aria-label="Pinned post ID"
+                    onChange={event =>
+                      setPinnedPostId(event.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="Leave blank to clear"
                   />
                   <span className="field-help">
-                    {codePointLength(welcomeMessage)}/2000 code points
+                    The backend verifies the selected post belongs to this exact
+                    circle.
                   </span>
                 </label>
-                <fieldset className="field parity-rules-field">
-                  <legend className="field-label">Rules</legend>
-                  <span className="field-help">
-                    Up to 10 Unicode rules, one line each, maximum 300 code
-                    points. Duplicate checks fold ASCII A–Z only and preserve
-                    Unicode exactly.
-                  </span>
-                  {rules.map((rule, index) => (
-                    <div className="parity-rule-row" key={index}>
-                      <input
-                        className="input"
-                        value={rule}
-                        maxLength={600}
-                        aria-label={`Rule ${index + 1}`}
-                        onChange={event =>
-                          setRules(current =>
-                            current.map((item, itemIndex) =>
-                              itemIndex === index ? event.target.value : item
-                            )
-                          )
-                        }
-                      />
-                      <button
-                        className="btn btn-ghost"
-                        type="button"
-                        onClick={() =>
-                          setRules(current =>
-                            current.filter(
-                              (_, itemIndex) => itemIndex !== index
-                            )
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    className="btn btn-secondary"
-                    type="button"
-                    disabled={rules.length >= 10}
-                    onClick={() => setRules(current => [...current, ""])}
-                  >
-                    Add rule
-                  </button>
-                </fieldset>
-              </>
-            ) : null}
-            {action === "circle.pin" ? (
-              <label className="field">
-                <span className="field-label">Pinned post ID</span>
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  value={pinnedPostId}
-                  onChange={event =>
-                    setPinnedPostId(event.target.value.replace(/\D/g, ""))
-                  }
-                  placeholder="Leave blank to clear"
-                />
-                <span className="field-help">
-                  The backend verifies the selected post belongs to this exact
-                  circle.
-                </span>
-              </label>
-            ) : null}
-            {action === "membership.role" ? (
-              <label className="field">
-                <span className="field-label">Source membership role</span>
-                <select
-                  className="input"
-                  value={role}
-                  onChange={event =>
-                    setRole(event.target.value as "member" | "moderator")
-                  }
-                >
-                  <option value="member">member</option>
-                  <option value="moderator">moderator</option>
-                </select>
-              </label>
-            ) : null}
-            {action === "moderation.resolve" ? (
-              <>
+              ) : null}
+              {action === "membership.role" ? (
                 <label className="field">
-                  <span className="field-label">Source resolution</span>
+                  <span className="field-label">Source membership role</span>
                   <select
                     className="input"
-                    value={resolution}
+                    value={role}
                     onChange={event =>
-                      setResolution(event.target.value as "keep" | "remove")
+                      setRole(event.target.value as "member" | "moderator")
                     }
                   >
-                    <option value="keep">keep</option>
-                    <option value="remove">
-                      {removalHolds(row)
-                        ? "remove — 90-day hold, then deleted"
-                        : "remove — irreversible cascade, no restore"}
-                    </option>
+                    <option value="member">member</option>
+                    <option value="moderator">moderator</option>
                   </select>
-                  <span className="field-help">
-                    Current source case status: {sourceStatus || "unavailable"}.
-                    Valid source statuses are open, kept, and removed.
-                  </span>
                 </label>
-                <label className="field">
-                  <span className="field-label">
-                    Resolution note (optional)
-                  </span>
-                  <textarea
-                    className="input"
-                    value={moderationNote}
-                    onChange={event => setModerationNote(event.target.value)}
-                    maxLength={1000}
-                    aria-describedby="moderation-note-help"
-                  />
-                  <span id="moderation-note-help" className="field-help">
-                    Optional source decision note. Whitespace becomes blank; use
-                    at most 500 Unicode code points.
-                  </span>
-                </label>
-              </>
-            ) : null}
-            {action === "membership.approve" ||
-            action === "membership.remove" ||
-            action === "stream.forceEnd" ? (
-              <p className="page-note">
-                No mutable values are accepted for this source operation.
-              </p>
-            ) : null}
-            {formError ? (
-              <p className="field-error" role="alert">
-                {formError}
-              </p>
-            ) : null}
+              ) : null}
+              {action === "moderation.resolve" ? (
+                <>
+                  <label className="field">
+                    <span className="field-label">Source resolution</span>
+                    <select
+                      className="input"
+                      value={resolution}
+                      aria-label="Source resolution"
+                      onChange={event =>
+                        setResolution(event.target.value as "keep" | "remove")
+                      }
+                    >
+                      <option value="keep">keep</option>
+                      <option value="remove">
+                        {mode === "hold"
+                          ? "remove — 90-day hold, then deleted"
+                          : mode === "delete"
+                            ? "remove — irreversible cascade, no restore"
+                            : "remove — source mode unspecified"}
+                      </option>
+                    </select>
+                    <span className="field-help">
+                      Current source case status:{" "}
+                      {sourceStatus || "unavailable"}. Valid source statuses are
+                      open, kept, and removed.
+                    </span>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">
+                      Resolution note (optional)
+                    </span>
+                    <textarea
+                      className="input"
+                      value={moderationNote}
+                      onChange={event => setModerationNote(event.target.value)}
+                      maxLength={1000}
+                      aria-label="Resolution note (optional)"
+                      aria-describedby="moderation-note-help"
+                    />
+                    <span id="moderation-note-help" className="field-help">
+                      Optional source decision note. Whitespace becomes blank;
+                      use at most 500 Unicode code points.
+                    </span>
+                  </label>
+                </>
+              ) : null}
+              {action === "membership.approve" ||
+              action === "membership.remove" ||
+              action === "stream.forceEnd" ? (
+                <p className="page-note">
+                  No mutable values are accepted for this source operation.
+                </p>
+              ) : null}
+              {formError ? (
+                <p className="field-error" role="alert">
+                  {formError}
+                </p>
+              ) : null}
+              <DialogFooter>
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  onClick={dismiss}
+                >
+                  Cancel
+                </button>
+                <button
+                  className={`btn ${action === "stream.forceEnd" || (action === "moderation.resolve" && resolution === "remove") ? "btn-danger" : "btn-primary"}`}
+                  type="submit"
+                  data-stage-focus
+                >
+                  Review source action
+                </button>
+              </DialogFooter>
+            </form>
+          </>
+        ) : null}
+        {stage === "review" && action === "moderation.resolve" ? (
+          <ModerationConfirmationDialog
+            embedded
+            open
+            onOpenChange={next => {
+              if (!next && mountedRef.current) setStage("edit");
+            }}
+            description={moderationConsequence(resolution === "remove", mode)}
+            summary={review}
+            note={moderationNote.trim()}
+            remove={resolution === "remove"}
+            removalMode={mode}
+            pending={pending}
+            errorValue={confirmationError}
+            onErrorChange={message => {
+              if (mountedRef.current) setConfirmationError(message);
+            }}
+            onSubmittingChange={next => {
+              if (mountedRef.current) setPending(next);
+            }}
+            onConfirm={() => confirm(moderationNote.trim())}
+          />
+        ) : stage === "review" ? (
+          <ConfirmDialog
+            embedded
+            open
+            onOpenChange={next => {
+              if (!next && mountedRef.current) setStage("edit");
+            }}
+            title={`Confirm ${actionLabel(action).toLowerCase()}?`}
+            description="Review the exact source target and proposed change below before recording the required audit reason."
+            summary={review}
+            confirmLabel={nativeFinalLabel(proposedAction)}
+            cancelLabel="Return to edit"
+            reasonValue={auditReason}
+            onReasonChange={setAuditReason}
+            pending={pending}
+            errorValue={confirmationError}
+            onErrorChange={message => {
+              if (mountedRef.current) setConfirmationError(message);
+            }}
+            onSubmittingChange={next => {
+              if (mountedRef.current) setPending(next);
+            }}
+            danger={[
+              "stream.forceEnd",
+              "membership.remove",
+              "user.suspend",
+              "post.takedown",
+            ].includes(action)}
+            onConfirm={confirm}
+          />
+        ) : null}
+        {stage === "discard" ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Discard unsaved action?</DialogTitle>
+              <DialogDescription>
+                Your changes and audit-note draft have not been applied.
+                Discarding clears this draft without sending a source action.
+              </DialogDescription>
+            </DialogHeader>
             <DialogFooter>
               <button
                 className="btn btn-secondary"
                 type="button"
-                onClick={() => onOpenChange(false)}
+                data-keep-editing
+                onClick={() => setStage("edit")}
               >
-                Cancel
+                Keep editing
               </button>
               <button
-                className={`btn ${action === "stream.forceEnd" || (action === "moderation.resolve" && resolution === "remove") ? "btn-danger" : "btn-primary"}`}
-                type="submit"
+                className="btn btn-danger"
+                type="button"
+                onClick={() => onOpenChange(false)}
               >
-                Review source action
+                Discard draft
               </button>
             </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-      {action === "moderation.resolve" ? (
-        <ModerationConfirmationDialog
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          description={confirmationDescription}
-          note={moderationNote.trim()}
-          remove={resolution === "remove"}
-          holds={removalHolds(row)}
-          onConfirm={() => confirm(moderationNote.trim())}
-        />
-      ) : (
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          title={`Confirm ${actionLabel(action).toLowerCase()}?`}
-          description={confirmationDescription}
-          confirmLabel="Apply source action"
-          danger={
-            action === "stream.forceEnd" || action === "membership.remove"
-          }
-          onConfirm={confirm}
-        />
-      )}
-    </>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

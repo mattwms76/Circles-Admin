@@ -2,7 +2,6 @@ import * as React from "react";
 import { AlertTriangle, Download, LoaderCircle, UserRound } from "lucide-react";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -140,6 +139,61 @@ export function ExportCsvButton({
   );
 }
 
+/** Bounded, permitted presentation context; never used to build or authorize a write. */
+export interface ActionReviewSummary {
+  operation: string;
+  targets: Array<{ label: string; value: string }>;
+  changes: Array<{ label: string; before: string; after: string }>;
+  consequence: string;
+}
+
+export function ActionReview({ summary }: { summary: ActionReviewSummary }) {
+  return (
+    <section
+      className="note-box parity-action-review"
+      aria-label="Final action review"
+    >
+      <p>
+        <strong>Operation:</strong> {summary.operation}
+      </p>
+      <dl>
+        {summary.targets.map(target => (
+          <div key={target.label}>
+            <dt>
+              <strong>{target.label}</strong>
+            </dt>
+            <dd>{target.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {summary.changes.map(change => (
+        <div className="parity-review-change" key={change.label}>
+          <strong>{change.label}</strong>
+          <p>
+            Before:{" "}
+            <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {change.before}
+            </span>
+          </p>
+          <p>
+            After:{" "}
+            <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {change.after}
+            </span>
+          </p>
+        </div>
+      ))}
+      <p>
+        <strong>Consequence:</strong> {summary.consequence}
+      </p>
+      <p className="field-help">
+        Review context is not permission. The source rechecks current authority
+        when applying the action.
+      </p>
+    </section>
+  );
+}
+
 export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -149,6 +203,17 @@ export interface ConfirmDialogProps {
   initialReason?: string;
   danger?: boolean;
   onConfirm: (reason: string) => Promise<void> | void;
+  summary?: ActionReviewSummary;
+  cancelLabel?: string;
+  /** Render inside an existing DialogContent to avoid stacked modal focus traps. */
+  embedded?: boolean;
+  /** Optional controlled audit-reason draft for return-to-edit flows. */
+  reasonValue?: string;
+  onReasonChange?: (reason: string) => void;
+  onSubmittingChange?: (submitting: boolean) => void;
+  pending?: boolean;
+  errorValue?: string;
+  onErrorChange?: (error: string) => void;
 }
 
 /** A modal confirmation that records a concise, auditable reason for high-impact operations. */
@@ -161,10 +226,23 @@ export function ConfirmDialog({
   initialReason = "",
   danger = false,
   onConfirm,
+  summary,
+  cancelLabel = "Cancel",
+  embedded = false,
+  reasonValue,
+  onReasonChange,
+  onSubmittingChange,
+  pending = false,
+  errorValue,
+  onErrorChange,
 }: ConfirmDialogProps) {
-  const [reason, setReason] = React.useState(initialReason);
-  const [error, setError] = React.useState("");
+  const [localReason, setReason] = React.useState(initialReason);
+  const reason = reasonValue ?? localReason;
+  const [localError, setError] = React.useState("");
+  const error = errorValue ?? localError;
   const [submitting, setSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
+  const blocked = submitting || pending;
   const reasonId = React.useId();
   const errorId = React.useId();
 
@@ -175,85 +253,118 @@ export function ConfirmDialog({
     }
   }, [open, initialReason, title]);
 
+  function updateError(message: string) {
+    setError(message);
+    onErrorChange?.(message);
+  }
+
   async function handleConfirm() {
+    if (submittingRef.current || pending) return;
     const trimmed = reason.trim();
     if (trimmed.length < 5 || trimmed.length > 500) {
-      setError("Enter a reason between 5 and 500 characters.");
+      updateError("Enter a reason between 5 and 500 characters.");
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
-    setError("");
+    onSubmittingChange?.(true);
+    updateError("");
     try {
       await onConfirm(trimmed);
       onOpenChange(false);
     } catch (cause) {
-      setError(
+      updateError(
         cause instanceof Error
           ? cause.message
           : "The operation could not be completed. Please try again."
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
+      onSubmittingChange?.(false);
     }
   }
 
+  function requestOpenChange(next: boolean) {
+    if (!blocked) onOpenChange(next);
+  }
+
+  const content = (
+    <>
+      <DialogHeader>
+        <DialogTitle tabIndex={-1} data-review-title>
+          {title}
+        </DialogTitle>
+        <DialogDescription id={reasonId}>{description}</DialogDescription>
+      </DialogHeader>
+      {summary ? <ActionReview summary={summary} /> : null}
+      <div className="field">
+        <label className="field-label" htmlFor={errorId}>
+          Reason for this action
+        </label>
+        <textarea
+          id={errorId}
+          className="input"
+          rows={4}
+          value={reason}
+          onChange={event => {
+            setReason(event.target.value);
+            onReasonChange?.(event.target.value);
+          }}
+          disabled={blocked}
+          minLength={5}
+          maxLength={500}
+          autoFocus
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${errorId}-error` : reasonId}
+          placeholder="Record the operational reason. This will be retained in the audit log."
+        />
+        <p className="muted">{reason.trim().length}/500 characters</p>
+        {error ? (
+          <p id={`${errorId}-error`} className="field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <DialogFooter>
+        <button
+          className="btn btn-secondary"
+          type="button"
+          disabled={blocked}
+          onClick={() => requestOpenChange(false)}
+        >
+          {cancelLabel}
+        </button>
+        <button
+          className={`btn ${danger ? "btn-danger" : "btn-primary"}`}
+          type="button"
+          onClick={handleConfirm}
+          disabled={blocked}
+        >
+          {blocked ? (
+            <LoaderCircle className="spin" aria-hidden="true" size={16} />
+          ) : null}
+          {confirmLabel}
+        </button>
+      </DialogFooter>
+    </>
+  );
+  if (embedded) return open ? content : null;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={requestOpenChange}>
       <DialogContent
         className="drawer drawer-content"
         aria-describedby={reasonId}
+        showCloseButton={!blocked}
+        onEscapeKeyDown={event => {
+          if (blocked) event.preventDefault();
+        }}
+        onInteractOutside={event => {
+          if (blocked) event.preventDefault();
+        }}
       >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription id={reasonId}>{description}</DialogDescription>
-        </DialogHeader>
-        <div className="field">
-          <label className="field-label" htmlFor={errorId}>
-            Reason for this action
-          </label>
-          <textarea
-            id={errorId}
-            className="input"
-            rows={4}
-            value={reason}
-            onChange={event => setReason(event.target.value)}
-            minLength={5}
-            maxLength={500}
-            autoFocus
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? `${errorId}-error` : reasonId}
-            placeholder="Record the operational reason. This will be retained in the audit log."
-          />
-          <p className="muted">{reason.trim().length}/500 characters</p>
-          {error ? (
-            <p id={`${errorId}-error`} className="field-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <button
-              className="btn btn-secondary"
-              type="button"
-              disabled={submitting}
-            >
-              Cancel
-            </button>
-          </DialogClose>
-          <button
-            className={`btn ${danger ? "btn-danger" : "btn-primary"}`}
-            type="button"
-            onClick={handleConfirm}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <LoaderCircle className="spin" aria-hidden="true" size={16} />
-            ) : null}
-            {confirmLabel}
-          </button>
-        </DialogFooter>
+        {content}
       </DialogContent>
     </Dialog>
   );

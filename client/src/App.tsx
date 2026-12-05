@@ -140,24 +140,16 @@ export function Console() {
   const pending = data.reports.filter(r =>
     ["open", "reviewing"].includes(r.status)
   );
+  const searchContext = `${data.actor.operatorId ?? data.actor.id}-${data.actor.role}-${data.connection.mode}`;
+  const previousSearchContext = useRef(searchContext);
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const dialog = document.querySelector("[role='dialog']");
-      const navigationOpen =
-        dialog?.getAttribute("aria-label") === "Main navigation";
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        if (dialog) return;
-        e.preventDefault();
-        document
-          .querySelector<HTMLInputElement>("[data-global-search-input]")
-          ?.focus();
-      } else if (e.key === "Escape" && navigationOpen) {
-        setMobile(false);
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, []);
+    if (previousSearchContext.current === searchContext) return;
+    previousSearchContext.current = searchContext;
+    // Search terms and selected records belong to this account/mode/role,
+    // not a later session. Initial scoped deep links remain intact.
+    setQuery("");
+    setRecordSearch("");
+  }, [searchContext]);
   useEffect(() => {
     setMobile(false);
     setRestoreNavFocus(true);
@@ -179,16 +171,20 @@ export function Console() {
   };
   const results =
     data.connection.mode === "live"
-      ? navigation
-          .filter(([key]) =>
-            PAGE_TITLES[key].toLowerCase().includes(query.trim().toLowerCase())
-          )
-          .map(([key]) => ({
-            label: PAGE_TITLES[key],
-            sub: "Workspace section · use local search for records",
-            route: key === "overview" ? "/" : `/${key}`,
-            term: "",
-          }))
+      ? query.trim()
+        ? navigation
+            .filter(([key]) =>
+              PAGE_TITLES[key]
+                .toLowerCase()
+                .includes(query.trim().toLowerCase())
+            )
+            .map(([key]) => ({
+              label: PAGE_TITLES[key],
+              sub: "Workspace section · use local search for records",
+              route: key === "overview" ? "/" : `/${key}`,
+              term: "",
+            }))
+        : []
       : query.trim()
         ? [
             ...data.users
@@ -368,6 +364,7 @@ export function Console() {
           </div>
           <div className="topbar-right">
             <GlobalSearch
+              key={searchContext}
               live={data.connection.mode === "live"}
               query={query}
               setQuery={setQuery}
@@ -381,6 +378,8 @@ export function Console() {
             <span className="topbar-divider" />
             <button
               className="environment-badge"
+              aria-haspopup="dialog"
+              aria-expanded={connection}
               onClick={() => {
                 setMobile(false);
                 setConnection(true);
@@ -412,6 +411,8 @@ export function Console() {
                 setConnection(true);
               }}
               aria-label="Account and workspace settings"
+              aria-haspopup="dialog"
+              aria-expanded={connection}
             >
               {data.actor.name
                 .split(" ")
@@ -423,31 +424,33 @@ export function Console() {
         </header>
         <div
           className={`environment-strip ${data.connection.mode === "live" ? "live" : ""}`}
+          aria-label={`Workspace mode: ${data.connection.mode === "demo" ? "Demo" : "Live"}`}
         >
           <span>
             {data.connection.mode === "demo" ? (
-              <FlaskConical size={14} />
+              <FlaskConical size={14} aria-hidden="true" />
             ) : (
-              <Database size={14} />
+              <Database size={14} aria-hidden="true" />
             )}
-            <strong>
+            <b className="environment-mode-label">
               {data.connection.mode === "demo"
-                ? "A space to explore."
-                : "Connected to Circles."}
-            </strong>
+                ? "Demo workspace"
+                : "Live workspace"}
+            </b>{" "}
             {data.connection.mode === "demo"
-              ? "Sample data. Your changes stay here, not in the mobile app."
-              : data.connection.message}
+              ? "· Browser-only sample data."
+              : "· Source permissions apply."}
           </span>
           <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={connection}
             onClick={() => {
               setConnectionError("");
               setConnection(true);
             }}
           >
-            {data.connection.mode === "demo"
-              ? "Connect Circles"
-              : "Connection details"}
+            Connection details
             <ArrowUpRight size={13} />
           </button>
         </div>
@@ -600,6 +603,9 @@ export function Console() {
               </span>
             </div>
             <p>{admin.status.message}</p>
+            {data.connection.mode === "live" && (
+              <p className="page-note">{data.connection.message}</p>
+            )}
             <p className="page-note">
               Live activation needs a dedicated database credential, the
               additive admin migration and an explicitly provisioned operator.

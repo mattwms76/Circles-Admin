@@ -37,7 +37,7 @@ export function WorkspaceDiagnosticsTabs({
       <summary>Source diagnostics and saved views</summary>{" "}
       <div
         className="diagnostics-tab-bar"
-        role="tablist"
+        role="group"
         aria-label="Diagnostic sections"
       >
         {(
@@ -51,8 +51,7 @@ export function WorkspaceDiagnosticsTabs({
           <button
             key={key}
             type="button"
-            role="tab"
-            aria-selected={activeTab === key}
+            aria-pressed={activeTab === key}
             className={`btn ${activeTab === key ? "btn-primary" : "btn-secondary"}`}
             onClick={() => setActiveTab(key)}
           >
