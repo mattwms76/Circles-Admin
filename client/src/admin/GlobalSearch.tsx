@@ -1,6 +1,14 @@
 import * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight, Search } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 export type SearchResult = {
   label: string;
@@ -8,6 +16,28 @@ export type SearchResult = {
   route: string;
   term: string;
 };
+
+/** Matches the existing compact navigation and shell breakpoint. */
+export const MOBILE_SEARCH_MEDIA_QUERY = "(max-width: 760px)";
+
+function useMobileSearch() {
+  const read = () =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(MOBILE_SEARCH_MEDIA_QUERY).matches
+      : false;
+  const [mobile, setMobile] = useState(read);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const media = window.matchMedia(MOBILE_SEARCH_MEDIA_QUERY);
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+
+  return mobile;
+}
 
 export function GlobalSearch({
   query,
@@ -22,23 +52,71 @@ export function GlobalSearch({
   results: SearchResult[];
   onSelect: (result: SearchResult) => void;
 }) {
+  const mobile = useMobileSearch();
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const searchRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   const resultsId = `${id}-results`;
+  const descriptionId = `${id}-description`;
   const showResults = open && Boolean(query.trim());
+  const activeResult = showResults && results[activeIndex];
+  const description = live
+    ? "Find a workspace section. Search inside that section for authorized source records."
+    : "Find sample users, circles or reports in this demo workspace only.";
 
-  useEffect(() => setActiveIndex(-1), [query]);
+  useEffect(() => setActiveIndex(-1), [query, results]);
+
+  // This is the only global-search shortcut listener. Never steal focus from
+  // navigation, confirmation, or another modal, including on compact screens.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "k"
+      )
+        return;
+      const dialog = document.querySelector(
+        "[role='dialog'], [role='alertdialog']"
+      );
+      if (dialog && dialog !== searchRef.current?.closest("[role='dialog']"))
+        return;
+      event.preventDefault();
+      if (mobile && !dialog) setDialogOpen(true);
+      else inputRef.current?.focus();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [mobile]);
+
+  // A responsive switch must not leave a closed mobile modal queued to reopen.
+  useEffect(() => {
+    setDialogOpen(false);
+    setOpen(false);
+    setActiveIndex(-1);
+  }, [mobile]);
+
+  const changeDialogOpen = (next: boolean) => {
+    setDialogOpen(next);
+    if (!next) {
+      setOpen(false);
+      setActiveIndex(-1);
+    }
+  };
 
   const select = (result: SearchResult) => {
     onSelect(result);
-    setOpen(false);
-    setActiveIndex(-1);
+    changeDialogOpen(false);
   };
 
-  return (
+  // Only one instance of the input/results exists: inline on desktop, inside
+  // the modal on mobile. Both use the same shell-owned query and result model.
+  const search = (
     <div
       className="global-search"
       ref={searchRef}
@@ -58,13 +136,18 @@ export function GlobalSearch({
         onChange={event => setQuery(event.target.value)}
         onFocus={() => setOpen(true)}
         onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape") {
-            event.preventDefault();
-            setOpen(false);
-            setActiveIndex(-1);
+            // Radix owns modal dismissal (and its IME guard); desktop Escape
+            // only dismisses suggestions without moving keyboard focus.
+            if (!mobile) {
+              event.preventDefault();
+              setOpen(false);
+              setActiveIndex(-1);
+            }
             return;
           }
-          if (!results.length) return;
+          if (!query.trim() || !results.length) return;
           if (event.key === "ArrowDown") {
             event.preventDefault();
             setOpen(true);
@@ -75,9 +158,9 @@ export function GlobalSearch({
             setActiveIndex(index =>
               index <= 0 ? results.length - 1 : index - 1
             );
-          } else if (event.key === "Enter" && activeIndex >= 0) {
+          } else if (event.key === "Enter" && activeResult) {
             event.preventDefault();
-            select(results[activeIndex]);
+            select(activeResult);
           }
         }}
         placeholder={
@@ -85,23 +168,33 @@ export function GlobalSearch({
         }
         role="combobox"
         aria-label="Search your workspace"
+        aria-describedby={descriptionId}
         aria-autocomplete="list"
-        aria-controls={resultsId}
+        aria-controls={showResults ? resultsId : undefined}
         aria-expanded={showResults}
         aria-activedescendant={
-          activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined
+          activeResult ? `${id}-option-${activeIndex}` : undefined
         }
       />
-      <kbd>
-        {/Mac|iPhone|iPad/.test(
-          typeof navigator === "undefined" ? "" : navigator.platform
-        )
-          ? "⌘ K"
-          : "Ctrl K"}
-      </kbd>
+      {!mobile && (
+        <kbd>
+          {/Mac|iPhone|iPad/.test(
+            typeof navigator === "undefined" ? "" : navigator.platform
+          )
+            ? "⌘ K"
+            : "Ctrl K"}
+        </kbd>
+      )}
       {showResults && (
-        <div className="search-results" id={resultsId} role="listbox">
-          <div className="eyebrow">WORKSPACE RESULTS</div>
+        <div
+          className="search-results"
+          id={resultsId}
+          role="listbox"
+          aria-label={live ? "Workspace sections" : "Demo record results"}
+        >
+          <div className="eyebrow">
+            {live ? "WORKSPACE SECTIONS" : "DEMO RECORD RESULTS"}
+          </div>
           {results.length ? (
             results.map((result, index) => (
               <button
@@ -125,11 +218,62 @@ export function GlobalSearch({
             <p role="status">
               {live
                 ? "No section matches. Use the search inside a section for authorized source records."
-                : "No matches in users, circles or reports. Try a name or report number."}
+                : "No matches in demo users, circles or reports. Try a name or report number."}
             </p>
           )}
         </div>
       )}
     </div>
+  );
+
+  if (!mobile)
+    return (
+      <>
+        {search}
+        <span id={descriptionId} className="sr-only">
+          {description}
+        </span>
+      </>
+    );
+
+  return (
+    <Dialog open={dialogOpen} onOpenChange={changeDialogOpen}>
+      <DialogTrigger asChild>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="mobile-search-trigger"
+          aria-label="Open workspace search"
+          aria-keyshortcuts="Control+k Meta+k"
+        >
+          <Search size={18} aria-hidden="true" />
+          <span>Search</span>
+        </button>
+      </DialogTrigger>
+      <DialogContent
+        className="global-search-dialog"
+        aria-modal="true"
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          inputRef.current?.focus();
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          // Shortcut-opened dialogs restore to the same visible search entry;
+          // on resize the desktop input replaces that entry, not a hidden one.
+          if (triggerRef.current?.isConnected) triggerRef.current.focus();
+          else if (inputRef.current?.isConnected) inputRef.current.focus();
+          else document.getElementById("main-content")?.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Search your workspace</DialogTitle>
+          <DialogDescription id={descriptionId}>
+            {description}
+          </DialogDescription>
+        </DialogHeader>
+        {search}
+      </DialogContent>
+    </Dialog>
   );
 }
