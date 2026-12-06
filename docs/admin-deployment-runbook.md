@@ -31,13 +31,13 @@ Use protected secret management, never committed `.env` files or command/log out
 
 ## SQL history and the coordinated release gate
 
-**The base admin installer was historically installed and must NEVER be rerun live.** Its immutable file is `integration/circles-admin-security-install.sql`, SHA-256:
+**The historical base admin installer must NEVER be rerun live.** Its installation receipt records SHA-256:
 
 ```text
 db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5
 ```
 
-The old installation commands in historical documentation are not a current operational instruction. Do not regenerate, amend or replay that bundle to repair drift; do not replay its constituent migrations or app migrations 0000–0027 against the existing deployment. Historical receipts are not a fresh catalog finding.
+Baseline `87a2ac8` checks in `integration/circles-admin-security-install.sql` with SHA-256 `78bb368e9982ea408abd7e7410f26ec7d12353afacb5219585ff70b718d76f6a`, not the historical approved hash above. Remediation preserves those baseline bytes and pins them for synthetic testing only. Reconcile that discrepancy with the owner before release; old approval does not apply to current bytes. Do not regenerate, amend or replay the installer, its constituent migrations or app migrations 0000–0027 to repair drift. Use an independently reviewed additive successor if required. Historical receipts are not fresh catalog proof.
 
 The prepared **004 native-application-binding successor** is a different artifact from the optional `drizzle/migrations/0004_admin_review_handoffs.sql`. It is `integration/prepared-security-20261027/004_native_application_binding.sql`, currently SHA-256:
 
@@ -61,14 +61,25 @@ The owner must arrange real Supabase **TOTP enrollment and challenge/verificatio
 
 ## Feature edits remain locked
 
-**Live panel feature edits stay rejected until both deployments are owner-approved and verified; current source intentionally retains the lock.** In `server/admin/service.ts`, changing externally unenforced feature settings returns HTTP **409** with `Feature setting updates are unavailable until external integration is verified`. Report-threshold changes have their own unimplemented 409 boundary. No new enabling flag or bypass is introduced here. Neither setting both existing opt-in flags, installing a feature reader, `sourceWritesReady=true`, nor passing this rehearsal unlocks feature edits. Earlier documentation describing the flags as sufficient must not be used to bypass the current service contract.
+**Current live feature changes are unsupported regardless of legacy flags.** In `server/admin/service.ts`, changing externally unenforced feature settings returns HTTP **409** with `Feature setting updates are unavailable until external integration is verified`; report-threshold changes have a separate unimplemented 409. Neither `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`, reader installation, `sourceWritesReady=true`, owner approval alone nor passing a rehearsal unlocks edits. A future enablement needs separately implemented, reviewed and actually verified external enforcement, not a flag reinterpretation.
+
+### Supported settings contract
+
+This table is authoritative for the current `settings.update` service; README and activation guidance link here. All supported edits still require current role/session, request validation and immutable auditing. Unsupported changes write **neither settings nor audit rows**. An unchanged locked value may accompany a supported branding-only payload, but is not an enablement operation.
+
+| Keys                                                                                                   | Current live behavior                                                                                                             |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `appName`, `supportEmail`, `description`                                                               | Supported branding/contact/description changes with existing authorization and validation. No mobile feature enforcement implied. |
+| `registrationsOpen`, `circleCreationEnabled`, `liveStreamingEnabled`, `maintenanceMode`, `maxUploadMb` | Changes unsupported; HTTP 409 regardless of either legacy flag.                                                                   |
+| `reportThreshold`                                                                                      | Changes unimplemented; HTTP 409. No report-count enforcement implied.                                                             |
+| Unknown settings / guessed source status fields                                                        | Not supported; request validation rejects them.                                                                                   |
 
 The approved current drill attempts to disable `circleCreationEnabled`, asserts the precise 409, verifies that admin settings and app feature settings remain unchanged, and confirms real app circle creation and feed reads continue working. Any future feature-edit enablement requires a separately reviewed implementation and the owner-approved deployed enforcement proof, not a reinterpretation of this test.
 
 ## Release checklist for the owner
 
 1. Approve the exact source/image and separate HTTPS origin, preserve distinct app/admin identities and secrets, and record the release window and responsible operator. Review image provenance and actual container startup/non-root/port behavior; the local Node build is not a container deployment test.
-2. Review existing installation receipts and newly authorized metadata without replaying the base installer. Approve prepared 004's exact source/SQL release and any separately needed optional installation; rehearse and review the recovery path first. Keep unsupported native writes fail-closed until the coordinated release is verified.
+2. Review installation receipts and reconcile the historical/current installer hash discrepancy without replaying the base installer. Approve prepared 004's exact source/SQL release and any separately needed optional installation. Run explicit current app-bound fixture proof and `check:db` as in [ordered activation](production-activation.md#ordered-activation). For removal hold, also approve a source-derived schema successor and API replay contract: the current captured schema excludes its two required tables and correctly refuses that installation. Keep native writes fail-closed until the coordinated release is actually verified.
 3. Confirm the dedicated admin runtime secret and sealed privileges. Plan the app's 0017 credential cutover separately if still needed. Never share DSNs or use owner/service-role credentials in either runtime.
 4. Confirm the existing source-linked owner and owner-controlled Auth subject mapping, real Supabase TOTP/AAL2 and negative authentication cases. Do not create production fixture accounts or rows merely to reproduce this local drill.
 5. Verify the deployed origin, TLS, cookie/CSRF headers, liveness, bounded readiness and authenticated metadata readiness. Native mutations require JSON, the exact allowed Origin, `x-circles-admin: 1` and a UUID `x-request-id`, plus fresh exact-resource authority. A harmless real-account journey still needs explicit approval; native moderation removal is irreversible until the prepared removal-hold artifact is applied (afterwards it starts a 90-day hold that ends in permanent deletion) and must not be used as a casual smoke test.
@@ -76,6 +87,8 @@ The approved current drill attempts to disable `circleCreationEnabled`, asserts 
 7. Keep feature edits locked. Close B18/B24 only to the extent the exact approved live/native acceptance criteria are actually observed. No push, publication, provider activation or production change is performed by this preparation.
 
 ## Local evidence and recovery posture
+
+The [removal-hold PostgreSQL17 rehearsal](database-removal-hold-rehearsal.md) accepts no DSN, starts only a new privately owned Unix-socket cluster and executes exact existing install/rollback bytes as an owner-shaped principal. Its sealed runtime role exercises actual lifecycle SQL. It separately tests current app-bound source on the base catalog and current-source refusal of the unapproved extended schema; passing SQL behavior is not API/provider/mobile activation. The dedicated CI job is configured, not evidence of external execution or branch protection.
 
 The explicit opt-in runner is `integration/run-shared-db-drill.py`, with safety-only tests in `integration/test-shared-db-drill.py`. It accepts a clean pinned app checkout and a new output path, refuses DSN/URL inputs and inherited database/provider settings, and owns a fresh loopback PostgreSQL 17 cluster and random non-Preview ports. Child environments are allowlisted, no `.env` is read, and all fixture services and the cluster are stopped/deleted. The app seam replaces only the provider-pinned PostgreSQL connection factory; actual SDK durable authentication, API routers/services and SQL execute. The admin uses its actual built server with a local-only synthetic provider transport. Run it only with credentials stripped, the explicit `CIRCLES_ADMIN_LOCAL_INTEROP=1` opt-in, and synthetic data.
 

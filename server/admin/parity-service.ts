@@ -3,8 +3,10 @@ import { codePointLength } from "../../shared/enhancements/saved-views";
 import { ENV } from "../_core/env";
 import {
   isReadBoundaryCapabilityIssue,
+  nativeActionCapabilityIssues,
   nativeCapabilityIssues,
 } from "./parity-capabilities";
+import { NATIVE_POLICY_OVERLAY_CONTRACTS } from "./parity-capability-cohorts";
 import {
   type ScopedReadContext,
   scopedReadAuthorityIssues,
@@ -36,7 +38,15 @@ import {
   NATIVE_ACTION_SIGNATURES,
   routineIdentity,
 } from "@shared/native-signatures";
-import { schemaForSourceColumns } from "@shared/mobile-schema-current";
+import {
+  APPROVED_PRODUCTS_MOBILE_SCHEMA,
+  schemaForSourceColumns,
+} from "@shared/mobile-schema-current";
+import {
+  deriveAdminReportReviewFlag,
+  readReportReviewThresholdReadiness,
+} from "./report-review-threshold";
+import sourceNativePolicyOverlays from "../../shared/source-native-policy-overlays.json";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -197,8 +207,7 @@ function normalizeForCompare(value: unknown): string {
   );
 }
 
-function nativeError(error: unknown): AdminServiceError {
-  if (error instanceof AdminServiceError) return error;
+function namedNativeError(error: unknown): AdminServiceError | null {
   const candidate = error as { code?: unknown; message?: unknown };
   const message =
     typeof candidate?.message === "string" ? candidate.message : "";
@@ -218,6 +227,14 @@ function nativeError(error: unknown): AdminServiceError {
         "Native operation conflicts with current source state"
       );
   }
+  return null;
+}
+
+function nativeError(error: unknown): AdminServiceError {
+  if (error instanceof AdminServiceError) return error;
+  const named = namedNativeError(error);
+  if (named) return named;
+  const candidate = error as { code?: unknown };
   if (candidate?.code === "23505" || candidate?.code === "40001")
     return new AdminServiceError(
       409,
@@ -235,6 +252,13 @@ function readerError(error: unknown): AdminServiceError {
     503,
     "Administrative service is temporarily unavailable"
   );
+}
+
+function nativeReaderError(error: unknown): AdminServiceError {
+  if (error instanceof AdminServiceError) return error;
+  // Only declared native semantic errors retain mutation-style status codes.
+  // Driver failures (including constraint/serialization errors) remain 503 reads.
+  return namedNativeError(error) ?? readerError(error);
 }
 
 async function queryRows(
@@ -681,11 +705,16 @@ async function loadDataPageForReader(
 
   switch (page.table) {
     case "users": {
+      const badgeReadable = await approvedProductFieldReadable(
+        client,
+        "users",
+        "operatorVerified"
+      );
       // Suspension state comes from migration 0011. Until it is installed the
       // column is unknown (NULL), so the directory still loads.
       const suspensionInstalled =
         (
-          await nativeRows(
+          await safeRows(
             client,
             `SELECT EXISTS (
              SELECT 1 FROM pg_catalog.pg_proc p
@@ -700,7 +729,8 @@ async function loadDataPageForReader(
            COALESCE(p.avatar, '') AS avatar,
            (SELECT count(*)::int FROM circles_app.posts po WHERE po."authorId" = u.id) AS "postCount",
            (SELECT count(*)::int FROM circles_app.memberships m WHERE m."userId" = u.id) AS "circleCount",
-           ${suspensionInstalled ? "circles_admin.native_user_suspended(u.id)" : "NULL::boolean"} AS suspended
+           ${suspensionInstalled ? "circles_admin.native_user_suspended(u.id)" : "NULL::boolean"} AS suspended,
+           ${badgeReadable ? 'u."operatorVerified"' : "NULL::boolean"} AS "operatorVerified"
          FROM circles_app.users u
          LEFT JOIN circles_app.profiles p ON p."userId" = u.id`;
       const where = `WHERE ($1::text = '' OR COALESCE(p.name, u.name, '') ILIKE $2 ESCAPE '\\' OR COALESCE(p.handle, '') ILIKE $2 ESCAPE '\\')`;
@@ -772,13 +802,19 @@ async function loadDataPageForReader(
       // Exact scopes have already passed serialized scoped-read authority.
       // Platform authority does not expand the unscoped directory or its count.
       const allowPrivateCircle = page.scope !== null;
+      const pauseReadable = await approvedProductFieldReadable(
+        client,
+        "circles",
+        "paused"
+      );
       const result = await paged(
         client,
         page,
         `SELECT c.id, c.name, c.description, c.category, c.privacy::text AS privacy, c.image, c.color,
            c."createdAt" AS "createdAt", c."updatedAt" AS "updatedAt",
            (SELECT count(*)::int FROM circles_app.memberships m WHERE m."circleId" = c.id AND m.role <> 'pending') AS "memberCount",
-           (SELECT count(*)::int FROM circles_app.posts p WHERE p."circleId" = c.id) AS "postCount"
+           (SELECT count(*)::int FROM circles_app.posts p WHERE p."circleId" = c.id) AS "postCount",
+           ${pauseReadable ? "c.paused" : "NULL::boolean"} AS paused
          FROM circles_app.circles c
          WHERE ($1::int IS NULL OR c.id = $1)
            AND ($2::boolean OR c.privacy = 'public')
@@ -804,7 +840,7 @@ async function loadDataPageForReader(
           (await circleMembershipRole(client, reader, page.scope)) ?? ""
         )
       ) {
-        const home = await safeRows(
+        const home = await queryRows(
           client,
           `SELECT circles_admin.native_circle_home_read($1::uuid,$2::text,$3::text,$4::text,$5::int) AS home`,
           [
@@ -813,7 +849,8 @@ async function loadDataPageForReader(
             actor.sessionFingerprint,
             appId,
             page.scope,
-          ]
+          ],
+          nativeReaderError
         );
         if (isRecord(home[0]?.home)) {
           response.fields = [
@@ -834,7 +871,7 @@ async function loadDataPageForReader(
       const holdInstalled = await removalHoldInstalled(client);
       const takedownInstalled =
         (
-          await nativeRows(
+          await safeRows(
             client,
             `SELECT EXISTS (
              SELECT 1 FROM pg_catalog.pg_proc p
@@ -983,6 +1020,21 @@ async function loadDataPageForReader(
     }
     case "reports": {
       const postId = requireScope(page, "reports");
+      const review = await readReportReviewThresholdReadiness(client);
+      const targetCases = await safeRows(
+        client,
+        `SELECT c.status,
+          (SELECT count(*)::int FROM circles_app.reports r WHERE r."postId"=$1::int LIMIT 1) AS "currentOpenReportCount"
+        FROM circles_app."moderationCases" c JOIN circles_app.posts p ON p.id=c."postId" AND p."circleId"=c."circleId"
+        WHERE p.id=$1::int LIMIT 2`,
+        [postId]
+      );
+      const targetCase = targetCases.length === 1 ? targetCases[0] : null;
+      const reviewFlag = deriveAdminReportReviewFlag(
+        targetCase?.status,
+        targetCase?.currentOpenReportCount,
+        review.ready ? review.threshold : null
+      );
       const result = await paged(
         client,
         page,
@@ -996,13 +1048,14 @@ async function loadDataPageForReader(
       );
       return pageResult(
         page,
-        result.rows,
+        result.rows.map(row => ({ ...row, ...reviewFlag })),
         result.total,
-        "Reporter identity is never selected."
+        "Reporter identity is never selected. Human-review flags use the actual current case and all current unique reports for this authorized target, never search-page totals or automatic deletion."
       );
     }
     case "moderationCases": {
       const circleId = requireScope(page, "moderationCases");
+      const review = await readReportReviewThresholdReadiness(client);
       const removalMode = (await removalHoldInstalled(client))
         ? "hold"
         : "delete";
@@ -1012,8 +1065,11 @@ async function loadDataPageForReader(
         `SELECT id, "circleId" AS "circleId", "postId" AS "postId", "sourcePostId" AS "sourcePostId",
            '${removalMode}'::text AS "removalMode",
            status, "reportCount" AS "reportCount", reasons, "createdAt" AS "createdAt",
-           "lastReportedAt" AS "lastReportedAt", "resolvedAt" AS "resolvedAt"
-         FROM circles_app."moderationCases"
+           "lastReportedAt" AS "lastReportedAt", "resolvedAt" AS "resolvedAt",
+           CASE WHEN status <> 'open' THEN NULL
+             ELSE (SELECT count(*)::int FROM circles_app.reports r WHERE r."postId" = c."sourcePostId" LIMIT 1)
+           END AS "currentOpenReportCount"
+         FROM circles_app."moderationCases" c
          WHERE "circleId" = $1::int AND ($2::text = '' OR status ILIKE $3 ESCAPE '\\')
          ORDER BY id DESC LIMIT $4 OFFSET $5`,
         `SELECT count(*)::int AS total FROM circles_app."moderationCases"
@@ -1022,9 +1078,16 @@ async function loadDataPageForReader(
       );
       return pageResult(
         page,
-        result.rows,
+        result.rows.map(row => ({
+          ...row,
+          ...deriveAdminReportReviewFlag(
+            row.status,
+            row.currentOpenReportCount,
+            review.ready ? review.threshold : null
+          ),
+        })),
         result.total,
-        "Case scope is authorized against the current source-circle membership."
+        "Case scope is authorized against current circle membership. Human-review flags use current unique reports, never automatic deletion; an unavailable threshold is not zero or false."
       );
     }
     case "moderationActions": {
@@ -1195,6 +1258,26 @@ async function loadDataPageForReader(
         "This source relation is protected metadata only"
       );
   }
+}
+
+async function approvedProductFieldReadable(
+  client: AdminQueryClient,
+  table: "users" | "circles",
+  column: "operatorVerified" | "paused"
+): Promise<boolean> {
+  const status = await inspectSourceParityStatus(client);
+  if (
+    !status.ready ||
+    !status.sourceWritesReady ||
+    status.capturedAt !== APPROVED_PRODUCTS_MOBILE_SCHEMA.capturedAt
+  )
+    return false;
+  const result = await safeRows(
+    client,
+    `SELECT pg_catalog.has_column_privilege(current_user,$1::text,$2::text,'SELECT') AS readable LIMIT 1`,
+    [`circles_app.${table}`, column]
+  );
+  return result[0]?.readable === true;
 }
 
 function normalizedNote(value: unknown): string {
@@ -1391,6 +1474,28 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
         note: normalizedNote(body.note),
       };
     }
+    case "user.verification": {
+      requireExactKeys(body, ["type", "userId", "value", "note"]);
+      if (typeof body.value !== "boolean")
+        throw new AdminServiceError(400, "badge value must be boolean");
+      return {
+        type,
+        userId: String(positiveId(body.userId, "member user identifier")),
+        value: body.value,
+        note,
+      };
+    }
+    case "circle.pause": {
+      requireExactKeys(body, ["type", "circleId", "value", "note"]);
+      if (typeof body.value !== "boolean")
+        throw new AdminServiceError(400, "pause value must be boolean");
+      return {
+        type,
+        circleId: String(positiveId(body.circleId, "circle identifier")),
+        value: body.value,
+        note,
+      };
+    }
     case "post.takedown":
     case "post.restore": {
       requireExactKeys(body, ["type", "id", "note"]);
@@ -1424,12 +1529,14 @@ function targetId(action: ParsedNativeAction): string {
   switch (action.type) {
     case "circle.home":
     case "circle.pin":
+    case "circle.pause":
       return action.circleId;
     case "membership.approve":
     case "membership.role":
     case "membership.remove":
     case "user.suspend":
     case "user.unsuspend":
+    case "user.verification":
       return action.userId;
     default:
       return action.id;
@@ -1452,6 +1559,31 @@ function nativeContextValues(
     digest,
     note,
   ];
+}
+
+function targetKind(action: ParsedNativeAction): string {
+  switch (action.type) {
+    case "profile.correct":
+    case "user.suspend":
+    case "user.unsuspend":
+    case "user.verification":
+      return "user";
+    case "circle.home":
+    case "circle.pin":
+    case "circle.pause":
+      return "circle";
+    case "membership.approve":
+    case "membership.role":
+    case "membership.remove":
+      return "membership";
+    case "moderation.resolve":
+      return "moderationCase";
+    case "stream.forceEnd":
+      return "stream";
+    case "post.takedown":
+    case "post.restore":
+      return "post";
+  }
 }
 
 async function callNativeOperation(
@@ -1567,59 +1699,54 @@ async function callNativeOperation(
       );
       return;
     case "user.suspend":
-    case "user.unsuspend": {
-      // The routine is installer-owned (migration 0011). If it is not installed
-      // yet, refuse before any state changes rather than surface a raw error.
-      const installed = await nativeRows(
-        client,
-        `SELECT EXISTS (
-           SELECT 1 FROM pg_catalog.pg_proc p
-           JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-           WHERE n.nspname = 'circles_admin' AND p.proname = $1
-         ) AS present`,
-        [
-          action.type === "user.suspend"
-            ? "native_user_suspend"
-            : "native_user_unsuspend",
-        ]
-      );
-      if (installed[0]?.present !== true)
-        throw new AdminServiceError(
-          503,
-          "Account suspension is not available until its migration is applied"
-        );
       await nativeRows(
         client,
-        action.type === "user.suspend"
-          ? `SELECT circles_admin.native_user_suspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`
-          : `SELECT circles_admin.native_user_unsuspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
+        `SELECT circles_admin.native_user_suspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
         [...context, positiveId(action.userId, "member user identifier")]
       );
       return;
-    }
-    case "post.takedown":
-    case "post.restore": {
-      const routine =
-        action.type === "post.takedown"
-          ? "native_post_takedown"
-          : "native_post_restore";
-      const installed = await nativeRows(
-        client,
-        `SELECT EXISTS (
-           SELECT 1 FROM pg_catalog.pg_proc p
-           JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-           WHERE n.nspname = 'circles_admin' AND p.proname = $1
-         ) AS present`,
-        [routine]
-      );
-      if (installed[0]?.present !== true)
-        throw new AdminServiceError(
-          503,
-          "Content takedown is not available until its migration is applied"
-        );
+    case "user.unsuspend":
       await nativeRows(
         client,
-        `SELECT circles_admin.${routine}($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
+        `SELECT circles_admin.native_user_unsuspend($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
+        [...context, positiveId(action.userId, "member user identifier")]
+      );
+      return;
+    case "user.verification":
+      await nativeRows(
+        client,
+        `SELECT circles_admin.native_user_set_verification($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,$8::int,$9::boolean) LIMIT 1`,
+        [
+          ...context,
+          positiveId(action.userId, "member user identifier"),
+          action.value,
+        ]
+      );
+      return;
+    case "circle.pause":
+      await nativeRows(
+        client,
+        `SELECT circles_admin.native_circle_set_paused($1::uuid,$2::text,$3::text,$4::text,$5::uuid,$6::text,$7::text,$8::int,$9::boolean) LIMIT 1`,
+        [
+          ...context,
+          positiveId(action.circleId, "circle identifier"),
+          action.value,
+        ]
+      );
+      return;
+    case "post.takedown":
+      await nativeRows(
+        client,
+        `SELECT circles_admin.native_post_takedown($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
+        [...context, positiveId(action.id, "post identifier")]
+      );
+      return;
+    case "post.restore": {
+      // The fresh readiness guard requires the complete sealed removal-hold
+      // contract. There is no fallback to the draft installer-owned restore.
+      await nativeRows(
+        client,
+        `SELECT circles_admin.native_post_restore($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
         [...context, positiveId(action.id, "post identifier")]
       );
       return;
@@ -1645,6 +1772,8 @@ export async function executeNativeAction(
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await client.query("SET LOCAL statement_timeout = '8s'");
+    await client.query("SET LOCAL lock_timeout = '8s'");
     // Durable session and active operator are locked before replay lookup and
     // source mutation. The SECURITY DEFINER operation independently rechecks
     // the same facts and derives its source actor from this openId.
@@ -1677,18 +1806,40 @@ export async function executeNativeAction(
         "Your console role cannot run this operation"
       );
     }
+    // Probe the authoritative catalog on this transaction client, never the
+    // cached browser/page status. This gates both new dispatch and replay but
+    // does not replace the locked actor check or SQL resource authorization.
+    await requireNativeWriteReadiness(client, action);
     const prior = await safeRows(
       client,
-      `SELECT action, target_id, request_digest
+      `SELECT actor_operator_id::text, request_id::text, action, target_kind,
+              target_id, request_digest, note, request_metadata
        FROM circles_admin.audit
        WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
        LIMIT 1`,
       [actor.operatorId, normalizedRequestId]
     );
     if (prior[0]) {
+      const productAction =
+        action.type === "user.verification" || action.type === "circle.pause";
+      const envelope = prior[0].request_metadata;
+      const productMetadata =
+        isRecord(envelope) && isRecord(envelope.metadata)
+          ? envelope.metadata
+          : null;
+      const productValue =
+        action.type === "user.verification"
+          ? productMetadata?.value
+          : productMetadata?.paused;
       if (
+        prior[0].actor_operator_id !== actor.operatorId ||
+        prior[0].request_id !== normalizedRequestId ||
         prior[0].action !== action.type ||
-        prior[0].request_digest !== digest
+        prior[0].target_kind !== targetKind(action) ||
+        prior[0].target_id !== targetId(action) ||
+        prior[0].request_digest !== digest ||
+        prior[0].note !== action.note ||
+        (productAction && productValue !== action.value)
       ) {
         throw new AdminServiceError(
           409,
@@ -1697,7 +1848,9 @@ export async function executeNativeAction(
       }
       await nativeRows(
         client,
-        `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::int,$7::int)`,
+        action.type === "user.verification" || action.type === "circle.pause"
+          ? `SELECT circles_admin.native_assert_product_replay($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::int,$7::int) LIMIT 1`
+          : `SELECT circles_admin.native_assert_replay($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::int,$7::int)`,
         [
           actor.operatorId,
           actor.openId,
@@ -1745,9 +1898,11 @@ export async function executeNativeAction(
   }
 }
 
-function expectedTableMap(columns: readonly Row[]) {
-  const contract = schemaForSourceColumns(columns);
-  return new Map(contract.tables.map(table => [table.table_name, table]));
+function expectedTableMap(columns: readonly Row[], enums: readonly Row[]) {
+  const contract = schemaForSourceColumns(columns, enums);
+  return new Map<string, (typeof contract.tables)[number]>(
+    contract.tables.map(table => [table.table_name, table])
+  );
 }
 
 function arrayValue(value: unknown): string[] {
@@ -1773,7 +1928,14 @@ export function compareSourceContract(rows: {
   indexes: Row[];
 }): string[] {
   const issues: string[] = [];
-  const expectedTables = expectedTableMap(rows.columns);
+  const contract = schemaForSourceColumns(rows.columns, rows.enums);
+  const current49 = contract.tables.length === 49;
+  const productSchema = contract.tables.some(
+    table =>
+      table.table_name === "users" &&
+      table.columns.some(column => column.name === "operatorVerified")
+  );
+  const expectedTables = expectedTableMap(rows.columns, rows.enums);
   const actualTables = new Map(
     rows.tables.map(row => [String(row.table_name), row])
   );
@@ -1789,8 +1951,7 @@ export function compareSourceContract(rows: {
       issues.push(`${name}: RLS force setting differs from contract`);
   }
   for (const name of actualTables.keys()) {
-    if (!expectedTables.has(name as MobileTable))
-      issues.push(`${name}: unexpected relation`);
+    if (!expectedTables.has(name)) issues.push(`${name}: unexpected relation`);
   }
 
   for (const [name, expected] of expectedTables) {
@@ -1896,15 +2057,20 @@ export function compareSourceContract(rows: {
         normalizeForCompare(expectedIndex.definition)
       )
         issues.push(`${name}.${indexName}: index definition differs`);
+      if (
+        current49 &&
+        (!hasBoolean(actual.is_valid) || !hasBoolean(actual.is_ready))
+      )
+        issues.push(`${name}.${indexName}: index is not valid and ready`);
     }
     for (const indexName of actualIndexes.keys()) {
       if (!expectedIndexes.has(indexName))
         issues.push(`${name}.${indexName}: unexpected index`);
     }
 
-    // Additive admin policies are expected. Preserve and compare each captured
-    // mobile policy, but do not label an extra dedicated admin policy as drift.
-    const expectedPolicies = new Map(
+    // Current49 accepts only finite reviewed Admin-only policy overlays.
+    // Helper/ACL/bundle completeness remains an independent capability check.
+    const expectedPolicies = new Map<string, Row>(
       expected.policies.map(policy => [policy.policyname, policy])
     );
     const actualPolicies = new Map(
@@ -1912,6 +2078,34 @@ export function compareSourceContract(rows: {
         .filter(row => row.tablename === name)
         .map(row => [String(row.policyname), row])
     );
+    if (current49) {
+      if (
+        productSchema &&
+        name === "users" &&
+        actualPolicies.has("circles_admin_native_users_badge_only")
+      )
+        expectedPolicies.delete("circles_admin_native_users_lock_only");
+      for (const policy of [
+        ...sourceNativePolicyOverlays,
+        ...(productSchema ? NATIVE_POLICY_OVERLAY_CONTRACTS : []),
+      ]) {
+        if (policy.tablename === name && actualPolicies.has(policy.policyname))
+          expectedPolicies.set(policy.policyname, policy);
+      }
+      if (
+        productSchema &&
+        name === "users" &&
+        actualPolicies.has("circles_admin_native_users_badge_only") &&
+        actualPolicies.has("circles_admin_native_users_lock_only")
+      )
+        issues.push(
+          "users: badge-only and lock-only policies must not coexist"
+        );
+      for (const policyName of actualPolicies.keys()) {
+        if (!expectedPolicies.has(policyName))
+          issues.push(`${name}.${policyName}: unexpected RLS policy`);
+      }
+    }
     for (const [policyName, expectedPolicy] of expectedPolicies) {
       const actual = actualPolicies.get(policyName);
       if (!actual) {
@@ -1920,10 +2114,11 @@ export function compareSourceContract(rows: {
       }
       if (
         String(actual.cmd) !== expectedPolicy.cmd ||
-        String(actual.roles) !== expectedPolicy.roles
+        String(actual.roles) !== expectedPolicy.roles ||
+        String(actual.permissive) !== expectedPolicy.permissive
       )
         issues.push(
-          `${name}.${policyName}: RLS policy command or role differs`
+          `${name}.${policyName}: RLS policy command, role or permissiveness differs`
         );
       if (
         normalizeForCompare(actual.qual) !==
@@ -1939,10 +2134,7 @@ export function compareSourceContract(rows: {
   }
 
   const expectedEnums = new Map(
-    MOBILE_SCHEMA.enums.map(item => [
-      `${item.schema_name}.${item.type_name}`,
-      item,
-    ])
+    contract.enums.map(item => [`${item.schema_name}.${item.type_name}`, item])
   );
   const actualEnums = new Map(
     rows.enums.map(row => [`${row.schema_name}.${row.type_name}`, row])
@@ -1968,9 +2160,9 @@ export function compareSourceContract(rows: {
  * useful without granting raw SELECT on protected relations. No database error
  * is returned to callers; a failed inspection reports an unavailable source.
  */
-async function inspectSourceParityStatus(
-  pool: AdminTransactionalPool,
-  _actor: AdminIdentity
+export async function inspectSourceParityStatus(
+  pool: AdminQueryClient,
+  _actor?: AdminIdentity
 ): Promise<SourceParityStatus> {
   try {
     const [
@@ -1983,11 +2175,11 @@ async function inspectSourceParityStatus(
       indexRows,
       operationRows,
     ] = await Promise.all([
-      pool.query<Row>("SELECT now() AS checked_at"),
+      pool.query<Row>("SELECT now() AS checked_at LIMIT 1"),
       pool.query<Row>(
         `SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced
          FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-         WHERE n.nspname = 'circles_app' AND c.relkind IN ('r', 'p') ORDER BY c.relname`
+         WHERE n.nspname = 'circles_app' AND c.relkind IN ('r', 'p') ORDER BY c.relname LIMIT 128`
       ),
       pool.query<Row>(
         `SELECT c.relname AS table_name, a.attname AS name,
@@ -2005,7 +2197,7 @@ async function inspectSourceParityStatus(
          LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
          WHERE n.nspname = 'circles_app' AND c.relkind IN ('r', 'p')
            AND a.attnum > 0 AND NOT a.attisdropped
-         ORDER BY c.relname, a.attnum`
+         ORDER BY c.relname, a.attnum LIMIT 1024`
       ),
       pool.query<Row>(
         `SELECT rel.relname AS table_name, con.conname AS constraint_name, con.contype AS constraint_type,
@@ -2013,13 +2205,13 @@ async function inspectSourceParityStatus(
          FROM pg_catalog.pg_constraint con
          JOIN pg_catalog.pg_class rel ON rel.oid = con.conrelid
          JOIN pg_catalog.pg_namespace n ON n.oid = rel.relnamespace
-         WHERE n.nspname = 'circles_app' ORDER BY rel.relname, con.conname`
+         WHERE n.nspname = 'circles_app' ORDER BY rel.relname, con.conname LIMIT 512`
       ),
       pool.query<Row>(
         `SELECT schemaname, tablename, policyname, permissive, roles::text AS roles, cmd,
            qual, with_check
          FROM pg_catalog.pg_policies WHERE schemaname = 'circles_app'
-         ORDER BY tablename, policyname`
+         ORDER BY tablename, policyname LIMIT 512`
       ),
       pool.query<Row>(
         `SELECT ns.nspname AS schema_name, typ.typname AS type_name,
@@ -2028,23 +2220,24 @@ async function inspectSourceParityStatus(
          JOIN pg_catalog.pg_namespace ns ON ns.oid = typ.typnamespace
          JOIN pg_catalog.pg_enum enum ON enum.enumtypid = typ.oid
          WHERE ns.nspname = 'circles_app'
-         GROUP BY ns.nspname, typ.typname ORDER BY typ.typname`
+         GROUP BY ns.nspname, typ.typname ORDER BY typ.typname LIMIT 64`
       ),
       pool.query<Row>(
         `SELECT rel.relname AS table_name, idx.relname AS index_name, ind.indisunique AS is_unique,
+           ind.indisvalid AS is_valid, ind.indisready AS is_ready,
            EXISTS (SELECT 1 FROM pg_catalog.pg_constraint con WHERE con.conindid = ind.indexrelid) AS constraint_backed,
            pg_get_indexdef(ind.indexrelid) AS definition
          FROM pg_catalog.pg_index ind
          JOIN pg_catalog.pg_class rel ON rel.oid = ind.indrelid
          JOIN pg_catalog.pg_namespace n ON n.oid = rel.relnamespace
          JOIN pg_catalog.pg_class idx ON idx.oid = ind.indexrelid
-         WHERE n.nspname = 'circles_app' ORDER BY rel.relname, idx.relname`
+         WHERE n.nspname = 'circles_app' ORDER BY rel.relname, idx.relname LIMIT 512`
       ),
       pool.query<Row>(
         `SELECT p.proname, has_function_privilege(current_user, p.oid, 'EXECUTE') AS executable
          FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'circles_admin' AND p.proname = ANY($1::text[])
-         ORDER BY p.proname`,
+         ORDER BY p.proname LIMIT 64`,
         [NATIVE_FUNCTIONS]
       ),
     ]);
@@ -2053,6 +2246,14 @@ async function inspectSourceParityStatus(
       isReadBoundaryCapabilityIssue
     );
     const schemaIssues = [
+      ...(tableRows.rows.length >= 128 ||
+      columnRows.rows.length >= 1024 ||
+      constraintRows.rows.length >= 512 ||
+      policyRows.rows.length >= 512 ||
+      enumRows.rows.length >= 64 ||
+      indexRows.rows.length >= 512
+        ? ["Source metadata limit reached"]
+        : []),
       ...compareSourceContract({
         tables: tableRows.rows,
         columns: columnRows.rows,
@@ -2079,7 +2280,7 @@ async function inspectSourceParityStatus(
           (_name, index) =>
             `pg_catalog.to_regprocedure($${index + 1}::text) AS f${index}`
         )
-        .join(", ")}`,
+        .join(", ")} LIMIT 1`,
       signatureNames.map(name =>
         routineIdentity(name, NATIVE_ACTION_SIGNATURES[name]!)
       )
@@ -2114,13 +2315,15 @@ async function inspectSourceParityStatus(
       schema: "circles_app",
       projectRef: MOBILE_SCHEMA.projectRef,
       checkedAt,
-      capturedAt: schemaForSourceColumns(columnRows.rows).capturedAt,
+      capturedAt: schemaForSourceColumns(columnRows.rows, enumRows.rows)
+        .capturedAt,
       source: "live",
       ready: schemaIssues.length === 0,
       sourceWritesReady: schemaIssues.length === 0 && writeIssues.length === 0,
       issues: [...schemaIssues, ...writeIssues],
       policies: TABLE_POLICIES,
-      tableCount: MOBILE_SCHEMA.tables.length,
+      tableCount: schemaForSourceColumns(columnRows.rows, enumRows.rows).tables
+        .length,
     };
   } catch {
     return {
@@ -2138,6 +2341,50 @@ async function inspectSourceParityStatus(
   }
 }
 
+async function requireNativeWriteReadiness(
+  client: AdminQueryClient,
+  action: ParsedNativeAction
+): Promise<void> {
+  const unavailable = () =>
+    new AdminServiceError(
+      503,
+      "Native operation is unavailable under the approved capability contract"
+    );
+  const readiness = await inspectSourceParityStatus(client);
+  if (!readiness.ready || !readiness.sourceWritesReady) throw unavailable();
+  // Required exact successor bodies/dependencies are freshly checked even on
+  // matching receipts. Routine names and draft presence cannot activate writes.
+  if ((await nativeActionCapabilityIssues(client, action.type)).length !== 0)
+    throw unavailable();
+
+  if (action.type === "post.restore") {
+    // Missing optional hold routines are acceptable for the base installation,
+    // not for a requested restore. The inspector above validates the owners,
+    // paths, ACLs and executor grants if either routine is present.
+    try {
+      const result = await client.query<Row>(
+        `SELECT pg_catalog.to_regprocedure($1::text) AS restore,
+                pg_catalog.to_regprocedure($2::text) AS removal_hold`,
+        [
+          routineIdentity(
+            "native_post_restore",
+            "uuid, text, text, text, uuid, text, text, integer"
+          ),
+          routineIdentity("native_post_removal_hold", "integer"),
+        ]
+      );
+      if (
+        result.rows[0]?.restore == null ||
+        result.rows[0]?.removal_hold == null
+      ) {
+        throw unavailable();
+      }
+    } catch {
+      throw unavailable();
+    }
+  }
+}
+
 /**
  * Structural source readiness is bounded and single-flight per pool. Actor,
  * session, role, provider, and resource authority remain uncached and are
@@ -2145,9 +2392,7 @@ async function inspectSourceParityStatus(
  */
 export async function sourceParityStatus(
   pool: AdminTransactionalPool,
-  actor: AdminIdentity
+  _actor: AdminIdentity
 ): Promise<SourceParityStatus> {
-  return cachedSourceReadiness(pool, () =>
-    inspectSourceParityStatus(pool, actor)
-  );
+  return cachedSourceReadiness(pool, () => inspectSourceParityStatus(pool));
 }

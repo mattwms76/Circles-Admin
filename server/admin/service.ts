@@ -23,7 +23,22 @@ import type {
 } from "@shared/admin";
 import { canAct } from "@shared/admin";
 import { ENV } from "../_core/env";
-import { isAdminEnforcementReady } from "./config";
+import {
+  getFeatureSettingsRequirements,
+  isAdminEnforcementReady,
+} from "./config";
+import {
+  FEATURE_SETTING_KEYS,
+  readFeatureSettingsReadiness,
+} from "./feature-settings-readiness";
+import {
+  readReportReviewThresholdReadiness,
+  validReportReviewThreshold,
+} from "./report-review-threshold";
+import { reportThresholdAuthorityCapabilityIssues } from "./parity-capabilities";
+import { inspectSourceParityStatus } from "./parity-service";
+import { runtimeBoundaryIssues } from "./runtime-boundary";
+import { STEP_UP_REQUIRED_MESSAGE } from "@shared/const";
 import { maybeEmitSensitiveActionAlert } from "./audit-alerts";
 import {
   notifySensitiveAdminAction,
@@ -100,13 +115,6 @@ function date(value: unknown): string {
     ? new Date(0).toISOString()
     : parsed.toISOString();
 }
-const EXTERNALLY_UNENFORCED_SETTING_KEYS = [
-  "registrationsOpen",
-  "circleCreationEnabled",
-  "liveStreamingEnabled",
-  "maintenanceMode",
-  "maxUploadMb",
-] as const;
 
 function operatorRoleRank(role: AdminActor["role"]): number {
   switch (role) {
@@ -317,6 +325,19 @@ async function loadCurrentAdminSnapshot(
     client,
     `SELECT value FROM circles_admin.settings WHERE singleton = true LIMIT 1`
   );
+  const featureSettings = await readFeatureSettingsReadiness(
+    client,
+    getFeatureSettingsRequirements()
+  );
+  const thresholdReadiness = await readReportReviewThresholdReadiness(client);
+  let thresholdAuthorityReady =
+    thresholdReadiness.ready &&
+    (await reportThresholdAuthorityCapabilityIssues(client)).length === 0;
+  if (thresholdAuthorityReady) {
+    const source = await inspectSourceParityStatus(client);
+    thresholdAuthorityReady =
+      source.ready && (await runtimeBoundaryIssues(client)).length === 0;
+  }
 
   return {
     actor: {
@@ -337,6 +358,14 @@ async function loadCurrentAdminSnapshot(
     team,
     audit,
     settings: settingsFrom(settingsRows[0]?.value, !canReadLocalOperators),
+    featureSettings: {
+      ready: featureSettings.ready,
+      contract: featureSettings.contract,
+    },
+    reportThresholdReadiness: {
+      ready: thresholdAuthorityReady,
+      contract: thresholdReadiness.contract,
+    },
     analytics: [],
     // Do not invent source totals as zero-valued measurements.
     totals: null,
@@ -375,6 +404,85 @@ async function requireTarget(
   }
 }
 
+async function requireCurrentActionActor(
+  client: AdminQueryClient,
+  actor: AdminIdentity,
+  action: AdminAction
+): Promise<Record<string, unknown>> {
+  const liveActor = await rows(
+    client,
+    `SELECT id::text, name, email, open_id, role, status, last_active_at FROM circles_admin.operators WHERE id = $1::uuid AND open_id = $2 AND status = 'active'
+     AND EXISTS (SELECT 1 FROM circles_admin.sessions s WHERE s.operator_id = $1::uuid AND s.fingerprint = $3 AND s.app_id = $4::text AND s.revoked_at IS NULL AND s.expires_at > now())
+     FOR UPDATE`,
+    [actor.operatorId, actor.openId, actor.sessionFingerprint, currentAppId()]
+  );
+  const row = liveActor[0];
+  if (!row)
+    throw new AdminServiceError(
+      401,
+      "Administrative session is no longer authorized"
+    );
+  const liveRole = text(row.role) as AdminActor["role"];
+  // A live admin may provision only an unbound lower-ranked operator after
+  // source identity verification. Existing operator edits stay owner-only;
+  // neither path can attach a Supabase subject (that is activation SQL).
+  const canProvisionLinkedOperator =
+    action.type === "operator.save" && !action.id && liveRole === "admin";
+  if (!canAct(liveRole, action.type) && !canProvisionLinkedOperator)
+    throw new AdminServiceError(403, "Your role cannot perform this action");
+  return row;
+}
+
+function assertRecordedActionMatches(
+  prior: Record<string, unknown>,
+  action: AdminAction,
+  digest: string
+): void {
+  if (prior.action !== action.type || prior.request_digest !== digest) {
+    throw new AdminServiceError(
+      409,
+      "This request id was already used for a different action"
+    );
+  }
+}
+
+async function requireReportThresholdWriteAuthority(
+  client: AdminQueryClient,
+  actor: AdminIdentity,
+  options: { stepUpVerified?: true; stepUpWindow?: true }
+): Promise<void> {
+  if (options.stepUpVerified !== true && options.stepUpWindow !== true)
+    throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+  const threshold = await readReportReviewThresholdReadiness(client);
+  if (
+    !threshold.ready ||
+    (await reportThresholdAuthorityCapabilityIssues(client)).length !== 0
+  )
+    throw new AdminServiceError(
+      409,
+      "Report threshold updates are unavailable under the approved contract"
+    );
+  const source = await inspectSourceParityStatus(client, actor);
+  if (!source.ready || (await runtimeBoundaryIssues(client)).length !== 0)
+    throw new AdminServiceError(
+      409,
+      "Report threshold updates require exact source readiness"
+    );
+  try {
+    await client.query(
+      `SELECT circles_admin.native_assert_report_threshold_authority($1::uuid,$2::text,$3::text,$4::text) LIMIT 1`,
+      [actor.operatorId, actor.openId, actor.sessionFingerprint, ENV.appId]
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("NATIVE_FORBIDDEN"))
+      throw new AdminServiceError(
+        403,
+        "Current source-platform authority is required for report thresholds"
+      );
+    throw error;
+  }
+}
+
 async function executeAdminActionOnce(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
@@ -391,51 +499,34 @@ async function executeAdminActionOnce(
   }
   const client = await pool.connect();
   try {
-    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
-    const liveActor = await rows(
-      client,
-      `SELECT id::text, name, email, open_id, role, status, last_active_at FROM circles_admin.operators WHERE id = $1::uuid AND open_id = $2 AND status = 'active'
-       AND EXISTS (SELECT 1 FROM circles_admin.sessions s WHERE s.operator_id = $1::uuid AND s.fingerprint = $3 AND s.app_id = $4::text AND s.revoked_at IS NULL AND s.expires_at > now())
-       FOR UPDATE`,
-      [actor.operatorId, actor.openId, actor.sessionFingerprint, currentAppId()]
+    // Settings desired states retain operator/advisory/singleton serialization,
+    // but fresh admission metadata must not inherit a pre-lock stale snapshot.
+    // Other local action isolation and bounded retry behavior are unchanged.
+    await client.query(
+      action.type === "settings.update"
+        ? "BEGIN ISOLATION LEVEL READ COMMITTED"
+        : "BEGIN ISOLATION LEVEL SERIALIZABLE"
     );
-    const row = liveActor[0];
-    if (!row)
-      throw new AdminServiceError(
-        401,
-        "Administrative session is no longer authorized"
-      );
+    const row = await requireCurrentActionActor(client, actor, action);
     const liveRole = text(row.role) as AdminActor["role"];
-    // A live admin may provision only an unbound lower-ranked operator after
-    // source identity verification. Existing operator edits stay owner-only;
-    // neither path can attach a Supabase subject (that is activation SQL).
-    const canProvisionLinkedOperator =
-      action.type === "operator.save" && !action.id && liveRole === "admin";
-    if (!canAct(liveRole, action.type) && !canProvisionLinkedOperator)
-      throw new AdminServiceError(403, "Your role cannot perform this action");
     const digest = actionFingerprint(action);
     const prior = await rows(
       client,
-      `SELECT action, target_id, request_digest FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
+      `SELECT action, target_id, request_digest, request_metadata->'reportThresholdChanged' AS threshold_changed FROM circles_admin.audit WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid LIMIT 1`,
       [actor.operatorId, requestId]
     );
     let target = actionTarget(action);
+    let reportThresholdChanged = false;
     let sensitiveEvent: SensitiveAdminActionEvent["kind"] | null = null;
     let sensitiveRole: string | undefined;
     let sensitivePreviousRole: string | undefined;
     if (prior[0]) {
-      // Bind the replay to the original payload, like executeNativeAction does:
-      // reusing a request_id for a different action must not return the recorded
-      // result for work that never happened.
+      assertRecordedActionMatches(prior[0], action, digest);
       if (
-        prior[0].action !== action.type ||
-        prior[0].request_digest !== digest
-      ) {
-        throw new AdminServiceError(
-          409,
-          "This request id was already used for a different action"
-        );
-      }
+        action.type === "settings.update" &&
+        prior[0].threshold_changed === true
+      )
+        await requireReportThresholdWriteAuthority(client, actor, options);
       await client.query("COMMIT");
       return {
         action: text(prior[0].action) as AdminAction["type"],
@@ -461,26 +552,73 @@ async function executeAdminActionOnce(
     if (action.type === "settings.update") {
       const existingSettings = await rows(
         client,
-        `SELECT value FROM circles_admin.settings WHERE singleton = true FOR UPDATE`
+        `SELECT value, value->>'maxUploadMb' AS max_upload_text, value->>'reportThreshold' AS report_threshold_text FROM circles_admin.settings WHERE singleton = true LIMIT 1 FOR UPDATE`
       );
-      const normalizedExisting = settingsFrom(
-        existingSettings[0]?.value,
-        false
-      );
-      if (action.value.reportThreshold !== normalizedExisting.reportThreshold) {
+      if (!validReportReviewThreshold(action.value.reportThreshold))
         throw new AdminServiceError(
-          409,
-          "Report threshold updates are not implemented"
+          400,
+          "Report threshold must be an integer from 1 to 100"
+        );
+      if (
+        FEATURE_SETTING_KEYS.slice(0, 4).some(
+          key => typeof action.value[key] !== "boolean"
+        ) ||
+        !Number.isInteger(action.value.maxUploadMb) ||
+        action.value.maxUploadMb < 1 ||
+        action.value.maxUploadMb > 20
+      ) {
+        throw new AdminServiceError(
+          400,
+          "Feature settings require four booleans and an integer upload limit from 1 to 20 MiB"
         );
       }
-      for (const key of EXTERNALLY_UNENFORCED_SETTING_KEYS) {
-        if (action.value[key] !== normalizedExisting[key]) {
+      const raw = existingSettings[0]?.value;
+      const rawRecord =
+        raw && typeof raw === "object" && !Array.isArray(raw)
+          ? (raw as Record<string, unknown>)
+          : null;
+      // Display defaults and 3.0->3 repair are not authority to arm the reader.
+      reportThresholdChanged =
+        !rawRecord ||
+        action.value.reportThreshold !== rawRecord.reportThreshold ||
+        existingSettings[0]?.report_threshold_text !==
+          String(action.value.reportThreshold);
+      // Defaults are display-only. Repairing malformed values or raw 20.0 ->
+      // 20 would arm the reader, so it is a gated change, not a branding save.
+      const featureChanged =
+        !rawRecord ||
+        FEATURE_SETTING_KEYS.some(
+          key => action.value[key] !== rawRecord[key]
+        ) ||
+        existingSettings[0]?.max_upload_text !==
+          String(action.value.maxUploadMb);
+      if (featureChanged) {
+        const readiness = await readFeatureSettingsReadiness(
+          client,
+          getFeatureSettingsRequirements()
+        );
+        if (!readiness.ready) {
+          throw new AdminServiceError(
+            409,
+            "Feature setting updates are unavailable until external integration is verified"
+          );
+        }
+        // Trusted route evidence retains the existing token/window contract;
+        // the client snapshot and the rollout receipt never replace step-up.
+        if (options.stepUpVerified !== true && options.stepUpWindow !== true)
+          throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+        await requireCurrentActionActor(client, actor, action);
+        const source = await inspectSourceParityStatus(client, actor);
+        const boundary = await runtimeBoundaryIssues(client);
+        if (!source.ready || boundary.length !== 0) {
           throw new AdminServiceError(
             409,
             "Feature setting updates are unavailable until external integration is verified"
           );
         }
       }
+      if (reportThresholdChanged)
+        await requireReportThresholdWriteAuthority(client, actor, options);
       await client.query(
         `INSERT INTO circles_admin.settings (singleton, value, updated_by, updated_at) VALUES (true, $1::jsonb, $2::uuid, now()) ON CONFLICT (singleton) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
         [JSON.stringify(action.value), actor.operatorId]
@@ -617,7 +755,7 @@ async function executeAdminActionOnce(
       throw new AdminServiceError(400, "Unsupported administrative action");
     }
     await client.query(
-      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10)`,
+      `INSERT INTO circles_admin.audit (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest, request_metadata) VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11::jsonb)`,
       [
         randomUUID(),
         actor.operatorId,
@@ -629,6 +767,9 @@ async function executeAdminActionOnce(
         target.id,
         action.note,
         digest,
+        JSON.stringify(
+          reportThresholdChanged ? { reportThresholdChanged: true } : {}
+        ),
       ]
     );
     await client.query("COMMIT");
@@ -679,6 +820,7 @@ async function executeAdminActionOnce(
 
 /** Serialization failures are expected under concurrent admin writes; retry a bounded number of times. */
 const ADMIN_ACTION_SERIALIZATION_RETRIES = 3;
+const AUDIT_REQUEST_ID_CONSTRAINT = "audit_actor_operator_id_request_id_key";
 
 /**
  * Re-reads the audit row for an already-used request id. A duplicate-key error
@@ -690,25 +832,39 @@ async function replayRecordedAction(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
   action: AdminAction,
-  requestId: string
+  requestId: string,
+  options: { stepUpVerified?: true; stepUpWindow?: true }
 ): Promise<AdminActionResult | null> {
   const client = await pool.connect();
   try {
+    await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    // Recovery is a new transaction, not authority inherited from the loser.
+    await requireCurrentActionActor(client, actor, action);
     const prior = await rows(
       client,
-      `SELECT action, target_id FROM circles_admin.audit
+      `SELECT action, target_id, request_digest, request_metadata->'reportThresholdChanged' AS threshold_changed FROM circles_admin.audit
         WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
         LIMIT 1`,
       [actor.operatorId, requestId]
     );
     const row = prior[0];
-    if (!row || text(row.action) !== action.type) return null;
+    if (!row) {
+      await client.query("COMMIT");
+      return null;
+    }
+    assertRecordedActionMatches(row, action, actionFingerprint(action));
+    if (action.type === "settings.update" && row.threshold_changed === true)
+      await requireReportThresholdWriteAuthority(client, actor, options);
+    await client.query("COMMIT");
     return {
       action: text(row.action) as AdminAction["type"],
       targetId: text(row.target_id),
       idempotent: true,
       enforcement: "not-applicable",
     };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
   } finally {
     client.release();
   }
@@ -741,14 +897,26 @@ export async function executeAdminAction(
       if (code === "40001" && attempt < ADMIN_ACTION_SERIALIZATION_RETRIES) {
         continue;
       }
-      if (code === "23505") {
-        const replay = await replayRecordedAction(
-          pool,
-          actor,
-          action,
-          requestId
-        );
-        if (replay) return replay;
+      if (
+        code === "23505" &&
+        (error as { constraint?: unknown }).constraint ===
+          AUDIT_REQUEST_ID_CONSTRAINT
+      ) {
+        try {
+          const replay = await replayRecordedAction(
+            pool,
+            actor,
+            action,
+            requestId,
+            options
+          );
+          if (replay) return replay;
+        } catch (recoveryError) {
+          if ((recoveryError as { code?: unknown } | null)?.code !== "40001") {
+            throw recoveryError;
+          }
+          if (attempt < ADMIN_ACTION_SERIALIZATION_RETRIES) continue;
+        }
       }
       if (code === "40001" || code === "23505")
         throw new AdminServiceError(

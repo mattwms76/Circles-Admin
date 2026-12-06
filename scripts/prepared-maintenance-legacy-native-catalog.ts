@@ -251,16 +251,22 @@ export async function legacyNativeBaselineIssues(
 }
 
 export const EXPECTED_SUCCESSOR_STAGE_ISSUES = [
-  "native_require_actor: required signature is missing or overloaded",
-  "native_profile_correct: required signature is missing or overloaded",
-  "native_circle_home: required signature is missing or overloaded",
-  "native_circle_pin: required signature is missing or overloaded",
-  "native_membership_approve: required signature is missing or overloaded",
-  "native_membership_role: required signature is missing or overloaded",
-  "native_membership_remove: required signature is missing or overloaded",
-  "native_moderation_resolve: required signature is missing or overloaded",
-  "native_stream_force_end: required signature is missing or overloaded",
-  "native_circle_home_read: required signature is missing or overloaded",
-  "native_assert_replay: required signature is missing or overloaded",
+  ...[
+    "native_require_actor",
+    "native_profile_correct",
+    "native_circle_home",
+    "native_circle_pin",
+    "native_membership_approve",
+    "native_membership_role",
+    "native_membership_remove",
+    "native_moderation_resolve",
+    "native_stream_force_end",
+    "native_circle_home_read",
+    "native_assert_replay",
+  ].flatMap(name => [
+    `${name}: required signature is missing or overloaded`,
+    `${name}: body definition differs from the immutable approved app-binding004 provenance`,
+    `${name}: return/language/volatility/default/strict/parallel contract differs`,
+  ]),
   "Native executor owns an unexpected callable helper",
 ].sort();

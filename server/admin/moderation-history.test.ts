@@ -280,7 +280,7 @@ describe("window comparison", () => {
     expect(c.reportsChangePercent).toBeNull();
   });
 
-  it("reads both windows in one statement against the same snapshot", async () => {
+  it("queries the current window and the preceding same-length window", async () => {
     const { pool, calls } = poolWith([]);
     await loadModerationHistory(pool, owner, "7");
     const sqls = calls.map(call => call.sql).join("\n");

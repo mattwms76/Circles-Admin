@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { Pool } from "pg";
+import { lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { runOriginChecks } from "./rehearse-review-handoff-origins";
+import { Client, Pool } from "pg";
 import {
   checkReviewHandoffStorage,
   loadReviewHandoffs,
@@ -14,21 +16,37 @@ import {
 import type { AdminIdentity } from "../server/admin/types";
 
 const socket = process.env.REHEARSAL_SOCKET;
-if (!socket?.startsWith("/tmp/circles-admin-rehearsal.")) {
+if (
+  !socket ||
+  !/^\/tmp\/circles-admin-rehearsal\.[A-Za-z0-9]{6}$/.test(socket) ||
+  lstatSync(socket).isSymbolicLink() ||
+  lstatSync(socket).uid !== process.getuid?.() ||
+  !/^\d+\n$/.test(readFileSync(`${socket}/.shell-rehearsal-owned`, "utf8"))
+) {
   throw new Error(
     "Only a disposable review-handoff rehearsal socket is accepted."
   );
 }
+// The standalone wrapper allocates a private port/socket pair. Existing owned
+// aggregate rehearsals retain their historical port until their parent seam is updated.
+const portText = process.env.REHEARSAL_PORT ?? "55439";
+if (!/^[1-9][0-9]{3,4}$/.test(portText) || Number(portText) > 65535) {
+  throw new Error("Invalid disposable review-handoff rehearsal port.");
+}
 
 const options = {
   host: socket,
-  port: 55439,
+  port: Number(portText),
   database: "postgres",
   connectionTimeoutMillis: 8_000,
 };
 // Exactly two pools: one fixture owner and one constrained runtime client.
 const owner = new Pool({ ...options, user: "postgres", max: 1 });
 const runtime = new Pool({ ...options, user: "circles_admin_runtime", max: 2 });
+// A third, fixture-only connection models managed Auth's writes, never the
+// application's credentials or a real provider. The real installed predicate is unchanged.
+const provider = new Client({ ...options, user: "supabase_admin" });
+const providerUserIds = Array.from({ length: 7 }, () => randomUUID());
 const base = 900_000_000 + Math.floor(Math.random() * 10_000_000);
 const circleId = base;
 const foreignCircleId = base + 1;
@@ -46,6 +64,7 @@ const lostUserId = base + 16;
 const operatorIds = Array.from({ length: 7 }, () => randomUUID());
 const openPrefix = `handoff-${randomUUID()}`;
 let passed = 0;
+let providerConnected = false;
 
 async function within<T>(label: string, work: () => Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -78,6 +97,17 @@ async function actorFor(input: {
   role: AdminIdentity["role"];
 }): Promise<AdminIdentity> {
   const operatorId = operatorIds[input.index]!;
+  // Keep A/B at providerUserIds[0]/[1] for the lifecycle matrix below.
+  const providerUserId =
+    providerUserIds[
+      input.index === 0
+        ? 2
+        : input.index === 1
+          ? 0
+          : input.index === 2
+            ? 1
+            : input.index
+    ]!;
   const fingerprint = fingerprintSessionId(randomUUID());
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
   await owner.query(
@@ -97,6 +127,23 @@ async function actorFor(input: {
     appId: "circles-admin-review-handoff-rehearsal",
     expiresAt,
   });
+  await provider.query("INSERT INTO auth.users(id) VALUES($1::uuid)", [
+    providerUserId,
+  ]);
+  await owner.query(
+    "INSERT INTO circles_admin.auth_subjects(auth_user_id,operator_id) VALUES($1::uuid,$2::uuid)",
+    [providerUserId, operatorId]
+  );
+  const providerSessionId = randomUUID();
+  const tokenExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  await provider.query(
+    "INSERT INTO auth.sessions(id,user_id,aal,not_after) VALUES($1::uuid,$2::uuid,'aal2',$3)",
+    [providerSessionId, providerUserId, tokenExpiresAt]
+  );
+  await runtime.query(
+    "SELECT circles_admin.bind_supabase_session($1::text,$2::uuid,$3::uuid,$4::timestamptz) LIMIT 1",
+    [fingerprint, providerUserId, providerSessionId, tokenExpiresAt]
+  );
   return {
     id: String(input.userId),
     operatorId,
@@ -110,6 +157,17 @@ async function actorFor(input: {
   };
 }
 
+function reportFixtureCleanupFailure(error: unknown): void {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String(error.code)
+      : "unknown";
+  console.error(
+    `FIXTURE cleanup failure category=${code}; wrapper still must prove cluster shutdown/removal`
+  );
+  process.exitCode = 1;
+}
+
 async function expectStatus(
   work: () => Promise<unknown>,
   status: number
@@ -121,39 +179,25 @@ async function expectStatus(
 }
 
 try {
+  await provider.connect();
+  providerConnected = true;
+  await provider.query("SET statement_timeout = '8s'");
   await owner.query("SET statement_timeout = '8s'");
   await runtime.query("SET statement_timeout = '8s'");
-
-  await check("prepared storage and restrictive role posture", async () => {
-    assert.equal(await checkReviewHandoffStorage(runtime), true);
-    const row = (
-      await owner.query(
-        `SELECT relation.relrowsecurity AS rls_enabled,
-                relation.relforcerowsecurity AS rls_forced,
-                has_table_privilege('circles_admin_runtime', 'circles_admin.review_handoffs', 'SELECT,INSERT,DELETE') AS runtime_crud,
-                has_table_privilege('circles_admin_runtime', 'circles_admin.review_handoffs', 'UPDATE') AS runtime_update,
-                has_table_privilege('circles_admin_native_executor', 'circles_admin.review_handoffs', 'SELECT,INSERT,UPDATE,DELETE') AS executor_access,
-                has_table_privilege('anon', 'circles_admin.review_handoffs', 'SELECT') AS anon_access,
-                has_table_privilege('authenticated', 'circles_admin.review_handoffs', 'SELECT') AS authenticated_access,
-                has_table_privilege('service_role', 'circles_admin.review_handoffs', 'SELECT') AS service_access
-           FROM pg_catalog.pg_class relation
-           JOIN pg_catalog.pg_namespace namespace ON namespace.oid = relation.relnamespace
-          WHERE namespace.nspname = 'circles_admin'
-            AND relation.relname = 'review_handoffs'
-          LIMIT 1`
-      )
-    ).rows[0];
-    assert.deepEqual(row, {
-      rls_enabled: true,
-      rls_forced: true,
-      runtime_crud: true,
-      runtime_update: false,
-      executor_access: false,
-      anon_access: false,
-      authenticated_access: false,
-      service_access: false,
-    });
-  });
+  const endpoint = (
+    await owner.query(`SELECT current_setting('server_version_num')::int AS version,
+      current_setting('port')::int AS port LIMIT 1`)
+  ).rows[0];
+  assert(endpoint.version >= 170000 && endpoint.version < 180000);
+  assert.equal(endpoint.port, options.port);
+  const postmaster = readFileSync(
+    `${socket}/data/postmaster.pid`,
+    "utf8"
+  ).split("\n");
+  assert.equal(postmaster[1], `${socket}/data`);
+  assert.equal(postmaster[3], String(options.port));
+  assert.equal(postmaster[4], socket);
+  assert.equal(postmaster[5], "");
 
   const ownerOpenId = `${openPrefix}-owner`;
   const moderatorAOpenId = `${openPrefix}-moderator-a`;
@@ -275,6 +319,133 @@ try {
     role: "moderator",
   });
 
+  // Pre-0013 actual state is unavailable, never accepted as origin-capable.
+  assert.equal(await checkReviewHandoffStorage(runtime), false);
+  await owner.query(
+    "INSERT INTO circles_admin.review_handoffs(case_id,circle_id,assignee_operator_id,claimed_at) VALUES($1,$2,$3::uuid,'2026-01-02T03:04:05Z')",
+    [caseId, circleId, moderatorA.operatorId]
+  );
+  const historicalRequestId = randomUUID();
+  await owner.query(
+    `INSERT INTO circles_admin.audit(id,actor_operator_id,actor_name,actor_role,request_id,action,target_kind,target_id,note,request_digest,request_metadata)
+    VALUES($1::uuid,$2::uuid,$3,$4,$5::uuid,'review_handoff.claim','moderation_case',$6,'Historical immutable evidence',NULL,'{}'::jsonb)`,
+    [
+      randomUUID(),
+      moderatorA.operatorId,
+      moderatorA.name,
+      moderatorA.role,
+      historicalRequestId,
+      String(caseId),
+    ]
+  );
+  const historicalRow = (
+    await owner.query(
+      "SELECT case_id,circle_id,assignee_operator_id,claimed_at FROM circles_admin.review_handoffs WHERE case_id=$1 LIMIT 1",
+      [caseId]
+    )
+  ).rows;
+  const historicalAudit = (
+    await owner.query(
+      "SELECT id,actor_operator_id,request_id,request_digest,request_metadata,created_at FROM circles_admin.audit WHERE request_id=$1::uuid LIMIT 1",
+      [historicalRequestId]
+    )
+  ).rows;
+  const oldFunctions = (
+    await owner.query(`SELECT proname,pg_get_functiondef(oid) AS definition FROM pg_catalog.pg_proc
+    WHERE oid=ANY(ARRAY['circles_admin.review_case_allowed(uuid,text,text,integer,integer)'::regprocedure::oid,
+      'circles_admin.review_assignee_name(uuid,integer,integer)'::regprocedure::oid]) ORDER BY proname LIMIT 2`)
+  ).rows;
+  const oldPosture = (
+    await owner.query(`SELECT relowner,relacl,relrowsecurity,relforcerowsecurity FROM pg_catalog.pg_class
+    WHERE oid='circles_admin.review_handoffs'::regclass LIMIT 1`)
+  ).rows;
+  await owner.query(
+    readFileSync(
+      "drizzle/migrations/0013_admin_review_assignment_origin.sql",
+      "utf8"
+    )
+  );
+  assert.deepEqual(
+    (
+      await owner.query(
+        "SELECT case_id,circle_id,assignee_operator_id,claimed_at FROM circles_admin.review_handoffs WHERE case_id=$1 LIMIT 1",
+        [caseId]
+      )
+    ).rows,
+    historicalRow
+  );
+  assert.equal(
+    (
+      await owner.query(
+        "SELECT claim_origin FROM circles_admin.review_handoffs WHERE case_id=$1 LIMIT 1",
+        [caseId]
+      )
+    ).rows[0]?.claim_origin,
+    "legacy"
+  );
+  assert.deepEqual(
+    (
+      await owner.query(
+        "SELECT id,actor_operator_id,request_id,request_digest,request_metadata,created_at FROM circles_admin.audit WHERE request_id=$1::uuid LIMIT 1",
+        [historicalRequestId]
+      )
+    ).rows,
+    historicalAudit
+  );
+  assert.deepEqual(
+    (
+      await owner.query(`SELECT proname,pg_get_functiondef(oid) AS definition FROM pg_catalog.pg_proc
+    WHERE oid=ANY(ARRAY['circles_admin.review_case_allowed(uuid,text,text,integer,integer)'::regprocedure::oid,
+      'circles_admin.review_assignee_name(uuid,integer,integer)'::regprocedure::oid]) ORDER BY proname LIMIT 2`)
+    ).rows,
+    oldFunctions
+  );
+  assert.deepEqual(
+    (
+      await owner.query(`SELECT relowner,relacl,relrowsecurity,relforcerowsecurity FROM pg_catalog.pg_class
+    WHERE oid='circles_admin.review_handoffs'::regclass LIMIT 1`)
+    ).rows,
+    oldPosture
+  );
+  console.log(
+    "PASS G12 migration: old four-column row, immutable historical audit, 0004/0009 definitions, owner/ACL/FORCE RLS preserved"
+  );
+  await owner.query(
+    "DELETE FROM circles_admin.review_handoffs WHERE case_id=$1",
+    [caseId]
+  );
+
+  await check("prepared storage and restrictive role posture", async () => {
+    assert.equal(await checkReviewHandoffStorage(runtime), true);
+    const row = (
+      await owner.query(
+        `SELECT relation.relrowsecurity AS rls_enabled,
+                relation.relforcerowsecurity AS rls_forced,
+                has_table_privilege('circles_admin_runtime', 'circles_admin.review_handoffs', 'SELECT,INSERT,DELETE') AS runtime_crud,
+                has_table_privilege('circles_admin_runtime', 'circles_admin.review_handoffs', 'UPDATE') AS runtime_update,
+                has_table_privilege('circles_admin_native_executor', 'circles_admin.review_handoffs', 'SELECT,INSERT,UPDATE,DELETE') AS executor_access,
+                has_table_privilege('anon', 'circles_admin.review_handoffs', 'SELECT') AS anon_access,
+                has_table_privilege('authenticated', 'circles_admin.review_handoffs', 'SELECT') AS authenticated_access,
+                has_table_privilege('service_role', 'circles_admin.review_handoffs', 'SELECT') AS service_access
+           FROM pg_catalog.pg_class relation
+           JOIN pg_catalog.pg_namespace namespace ON namespace.oid = relation.relnamespace
+          WHERE namespace.nspname = 'circles_admin'
+            AND relation.relname = 'review_handoffs'
+          LIMIT 1`
+      )
+    ).rows[0];
+    assert.deepEqual(row, {
+      rls_enabled: true,
+      rls_forced: true,
+      runtime_crud: true,
+      runtime_update: false,
+      executor_access: false,
+      anon_access: false,
+      authenticated_access: false,
+      service_access: false,
+    });
+  });
+
   await check(
     "source owner and moderator receive only a capped exact-circle open workset",
     async () => {
@@ -291,6 +462,7 @@ try {
         "assigneeName",
         "caseId",
         "circleId",
+        "claimOrigin",
         "claimedAt",
         "claimedByCurrentActor",
       ]);
@@ -804,7 +976,728 @@ try {
     }
   );
 
-  console.log(`Review-handoff rehearsal completed: ${passed} checks passed.`);
+  await check(
+    "AUD-01: identical claim replay preserves its original outcome without reclaiming; payload reuse refuses",
+    async () => {
+      await resetCase();
+      const requestId = randomUUID();
+      const claim = {
+        circleId: String(circleId),
+        caseId: String(caseId),
+        action: "claim" as const,
+      };
+      const first = await updateReviewHandoff(
+        runtime,
+        moderatorA,
+        claim,
+        requestId
+      );
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            moderatorA,
+            { ...claim, action: "release" },
+            requestId
+          ),
+        409
+      );
+      const held = await owner.query(
+        "SELECT assignee_operator_id FROM circles_admin.review_handoffs WHERE case_id=$1::int LIMIT 1",
+        [caseId]
+      );
+      assert.equal(held.rows[0]?.assignee_operator_id, moderatorA.operatorId);
+      await updateReviewHandoff(
+        runtime,
+        moderatorA,
+        { ...claim, action: "release" },
+        randomUUID()
+      );
+      const replay = await updateReviewHandoff(
+        runtime,
+        moderatorA,
+        claim,
+        requestId
+      );
+      assert.equal(replay.idempotent, true);
+      assert.deepEqual(replay.item, first.item);
+      const after = await owner.query(
+        "SELECT count(*)::int AS total FROM circles_admin.review_handoffs WHERE case_id=$1::int",
+        [caseId]
+      );
+      assert.equal(after.rows[0]?.total, 0);
+    }
+  );
+
+  await check(
+    "AUD-01: concurrent distinct-case reuse commits exactly one bound audit and rolls back the losing claim",
+    async () => {
+      await resetCase();
+      await owner.query(
+        "DELETE FROM circles_admin.review_handoffs WHERE case_id=$1::int",
+        [foreignCaseId]
+      );
+      const requestId = randomUUID();
+      const outcomes = await Promise.allSettled([
+        updateReviewHandoff(
+          runtime,
+          moderatorA,
+          {
+            circleId: String(circleId),
+            caseId: String(caseId),
+            action: "claim",
+          },
+          requestId
+        ),
+        updateReviewHandoff(
+          runtime,
+          moderatorA,
+          {
+            circleId: String(foreignCircleId),
+            caseId: String(foreignCaseId),
+            action: "claim",
+          },
+          requestId
+        ),
+      ]);
+      const accepted = outcomes.filter(result => result.status === "fulfilled");
+      const refused = outcomes.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected"
+      );
+      assert.equal(accepted.length, 1);
+      assert.equal(refused.length, 1);
+      assert(refused[0]?.reason instanceof AdminServiceError);
+      assert.equal(refused[0].reason.status, 409);
+      const audit = await owner.query(
+        "SELECT target_id,request_digest FROM circles_admin.audit WHERE actor_operator_id=$1::uuid AND request_id=$2::uuid LIMIT 2",
+        [moderatorA.operatorId, requestId]
+      );
+      assert.equal(audit.rows.length, 1);
+      assert.match(audit.rows[0].request_digest, /^[a-f0-9]{64}$/);
+      const claims = await owner.query(
+        "SELECT case_id FROM circles_admin.review_handoffs WHERE case_id=ANY($1::int[]) LIMIT 2",
+        [[caseId, foreignCaseId]]
+      );
+      assert.deepEqual(
+        claims.rows.map(row => String(row.case_id)),
+        [audit.rows[0].target_id]
+      );
+      await owner.query(
+        "DELETE FROM circles_admin.review_handoffs WHERE case_id=ANY($1::int[])",
+        [[caseId, foreignCaseId]]
+      );
+    }
+  );
+
+  await check(
+    "AUD-01: assignment replay binds the recipient and never reassigns on mismatched reuse",
+    async () => {
+      await resetCase();
+      const requestId = randomUUID();
+      const assigned = await updateReviewHandoff(
+        runtime,
+        moderatorA,
+        assignRequest(moderatorB.operatorId),
+        requestId
+      );
+      const replay = await updateReviewHandoff(
+        runtime,
+        moderatorA,
+        assignRequest(moderatorB.operatorId),
+        requestId
+      );
+      assert.equal(replay.idempotent, true);
+      assert.deepEqual(replay.item, assigned.item);
+      await expectStatus(
+        () =>
+          updateReviewHandoff(
+            runtime,
+            moderatorA,
+            assignRequest(ownerActor.operatorId),
+            requestId
+          ),
+        409
+      );
+      const held = await owner.query(
+        "SELECT assignee_operator_id FROM circles_admin.review_handoffs WHERE case_id=$1::int LIMIT 1",
+        [caseId]
+      );
+      assert.equal(held.rows[0]?.assignee_operator_id, moderatorB.operatorId);
+    }
+  );
+
+  await check(
+    "AUD-01: empty audit INSERT rolls back actual claim, release and assignment transactions",
+    async () => {
+      await resetCase();
+      await owner.query(`CREATE FUNCTION circles_admin.fixture_ignore_handoff_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+        CREATE TRIGGER fixture_ignore_handoff_audit BEFORE INSERT ON circles_admin.audit FOR EACH ROW
+        WHEN (NEW.actor_operator_id='${moderatorA.operatorId}'::uuid AND NEW.action LIKE 'review_handoff.%')
+        EXECUTE FUNCTION circles_admin.fixture_ignore_handoff_audit()`);
+      try {
+        const before = await owner.query(
+          "SELECT count(*)::int AS total FROM circles_admin.audit WHERE actor_operator_id=$1::uuid",
+          [moderatorA.operatorId]
+        );
+        await expectStatus(
+          () =>
+            updateReviewHandoff(
+              runtime,
+              moderatorA,
+              {
+                circleId: String(circleId),
+                caseId: String(caseId),
+                action: "claim",
+              },
+              randomUUID()
+            ),
+          409
+        );
+        assert.equal(
+          (
+            await owner.query(
+              "SELECT count(*)::int AS total FROM circles_admin.review_handoffs WHERE case_id=$1::int",
+              [caseId]
+            )
+          ).rows[0]?.total,
+          0
+        );
+        await owner.query(
+          "INSERT INTO circles_admin.review_handoffs(case_id,circle_id,assignee_operator_id) VALUES($1::int,$2::int,$3::uuid)",
+          [caseId, circleId, moderatorA.operatorId]
+        );
+        const original = (
+          await owner.query(
+            "SELECT case_id,circle_id,assignee_operator_id,claimed_at FROM circles_admin.review_handoffs WHERE case_id=$1::int LIMIT 1",
+            [caseId]
+          )
+        ).rows;
+        await expectStatus(
+          () =>
+            updateReviewHandoff(
+              runtime,
+              moderatorA,
+              {
+                circleId: String(circleId),
+                caseId: String(caseId),
+                action: "release",
+              },
+              randomUUID()
+            ),
+          409
+        );
+        assert.deepEqual(
+          (
+            await owner.query(
+              "SELECT case_id,circle_id,assignee_operator_id,claimed_at FROM circles_admin.review_handoffs WHERE case_id=$1::int LIMIT 1",
+              [caseId]
+            )
+          ).rows,
+          original
+        );
+        await expectStatus(
+          () =>
+            updateReviewHandoff(
+              runtime,
+              moderatorA,
+              assignRequest(moderatorB.operatorId),
+              randomUUID()
+            ),
+          409
+        );
+        assert.deepEqual(
+          (
+            await owner.query(
+              "SELECT case_id,circle_id,assignee_operator_id,claimed_at FROM circles_admin.review_handoffs WHERE case_id=$1::int LIMIT 1",
+              [caseId]
+            )
+          ).rows,
+          original
+        );
+        assert.deepEqual(
+          (
+            await owner.query(
+              "SELECT count(*)::int AS total FROM circles_admin.audit WHERE actor_operator_id=$1::uuid",
+              [moderatorA.operatorId]
+            )
+          ).rows,
+          before.rows
+        );
+      } finally {
+        await owner.query(
+          "DROP TRIGGER fixture_ignore_handoff_audit ON circles_admin.audit; DROP FUNCTION circles_admin.fixture_ignore_handoff_audit()"
+        );
+        await resetCase();
+      }
+    }
+  );
+
+  // G16 / HD-02 regressions: explicit new self-claims; G12 adds assigned/legacy durability. These are actual SQL/service transactions, not SQL-text
+  // assertions or a replacement provider predicate. Auth rows are synthetic;
+  // no signed token, online provider, real logout hook or device is exercised.
+  assert.equal(passed, 20, "Keep the original twenty rehearsal groups intact");
+  await resetCase();
+  const triggerCaseId = base + 202;
+  const triggerPostId = base + 102;
+  await owner.query(
+    `INSERT INTO circles_app.posts(id,"authorId","circleId",text,"mediaType")
+      VALUES($1,$2,$3,'Synthetic lifecycle trigger only','text')`,
+    [triggerPostId, subjectUserId, circleId]
+  );
+  await owner.query(
+    `INSERT INTO circles_app."moderationCases"
+      (id,"circleId","postId","sourcePostId","subjectUserId","reportCount",reasons)
+      VALUES($1,$2,$3,$3,$4,1,'[]'::jsonb)`,
+    [triggerCaseId, circleId, triggerPostId, subjectUserId]
+  );
+  const claimInput = (targetCaseId = caseId) => ({
+    circleId: String(circleId),
+    caseId: String(targetCaseId),
+    action: "claim" as const,
+  });
+  const heldRow = async () =>
+    (
+      await owner.query(
+        `SELECT case_id,circle_id,assignee_operator_id,claimed_at,claim_origin
+          FROM circles_admin.review_handoffs WHERE case_id=$1::int LIMIT 1`,
+        [caseId]
+      )
+    ).rows;
+  const auditRows = async (actor: AdminIdentity, requestId: string) =>
+    (
+      await owner.query(
+        `SELECT action,target_kind,target_id,request_digest,request_metadata
+          FROM circles_admin.audit
+          WHERE actor_operator_id=$1::uuid AND request_id=$2::uuid LIMIT 2`,
+        [actor.operatorId, requestId]
+      )
+    ).rows;
+  const assertBoundAudit = async (
+    actor: AdminIdentity,
+    requestId: string,
+    outcome: Awaited<ReturnType<typeof updateReviewHandoff>>
+  ) => {
+    const rows = await auditRows(actor, requestId);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].action, "review_handoff.claim");
+    assert.equal(rows[0].target_kind, "moderation_case");
+    assert.equal(rows[0].target_id, outcome.item.caseId);
+    assert.match(rows[0].request_digest, /^[a-f0-9]{64}$/);
+    assert.deepEqual(rows[0].request_metadata.outcome, outcome.item);
+  };
+  const providerAllowed = async (actor: AdminIdentity) => {
+    const result = await owner.query(
+      "SELECT circles_admin.supabase_session_allowed($1::text) AS allowed LIMIT 1",
+      [actor.sessionFingerprint]
+    );
+    return result.rows[0]?.allowed;
+  };
+  const newBoundSession = async (actor: AdminIdentity, authUserId: string) => {
+    const providerSessionId = randomUUID();
+    const fingerprint = fingerprintSessionId(randomUUID());
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    const tokenExpiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    await provider.query(
+      "INSERT INTO auth.sessions(id,user_id,aal,not_after) VALUES($1::uuid,$2::uuid,'aal2',$3)",
+      [providerSessionId, authUserId, tokenExpiresAt]
+    );
+    await createDurableAdminSession(runtime, {
+      fingerprint,
+      operatorId: actor.operatorId,
+      appId: "circles-admin-review-handoff-rehearsal",
+      expiresAt,
+    });
+    await runtime.query(
+      "SELECT circles_admin.bind_supabase_session($1::text,$2::uuid,$3::uuid,$4::timestamptz) LIMIT 1",
+      [fingerprint, authUserId, providerSessionId, tokenExpiresAt]
+    );
+    const identity = { ...actor, sessionFingerprint: fingerprint, expiresAt };
+    assert.equal(await providerAllowed(identity), true);
+    return { actor: identity, providerSessionId };
+  };
+  const validMutator = (await newBoundSession(moderatorB, providerUserIds[1]!))
+    .actor;
+  const startSelfClaim = async (secondSession: boolean) => {
+    await resetCase();
+    await owner.query(
+      "DELETE FROM circles_admin.review_handoffs WHERE case_id=$1::int",
+      [triggerCaseId]
+    );
+    // Revoke every prior A session, including the original bound provider fixture, so
+    // sole-session cases cannot pass accidentally through a leftover session.
+    await owner.query(
+      "UPDATE circles_admin.sessions SET revoked_at=now() WHERE operator_id=$1::uuid",
+      [moderatorA.operatorId]
+    );
+    const primary = await newBoundSession(moderatorA, providerUserIds[0]!);
+    const second = secondSession
+      ? await newBoundSession(moderatorA, providerUserIds[0]!)
+      : null;
+    const usable = await owner.query(
+      `SELECT count(*)::int AS total FROM circles_admin.sessions
+        WHERE operator_id=$1::uuid AND revoked_at IS NULL AND expires_at>now()
+          AND circles_admin.supabase_session_allowed(fingerprint::text) LIMIT 1`,
+      [moderatorA.operatorId]
+    );
+    assert.equal(usable.rows[0]?.total, secondSession ? 2 : 1);
+    if (second) {
+      assert.notEqual(primary.providerSessionId, second.providerSessionId);
+      assert.notEqual(
+        primary.actor.sessionFingerprint,
+        second.actor.sessionFingerprint
+      );
+    }
+    const requestId = randomUUID();
+    const outcome = await updateReviewHandoff(
+      runtime,
+      primary.actor,
+      claimInput(),
+      requestId
+    );
+    assert.equal(outcome.idempotent, false);
+    assert.equal(outcome.item.claimedByCurrentActor, true);
+    await assertBoundAudit(primary.actor, requestId, outcome);
+    return { primary, second, requestId, outcome, original: await heldRow() };
+  };
+  type BoundSession = Awaited<ReturnType<typeof newBoundSession>>;
+  const failures: Array<{
+    label: string;
+    invalidate: (session: BoundSession) => Promise<void>;
+  }> = [
+    {
+      label: "durable revocation",
+      invalidate: async session => {
+        await runtime.query(
+          "UPDATE circles_admin.sessions SET revoked_at=now() WHERE fingerprint=$1",
+          [session.actor.sessionFingerprint]
+        );
+      },
+    },
+    {
+      label: "durable expiry",
+      invalidate: async session => {
+        await owner.query(
+          "UPDATE circles_admin.sessions SET created_at=now()-interval '2 hours', expires_at=now()-interval '1 second' WHERE fingerprint=$1",
+          [session.actor.sessionFingerprint]
+        );
+      },
+    },
+    {
+      label: "provider invalidation (synthetic Auth session deletion)",
+      invalidate: async session => {
+        await provider.query("DELETE FROM auth.sessions WHERE id=$1::uuid", [
+          session.providerSessionId,
+        ]);
+      },
+    },
+  ];
+  const assertFailedSession = async (session: BoundSession) => {
+    assert.equal(await providerAllowed(session.actor), false);
+    const refusedId = randomUUID();
+    await expectStatus(
+      () =>
+        loadReviewHandoffs(runtime, session.actor, {
+          circleId: String(circleId),
+        }),
+      403
+    );
+    await expectStatus(
+      () =>
+        updateReviewHandoff(runtime, session.actor, claimInput(), refusedId),
+      403
+    );
+    assert.deepEqual(await auditRows(session.actor, refusedId), []);
+  };
+
+  for (const failure of failures) {
+    await check(
+      `HD-02: sole-session ${failure.label} is reclaimed by a fresh service claim`,
+      async () => {
+        const state = await startSelfClaim(false);
+        await failure.invalidate(state.primary);
+        await assertFailedSession(state.primary);
+        // Read-only workset loading must not perform mutation-time cleanup.
+        await loadReviewHandoffs(runtime, validMutator, {
+          circleId: String(circleId),
+        });
+        assert.deepEqual(await heldRow(), state.original);
+        const requestId = randomUUID();
+        const outcome = await updateReviewHandoff(
+          runtime,
+          validMutator,
+          claimInput(),
+          requestId
+        );
+        assert.equal(outcome.idempotent, false);
+        assert.equal(outcome.item.assigneeName, validMutator.name);
+        assert.equal(
+          (await heldRow())[0]?.assignee_operator_id,
+          validMutator.operatorId
+        );
+        await assertBoundAudit(validMutator, requestId, outcome);
+        await assertBoundAudit(
+          state.primary.actor,
+          state.requestId,
+          state.outcome
+        );
+      }
+    );
+
+    await check(
+      `HD-02: ${failure.label} retains self-claim with a separate valid provider-bound session`,
+      async () => {
+        const state = await startSelfClaim(true);
+        await failure.invalidate(state.primary);
+        await assertFailedSession(state.primary);
+        assert.equal(await providerAllowed(state.second!.actor), true);
+        // Commit a NEW mutation on another case in the SAME circle. Cleanup must
+        // actually execute and commit, rather than being rolled back by a 409.
+        const triggerRequestId = randomUUID();
+        const trigger = await updateReviewHandoff(
+          runtime,
+          validMutator,
+          claimInput(triggerCaseId),
+          triggerRequestId
+        );
+        await assertBoundAudit(validMutator, triggerRequestId, trigger);
+        assert.deepEqual(await heldRow(), state.original);
+        const refusedId = randomUUID();
+        await expectStatus(
+          () =>
+            updateReviewHandoff(runtime, validMutator, claimInput(), refusedId),
+          409
+        );
+        assert.deepEqual(await auditRows(validMutator, refusedId), []);
+        const desiredId = randomUUID();
+        const desired = await updateReviewHandoff(
+          runtime,
+          state.second!.actor,
+          claimInput(),
+          desiredId
+        );
+        assert.equal(desired.idempotent, true);
+        assert.deepEqual(desired.item, state.outcome.item);
+        await assertBoundAudit(state.second!.actor, desiredId, desired);
+        const replay = await updateReviewHandoff(
+          runtime,
+          state.second!.actor,
+          claimInput(),
+          state.requestId
+        );
+        assert.equal(replay.idempotent, true);
+        assert.deepEqual(replay.item, state.outcome.item);
+        assert.deepEqual(await heldRow(), state.original);
+        await assertBoundAudit(
+          state.primary.actor,
+          state.requestId,
+          state.outcome
+        );
+      }
+    );
+  }
+
+  await check(
+    "HD-02: a live but unbound Supabase-tagged second session cannot preserve a self-claim",
+    async () => {
+      const state = await startSelfClaim(false);
+      const unboundFingerprint = fingerprintSessionId(randomUUID());
+      await createDurableAdminSession(runtime, {
+        fingerprint: unboundFingerprint,
+        operatorId: moderatorA.operatorId,
+        appId: "circles-admin-review-handoff-rehearsal",
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+      await owner.query(
+        "UPDATE circles_admin.sessions SET auth_provider='supabase' WHERE fingerprint=$1",
+        [unboundFingerprint]
+      );
+      assert.equal(
+        await providerAllowed({
+          ...moderatorA,
+          sessionFingerprint: unboundFingerprint,
+        }),
+        false
+      );
+      await failures[2]!.invalidate(state.primary);
+      const requestId = randomUUID();
+      const outcome = await updateReviewHandoff(
+        runtime,
+        validMutator,
+        claimInput(),
+        requestId
+      );
+      assert.equal(outcome.idempotent, false);
+      assert.equal(
+        (await heldRow())[0]?.assignee_operator_id,
+        validMutator.operatorId
+      );
+      await assertBoundAudit(validMutator, requestId, outcome);
+      await assertBoundAudit(
+        state.primary.actor,
+        state.requestId,
+        state.outcome
+      );
+    }
+  );
+
+  await check(
+    "HD-02 / AUD-01: a missing audit insert rolls back session cleanup and reclamation together",
+    async () => {
+      const state = await startSelfClaim(false);
+      await failures[2]!.invalidate(state.primary);
+      const requestId = randomUUID();
+      await owner.query(`CREATE FUNCTION circles_admin.fixture_ignore_lifecycle_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+      CREATE TRIGGER fixture_ignore_lifecycle_audit BEFORE INSERT ON circles_admin.audit FOR EACH ROW
+      WHEN (NEW.actor_operator_id='${validMutator.operatorId}'::uuid AND NEW.action LIKE 'review_handoff.%')
+      EXECUTE FUNCTION circles_admin.fixture_ignore_lifecycle_audit()`);
+      try {
+        await expectStatus(
+          () =>
+            updateReviewHandoff(runtime, validMutator, claimInput(), requestId),
+          409
+        );
+        assert.deepEqual(await heldRow(), state.original);
+        assert.deepEqual(await auditRows(validMutator, requestId), []);
+        await assertBoundAudit(
+          state.primary.actor,
+          state.requestId,
+          state.outcome
+        );
+      } finally {
+        await owner.query(
+          "DROP TRIGGER fixture_ignore_lifecycle_audit ON circles_admin.audit; DROP FUNCTION circles_admin.fixture_ignore_lifecycle_audit()"
+        );
+      }
+      const outcome = await updateReviewHandoff(
+        runtime,
+        validMutator,
+        claimInput(),
+        requestId
+      );
+      assert.equal(outcome.idempotent, false);
+      assert.equal(
+        (await heldRow())[0]?.assignee_operator_id,
+        validMutator.operatorId
+      );
+      await assertBoundAudit(validMutator, requestId, outcome);
+    }
+  );
+
+  await check(
+    "HD-02 / AUD-01: identical and mismatched replays never clean a stale self-claim; a new audited mutation does",
+    async () => {
+      const state = await startSelfClaim(false);
+      const requestId = randomUUID();
+      const input = claimInput(triggerCaseId);
+      const first = await updateReviewHandoff(
+        runtime,
+        validMutator,
+        input,
+        requestId
+      );
+      await failures[0]!.invalidate(state.primary);
+      const replay = await updateReviewHandoff(
+        runtime,
+        validMutator,
+        input,
+        requestId
+      );
+      assert.equal(replay.idempotent, true);
+      assert.deepEqual(replay.item, first.item);
+      assert.deepEqual(await heldRow(), state.original);
+      await expectStatus(
+        () =>
+          updateReviewHandoff(runtime, validMutator, claimInput(), requestId),
+        409
+      );
+      assert.deepEqual(await heldRow(), state.original);
+      await assertBoundAudit(validMutator, requestId, first);
+      const newId = randomUUID();
+      const desired = await updateReviewHandoff(
+        runtime,
+        validMutator,
+        input,
+        newId
+      );
+      assert.equal(desired.idempotent, true);
+      assert.deepEqual(await heldRow(), []);
+      await assertBoundAudit(validMutator, newId, desired);
+      await assertBoundAudit(
+        state.primary.actor,
+        state.requestId,
+        state.outcome
+      );
+    }
+  );
+
+  await runOriginChecks({
+    owner,
+    runtime,
+    provider,
+    check,
+    circleId,
+    foreignCircleId,
+    caseId,
+    triggerCaseId,
+    moderatorAUserId,
+    moderatorA,
+    moderatorB,
+    validMutator,
+    providerUserIds,
+    claimInput,
+    resetCase,
+    heldRow,
+    startSelfClaim,
+    newBoundSession,
+    failures,
+    expectStatus,
+    auditRows,
+  });
+  const functions = (
+    await owner.query(`SELECT p.proname,pg_get_function_identity_arguments(p.oid) AS arguments,
+    pg_get_functiondef(p.oid) AS definition,p.prosrc AS body,pg_get_userbyid(p.proowner) AS owner,
+    p.proconfig,p.proacl::text AS acl,p.provolatile,p.prosecdef,p.proretset,p.proparallel,
+    l.lanname AS language FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_language l ON l.oid=p.prolang
+    WHERE p.oid=ANY(ARRAY['circles_admin.review_case_allowed(uuid,text,text,integer,integer)'::regprocedure::oid,
+      'circles_admin.review_assignee_name(uuid,integer,integer)'::regprocedure::oid,
+      'circles_admin.review_handoff_has_valid_provider_session(uuid)'::regprocedure::oid]) ORDER BY p.proname LIMIT 3`)
+  ).rows;
+  const columns = (
+    await owner.query(`SELECT a.attname,a.atttypid,a.atttypmod,a.attnotnull,a.attacl,
+    pg_get_expr(d.adbin,d.adrelid) AS default_expression FROM pg_catalog.pg_attribute a
+    LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+    WHERE a.attrelid='circles_admin.review_handoffs'::regclass AND a.attnum>0 AND NOT a.attisdropped
+    ORDER BY a.attnum LIMIT 5`)
+  ).rows;
+  const constraints = (
+    await owner.query(`SELECT conname,contype,convalidated,pg_get_constraintdef(oid) AS definition
+    FROM pg_catalog.pg_constraint WHERE conrelid='circles_admin.review_handoffs'::regclass ORDER BY conname LIMIT 5`)
+  ).rows;
+  writeFileSync(
+    "/home/ubuntu/circles-approved-products/G12/catalog.pg17.json",
+    JSON.stringify(
+      {
+        evidence:
+          "Actual disposable PG17 SQL with synthetic data and unchanged installed predicates; not live provider acceptance",
+        version: endpoint.version,
+        functions,
+        columns,
+        constraints,
+        oldPosture,
+        historicalRow,
+        historicalAudit,
+        oldFunctions,
+        migrationPreserved: true,
+        checks: passed,
+      },
+      null,
+      2
+    ) + "\n"
+  );
+  console.log(
+    `Review-handoff rehearsal completed: ${passed} checks passed; plus G12 migration preservation.`
+  );
 } catch (error) {
   console.error("Review-handoff rehearsal failed", error);
   process.exitCode = 1;
@@ -813,17 +1706,41 @@ try {
     .query(`DELETE FROM circles_app.circles WHERE id = ANY($1::int[])`, [
       [circleId, foreignCircleId],
     ])
-    .catch(() => undefined);
+    .catch(reportFixtureCleanupFailure);
+  await owner
+    .query(
+      "DELETE FROM circles_admin.supabase_sessions WHERE auth_user_id=ANY($1::uuid[])",
+      [providerUserIds]
+    )
+    .catch(reportFixtureCleanupFailure);
+  await owner
+    .query(
+      "DELETE FROM circles_admin.auth_subjects WHERE auth_user_id=ANY($1::uuid[])",
+      [providerUserIds]
+    )
+    .catch(reportFixtureCleanupFailure);
+  if (providerConnected) {
+    await provider
+      .query("DELETE FROM auth.users WHERE id=ANY($1::uuid[])", [
+        providerUserIds,
+      ])
+      .catch(reportFixtureCleanupFailure);
+  }
   await owner
     .query(
       `DELETE FROM circles_admin.sessions WHERE operator_id = ANY($1::uuid[])`,
       [operatorIds]
     )
-    .catch(() => undefined);
-  await owner
-    .query(`DELETE FROM circles_admin.operators WHERE id = ANY($1::uuid[])`, [
-      operatorIds,
-    ])
-    .catch(() => undefined);
-  await Promise.allSettled([owner.end(), runtime.end()]);
+    .catch(reportFixtureCleanupFailure);
+  // Audit rows are immutable and reference these operators ON DELETE RESTRICT.
+  // Retain both in this disposable cluster until the wrapper proves shutdown
+  // and removes the whole owned directory; never delete audit history to clean.
+  const ended = await Promise.allSettled([
+    owner.end(),
+    runtime.end(),
+    provider.end(),
+  ]);
+  for (const result of ended)
+    if (result.status === "rejected")
+      reportFixtureCleanupFailure(result.reason);
 }

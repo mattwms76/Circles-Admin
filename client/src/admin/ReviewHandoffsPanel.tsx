@@ -29,6 +29,13 @@ function listPath(circleId: string): string {
   return `/api/admin/review-handoffs?${query.toString()}`;
 }
 
+export function handoffOriginLabel(origin: unknown): string {
+  if (origin === "legacy") return "Legacy handoff (origin not reconstructed)";
+  if (origin === "assigned") return "Assigned work";
+  if (origin === "self") return "Self-claimed work";
+  return origin === null ? "Unassigned" : "Origin unavailable";
+}
+
 /**
  * Advisory claim/release workset for the selected moderation-cases circle.
  * The panel intentionally never renders source content, notes, identities,
@@ -247,7 +254,9 @@ export function ReviewHandoffsPanel({
           <h2 id="review-handoffs-title">Review handoffs</h2>
           <p className="muted">
             Advisory claims for open cases in circle #{circleId}. Claims do not
-            grant permission or resolve a case.
+            grant permission or resolve a case. Assigned work survives logout;
+            abandoned self-claims are reclaimable. Existing legacy origins are
+            not reconstructed.
           </p>
         </div>
         <button
@@ -373,6 +382,7 @@ export function ReviewHandoffsPanel({
                   </th>
                   <th scope="col">Case</th>
                   <th scope="col">Advisory assignee</th>
+                  <th scope="col">Origin</th>
                   <th scope="col">Workset action</th>
                 </tr>
               </thead>
@@ -410,6 +420,7 @@ export function ReviewHandoffsPanel({
                           <Badge tone="neutral">Unclaimed</Badge>
                         )}
                       </td>
+                      <td>{handoffOriginLabel(item.claimOrigin)}</td>
                       <td>
                         {item.claimedByCurrentActor ? (
                           <button

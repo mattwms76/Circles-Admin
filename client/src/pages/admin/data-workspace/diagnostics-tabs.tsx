@@ -1,5 +1,7 @@
 import * as React from "react";
-import SavedViewsPanel from "@/admin/SavedViewsPanel";
+import SavedViewsPanel, {
+  type SavedViewSourceAvailability,
+} from "@/admin/SavedViewsPanel";
 import SchemaDriftPanel from "@/admin/SchemaDriftPanel";
 import { AppParityPanel } from "@/admin/AppParityPanel";
 import {
@@ -16,6 +18,7 @@ type DiagnosticTab = "all" | "parity" | "drift" | "saved";
 export function WorkspaceDiagnosticsTabs({
   data,
   schema,
+  sourceAvailability,
   selectedTable,
   query,
   scope,
@@ -24,6 +27,7 @@ export function WorkspaceDiagnosticsTabs({
 }: {
   data: AdminSnapshot;
   schema: SourceParityStatus & { diagnostics?: any };
+  sourceAvailability: SavedViewSourceAvailability;
   selectedTable: MobileTable;
   query: string;
   scope: string;
@@ -84,6 +88,7 @@ export function WorkspaceDiagnosticsTabs({
             limit,
           }}
           policies={schema.policies}
+          sourceAvailability={sourceAvailability}
           onLoad={onLoadSavedView}
         />
       )}

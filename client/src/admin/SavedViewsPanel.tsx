@@ -1,6 +1,11 @@
 import * as React from "react";
 import { BookmarkPlus, LoaderCircle, Pencil, Trash2 } from "lucide-react";
-import type { MobileTable, TablePolicy } from "@shared/parity";
+import type {
+  MobileTable,
+  SourceParityStatus,
+  TablePolicy,
+} from "@shared/parity";
+import type { DataLoadState } from "./useData";
 import {
   SAVED_VIEW_LIMITS,
   canLoadSavedView,
@@ -35,6 +40,13 @@ export interface SharedSavedViewRow {
   updatedAt: string;
 }
 
+export interface SavedViewSourceAvailability {
+  schemaState: DataLoadState;
+  source: SourceParityStatus["source"];
+  ready: boolean;
+  loadPending: boolean;
+}
+
 export interface SavedViewsPanelProps {
   /** Mode, operator, and role scope browser-local preferences. */
   identity: SavedViewIdentity;
@@ -44,6 +56,12 @@ export interface SavedViewsPanelProps {
   policies?: Readonly<Partial<Record<MobileTable, TablePolicy>>>;
   /** Optional current visible-table list supplied by the mounting workspace. */
   accessibleTables?: readonly MobileTable[];
+  /**
+   * Current source availability from the mounting workspace, not cached policy
+   * authority. Standalone preference consumers may keep their own onLoad gate.
+   * Demo restoration does not require live readiness.
+   */
+  sourceAvailability?: SavedViewSourceAvailability;
   /**
    * The parent applies a view, resets its pagination, and invokes its normal
    * server-backed data request. This component never treats a saved scope as
@@ -88,9 +106,11 @@ export function SavedViewsPanel({
   current,
   policies,
   accessibleTables,
+  sourceAvailability,
   onLoad,
 }: SavedViewsPanelProps) {
   const identityKey = savedViewsStorageKey(identity);
+  const loadReasonId = React.useId();
   const identityRef = React.useRef(identityKey);
   const identityValueRef = React.useRef(identity);
   // Update during render so an old async parent callback cannot report into a
@@ -157,6 +177,31 @@ export function SavedViewsPanel({
       canLoadSavedView(view, identity.role, policies, accessibleTables),
     [accessibleTables, identity.role, policies]
   );
+
+  function loadDisabledReason(view: SavedView): string | null {
+    if (!viewIsAvailable(view)) {
+      return "Unavailable with the current role. A saved scope never grants source access.";
+    }
+    if (isLive && sourceAvailability) {
+      if (
+        sourceAvailability.schemaState === "idle" ||
+        sourceAvailability.schemaState === "loading"
+      ) {
+        return "Checking live source readiness. Wait for the current source status check to finish before loading a saved view.";
+      }
+      if (
+        sourceAvailability.schemaState !== "ready" ||
+        sourceAvailability.source !== "live" ||
+        !sourceAvailability.ready
+      ) {
+        return "Live source readiness is unavailable. Refresh source status and wait for a ready live connection before loading a saved view.";
+      }
+    }
+    if (visiblePending || sourceAvailability?.loadPending) {
+      return "A source load is pending. Wait for it to finish before loading another saved view.";
+    }
+    return null;
+  }
 
   React.useEffect(() => {
     const next = stateFor(identityValueRef.current);
@@ -328,11 +373,9 @@ export function SavedViewsPanel({
   }
 
   async function load(view: SavedView) {
-    if (!viewIsAvailable(view)) {
-      setScopedNotice(
-        "error",
-        "This saved view is unavailable with your current role. Its saved scope does not grant source access."
-      );
+    const disabledReason = loadDisabledReason(view);
+    if (disabledReason) {
+      setScopedNotice("error", disabledReason);
       return;
     }
 
@@ -438,7 +481,8 @@ export function SavedViewsPanel({
       {scopedState.views.length ? (
         <ul className="saved-views-list" aria-label="Saved local views">
           {scopedState.views.map(view => {
-            const available = viewIsAvailable(view);
+            const disabledReason = loadDisabledReason(view);
+            const reasonId = `${loadReasonId}-local-${view.id}`;
             const isRenaming = renamingId === view.id;
             const isLoading = visiblePending?.id === view.id;
             return (
@@ -467,10 +511,9 @@ export function SavedViewsPanel({
                     {view.scope ? "scope saved" : "no scope"} · {view.limit}{" "}
                     rows
                   </p>
-                  {!available ? (
-                    <p className="table-note" role="status">
-                      Unavailable with the current role. A saved scope never
-                      grants source access.
+                  {disabledReason ? (
+                    <p className="table-note" id={reasonId}>
+                      {disabledReason}
                     </p>
                   ) : null}
                 </div>
@@ -516,7 +559,8 @@ export function SavedViewsPanel({
                   <button
                     className="btn btn-primary"
                     type="button"
-                    disabled={!available || Boolean(visiblePending)}
+                    disabled={Boolean(disabledReason)}
+                    aria-describedby={disabledReason ? reasonId : undefined}
                     onClick={() => void load(view)}
                   >
                     {isLoading ? (
@@ -559,7 +603,8 @@ export function SavedViewsPanel({
                   scope: row.scope,
                   limit: row.limit,
                 };
-                const available = viewIsAvailable(view);
+                const disabledReason = loadDisabledReason(view);
+                const reasonId = `${loadReasonId}-shared-${row.id}`;
                 const isLoading = visiblePending?.id === row.id;
                 return (
                   <li key={row.id}>
@@ -571,16 +616,17 @@ export function SavedViewsPanel({
                         {row.scope ? ` · scope ${row.scope}` : ""} · shared by{" "}
                         {row.ownerName}
                       </span>
-                      {!available ? (
-                        <span className="field-help">
-                          Not loadable with your role.
+                      {disabledReason ? (
+                        <span className="field-help" id={reasonId}>
+                          {disabledReason}
                         </span>
                       ) : null}
                     </div>
                     <button
                       className="btn btn-secondary"
                       type="button"
-                      disabled={!available || Boolean(visiblePending)}
+                      disabled={Boolean(disabledReason)}
+                      aria-describedby={disabledReason ? reasonId : undefined}
                       onClick={() => void load(view)}
                     >
                       {isLoading ? (

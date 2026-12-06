@@ -17,10 +17,12 @@ import type {
 
 const capabilityMocks = vi.hoisted(() => ({
   nativeCapabilityIssues: vi.fn(),
+  nativeActionCapabilityIssues: vi.fn(),
 }));
 
 vi.mock("./parity-capabilities", () => ({
   nativeCapabilityIssues: capabilityMocks.nativeCapabilityIssues,
+  nativeActionCapabilityIssues: capabilityMocks.nativeActionCapabilityIssues,
   isReadBoundaryCapabilityIssue: (issue: string) =>
     issue.startsWith("Private read boundary:"),
 }));
@@ -192,6 +194,29 @@ function sourceThen(
   };
 }
 
+const nativeSemanticFailures = [
+  {
+    name: "NATIVE_BAD_REQUEST",
+    status: 400,
+    message: "Native operation input is invalid",
+  },
+  {
+    name: "NATIVE_FORBIDDEN",
+    status: 403,
+    message: "Native operation is not authorized",
+  },
+  {
+    name: "NATIVE_NOT_FOUND",
+    status: 404,
+    message: "Native operation target was not found",
+  },
+  {
+    name: "NATIVE_CONFLICT",
+    status: 409,
+    message: "Native operation conflicts with current source state",
+  },
+] as const;
+
 beforeEach(() => {
   vi.stubEnv("CIRCLES_ADMIN_APP_ID", "current-admin-app");
   // Data-page cursors are keyed on a derivation of the server signing secret.
@@ -200,6 +225,12 @@ beforeEach(() => {
     "cursor-test-secret-0123456789abcdef"
   );
   capabilityMocks.nativeCapabilityIssues.mockResolvedValue([]);
+  capabilityMocks.nativeActionCapabilityIssues.mockImplementation(
+    async (_client: unknown, action: string) =>
+      ["user.suspend", "user.unsuspend", "post.takedown"].includes(action)
+        ? ["Exact safety successor is not installed"]
+        : []
+  );
 });
 
 afterEach(() => {
@@ -293,6 +324,193 @@ describe("safe source data pages", () => {
       status: 503,
       message: "Administrative service is temporarily unavailable",
     });
+  });
+
+  describe.each([
+    {
+      table: "users",
+      probe: "native_user_suspended",
+      projection: "SELECT u.id",
+      stateField: "suspended",
+      stateExpression: "circles_admin.native_user_suspended(u.id)",
+      bounds: "LIMIT $3 OFFSET $4",
+      filterValues: ["probe", "%probe%"],
+    },
+    {
+      table: "posts",
+      probe: "native_post_taken_down",
+      projection: 'SELECT p.id, p."authorId"',
+      stateField: "takenDown",
+      stateExpression: "circles_admin.native_post_taken_down(p.id)",
+      bounds: "LIMIT $5 OFFSET $6",
+      filterValues: [null, true, "probe", "%probe%"],
+    },
+  ] as const)("$probe reader catalog probe", contract => {
+    describe.each(["offset", "cursor"] as const)("%s paging", mode => {
+      it.each([
+        {
+          kind: "connection",
+          code: "ECONNREFUSED",
+          message: "connect ECONNREFUSED db.internal.example:5432",
+        },
+        {
+          kind: "permission",
+          code: "42501",
+          message: "permission denied for private catalog relation",
+        },
+        {
+          kind: "timeout",
+          code: "57014",
+          message: "canceling statement due to statement timeout",
+        },
+      ])(
+        "maps a raw $kind failure to a sanitized reader 503",
+        async failure => {
+          const driverError = Object.assign(new Error(failure.message), {
+            code: failure.code,
+            detail: "private database diagnostic",
+          });
+          const { pool, client } = poolFor(
+            sourceThen(sql => {
+              if (sql.includes("FROM circles_admin.sessions s"))
+                return [readerRow()];
+              if (sql.includes(`p.proname = '${contract.probe}'`))
+                throw driverError;
+              return [];
+            })
+          );
+
+          const error = await loadDataPage(pool, actor, {
+            table: contract.table,
+            limit: 10,
+            ...(mode === "cursor" ? { cursor: "" } : { offset: 5 }),
+          }).catch(error => error);
+
+          expect(error).toBeInstanceOf(AdminServiceError);
+          expect(error).toMatchObject({
+            status: 503,
+            message: "Administrative service is temporarily unavailable",
+          });
+          expect(String(error)).not.toContain(failure.message);
+          expect(error).not.toHaveProperty("code");
+          expect(error).not.toHaveProperty("detail");
+          const probes = client.calls.filter(call =>
+            call.sql.includes(`p.proname = '${contract.probe}'`)
+          );
+          expect(probes).toHaveLength(1);
+          expect(probes[0]?.sql).toContain("SELECT EXISTS (");
+          expect(probes[0]?.values).toEqual([]);
+          const readerIndex = client.calls.findIndex(call =>
+            call.sql.includes("FROM circles_admin.sessions s")
+          );
+          expect(readerIndex).toBeGreaterThanOrEqual(0);
+          expect(client.calls.indexOf(probes[0]!)).toBeGreaterThan(readerIndex);
+          expect(
+            client.calls.some(call => call.sql.includes(contract.projection))
+          ).toBe(false);
+          expect(
+            client.calls.some(call =>
+              call.sql.includes("SELECT count(*)::int AS total")
+            )
+          ).toBe(false);
+          expect(
+            client.calls.some(call =>
+              /\b(INSERT|UPDATE|DELETE|CALL)\b/i.test(call.sql)
+            )
+          ).toBe(false);
+        }
+      );
+    });
+
+    it.each([false, true])(
+      "preserves bounded page/count and optional state projection when presence is %s",
+      async present => {
+        const row = { id: 17, [contract.stateField]: present ? false : null };
+        const { pool, client } = poolFor(
+          sourceThen(sql => {
+            if (sql.includes("FROM circles_admin.sessions s"))
+              return [readerRow()];
+            if (sql.includes(`p.proname = '${contract.probe}'`))
+              return [{ present }];
+            if (sql.includes(contract.projection)) return [row];
+            if (sql.includes("SELECT count(*)::int AS total"))
+              return [{ total: 23 }];
+            return [];
+          })
+        );
+
+        const page = await loadDataPage(pool, actor, {
+          table: contract.table,
+          q: "probe",
+          offset: 5,
+          limit: 10,
+        });
+
+        expect(page).toMatchObject({
+          rows: [row],
+          total: 23,
+          offset: 5,
+          limit: 10,
+        });
+        expect(page).not.toHaveProperty("nextCursor");
+        const projection = client.calls.find(call =>
+          call.sql.includes(contract.projection)
+        );
+        expect(projection?.sql).toContain(contract.bounds);
+        expect(projection?.sql).toContain(
+          `${present ? contract.stateExpression : "NULL::boolean"} AS ${
+            contract.table === "posts" ? '"takenDown"' : "suspended"
+          }`
+        );
+        expect(projection?.values).toEqual([...contract.filterValues, 10, 5]);
+        const counts = client.calls.filter(call =>
+          call.sql.includes("SELECT count(*)::int AS total")
+        );
+        expect(counts).toHaveLength(1);
+        expect(counts[0]?.values).toEqual(contract.filterValues);
+      }
+    );
+  });
+
+  it("rolls back and releases an authorized scoped-post read on a takedown probe timeout", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.includes("scoped_read_allowed")) return [{ allowed: true }];
+        if (sql.includes("FROM circles_admin.sessions s"))
+          return [
+            readerRow({ operator_role: "moderator", source_user_role: "user" }),
+          ];
+        if (sql.includes("p.proname = 'native_post_taken_down'"))
+          throw Object.assign(new Error("private catalog timeout"), {
+            code: "57014",
+          });
+        return [];
+      })
+    );
+
+    await expect(
+      loadDataPage(
+        pool,
+        { ...actor, role: "moderator" },
+        {
+          table: "posts",
+          scope: 44,
+          limit: 10,
+        }
+      )
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "Administrative service is temporarily unavailable",
+    });
+    expect(
+      client.calls.some(call => call.sql.includes("scoped_read_allowed"))
+    ).toBe(true);
+    expect(
+      client.calls.some(call => call.sql.includes('SELECT p.id, p."authorId"'))
+    ).toBe(false);
+    expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(client.released).toBe(true);
   });
 
   it("uses an escaped literal LIKE pattern and never exports user openId", async () => {
@@ -581,6 +799,252 @@ describe("safe source data pages", () => {
   });
 });
 
+describe("native_circle_home_read error boundary", () => {
+  const query = { table: "circles", scope: 71, limit: 10 };
+  const circle = { id: 71, name: "Selected circle", privacy: "private" };
+
+  function homePool(
+    readHome: () => Row[],
+    {
+      allowed = true,
+      reader = readerRow(),
+      membership = "moderator",
+      rows = [circle],
+    }: {
+      allowed?: boolean;
+      reader?: Row | null;
+      membership?: string;
+      rows?: Row[];
+    } = {}
+  ) {
+    return poolFor(
+      sourceThen(sql => {
+        if (sql.includes("scoped_read_allowed")) return [{ allowed }];
+        if (sql.includes("FROM circles_admin.sessions s"))
+          return reader ? [reader] : [];
+        if (sql.includes("SELECT c.id, c.name")) return rows;
+        if (sql.includes("SELECT count(*)::int AS total"))
+          return [{ total: rows.length }];
+        if (sql.includes("SELECT role::text AS role"))
+          return [{ role: membership }];
+        if (sql.includes("native_circle_home_read")) return readHome();
+        return [];
+      })
+    );
+  }
+
+  function expectFailedHomeRead(client: MockClient) {
+    const helperIndex = client.calls.findIndex(call =>
+      call.sql.includes("scoped_read_allowed")
+    );
+    const readerIndex = client.calls.findIndex(call =>
+      call.sql.includes("FROM circles_admin.sessions s")
+    );
+    const homeCalls = client.calls.filter(call =>
+      call.sql.includes("native_circle_home_read")
+    );
+    expect(homeCalls).toHaveLength(1);
+    expect(homeCalls[0]?.values).toEqual([
+      actor.operatorId,
+      actor.openId,
+      actor.sessionFingerprint,
+      "current-admin-app",
+      71,
+    ]);
+    expect(helperIndex).toBeGreaterThanOrEqual(0);
+    expect(readerIndex).toBeGreaterThan(helperIndex);
+    expect(client.calls.indexOf(homeCalls[0]!)).toBeGreaterThan(readerIndex);
+    expect(client.calls[helperIndex]?.values?.slice(-3)).toEqual([
+      "circle",
+      71,
+      "content",
+    ]);
+    expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(client.released).toBe(true);
+    expect(
+      client.calls.some(call =>
+        /\b(INSERT|UPDATE|DELETE|CALL)\b/i.test(call.sql)
+      )
+    ).toBe(false);
+  }
+
+  describe.each(["", ": private source diagnostic"])(
+    "named error suffix %j",
+    suffix => {
+      it.each(nativeSemanticFailures)(
+        "preserves P0001/$name as sanitized $status",
+        async failure => {
+          const { pool, client } = homePool(() => {
+            throw Object.assign(new Error(`${failure.name}${suffix}`), {
+              code: "P0001",
+              detail: "private database diagnostic",
+            });
+          });
+
+          const error = await loadDataPage(pool, actor, query).catch(
+            error => error
+          );
+
+          expect(error).toBeInstanceOf(AdminServiceError);
+          expect(error).toMatchObject({
+            status: failure.status,
+            message: failure.message,
+          });
+          expect(String(error)).not.toContain(failure.name);
+          expect(String(error)).not.toContain("private");
+          expect(error).not.toHaveProperty("code");
+          expect(error).not.toHaveProperty("detail");
+          expectFailedHomeRead(client);
+        }
+      );
+    }
+  );
+
+  it.each([
+    {
+      kind: "unclassified driver",
+      code: undefined,
+      message: "private driver failure",
+    },
+    {
+      kind: "connection refused",
+      code: "ECONNREFUSED",
+      message: "connect ECONNREFUSED db.internal.example:5432",
+    },
+    {
+      kind: "lost connection",
+      code: "08006",
+      message: "private connection failure",
+    },
+    {
+      kind: "permission",
+      code: "42501",
+      message: "permission denied for private source routine",
+    },
+    {
+      kind: "timeout",
+      code: "57014",
+      message: "canceling statement due to statement timeout",
+    },
+    {
+      kind: "unique violation",
+      code: "23505",
+      message: "private constraint violation",
+    },
+    {
+      kind: "serialization failure",
+      code: "40001",
+      message: "private serialization failure",
+    },
+    ...nativeSemanticFailures.map(failure => ({
+      kind: `non-P0001 fake ${failure.name}`,
+      code: "42501",
+      message: `${failure.name}: private diagnostic`,
+    })),
+    {
+      kind: "unknown P0001",
+      code: "P0001",
+      message: "NATIVE_UNKNOWN: private source diagnostic",
+    },
+  ])("maps $kind to a sanitized reader 503", async failure => {
+    const { pool, client } = homePool(() => {
+      throw Object.assign(new Error(failure.message), {
+        code: failure.code,
+        detail: "private database diagnostic",
+      });
+    });
+
+    const error = await loadDataPage(pool, actor, query).catch(error => error);
+
+    expect(error).toBeInstanceOf(AdminServiceError);
+    expect(error).toMatchObject({
+      status: 503,
+      message: "Administrative service is temporarily unavailable",
+    });
+    expect(String(error)).not.toContain(failure.message);
+    expect(error).not.toHaveProperty("code");
+    expect(error).not.toHaveProperty("detail");
+    expectFailedHomeRead(client);
+  });
+
+  it.each(nativeSemanticFailures)(
+    "does not apply $name semantics to ordinary reader queries",
+    async failure => {
+      const { pool } = poolFor(
+        sourceThen(sql => {
+          if (sql.includes("FROM circles_admin.sessions s"))
+            return [readerRow()];
+          if (sql.includes("SELECT u.id"))
+            throw Object.assign(new Error(failure.name), { code: "P0001" });
+          return [];
+        })
+      );
+      await expect(
+        loadDataPage(pool, actor, { table: "users", limit: 10 })
+      ).rejects.toMatchObject({
+        status: 503,
+        message: "Administrative service is temporarily unavailable",
+      });
+    }
+  );
+
+  it("preserves an existing trusted service error", async () => {
+    const trusted = new AdminServiceError(
+      403,
+      "Native operation is not authorized"
+    );
+    const { pool, client } = homePool(() => {
+      throw trusted;
+    });
+    await expect(loadDataPage(pool, actor, query)).rejects.toBe(trusted);
+    expectFailedHomeRead(client);
+  });
+
+  it.each([
+    {
+      reason: "denied scoped authority",
+      options: { allowed: false },
+      status: 403,
+    },
+    { reason: "lost durable session", options: { reader: null }, status: 403 },
+    { reason: "ordinary member", options: { membership: "member" } },
+    {
+      reason: "analyst",
+      options: { reader: readerRow({ operator_role: "analyst" }) },
+    },
+    { reason: "empty scoped page", options: { rows: [] } },
+  ])("does not invoke Home for $reason", async contract => {
+    const readHome = vi.fn(() => [{ home: { rules: "private rules" } }]);
+    const { pool, client } = homePool(readHome, contract.options);
+    if ("status" in contract) {
+      await expect(loadDataPage(pool, actor, query)).rejects.toMatchObject({
+        status: contract.status,
+      });
+      expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    } else {
+      const page = await loadDataPage(pool, actor, query);
+      expect(page.fields).not.toContain("rules");
+      expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+    }
+    expect(readHome).not.toHaveBeenCalled();
+    expect(client.released).toBe(true);
+  });
+
+  it.each(["owner", "moderator"])(
+    "retains scoped Home projection for an authorized circle %s",
+    async membership => {
+      const home = { rules: "Reviewed rules", pinnedPostId: null };
+      const { pool, client } = homePool(() => [{ home }], { membership });
+      const page = await loadDataPage(pool, actor, query);
+      expect(page.rows).toEqual([{ ...circle, ...home }]);
+      expect(page.fields).toContain("rules");
+      expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+      expect(client.released).toBe(true);
+    }
+  );
+});
+
 describe("native actions", () => {
   const requestId = "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260";
   const profileAction = {
@@ -595,13 +1059,15 @@ describe("native actions", () => {
   };
 
   it("uses a serializable transaction and one named operation, never direct source CRUD", async () => {
-    const { pool, client } = poolFor(sql => {
-      if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId, role: actor.role }];
-      if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("native_profile_correct")) return [{}];
-      return [];
-    });
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("FROM circles_admin.audit")) return [];
+        if (sql.includes("native_profile_correct")) return [{}];
+        return [];
+      })
+    );
     const result = await executeNativeAction(
       pool,
       actor,
@@ -627,21 +1093,83 @@ describe("native actions", () => {
     expect(client.released).toBe(true);
   });
 
-  it("returns only an exact action/payload digest replay and rejects request-id reuse with a different payload", async () => {
-    const { pool, client } = poolFor(sql => {
-      if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId, role: actor.role }];
-      if (sql.includes("FROM circles_admin.audit")) {
-        return [
-          {
-            action: "profile.correct",
-            target_id: "42",
-            request_digest: "different-digest",
-          },
-        ];
-      }
-      return [];
+  it.each([
+    ...nativeSemanticFailures.map(failure => ({
+      name: failure.name,
+      code: "P0001",
+      status: failure.status,
+      message: failure.message,
+    })),
+    {
+      name: "unique violation",
+      code: "23505",
+      status: 409,
+      message: "Native operation conflicts with current source state",
+    },
+    {
+      name: "serialization failure",
+      code: "40001",
+      status: 409,
+      message: "Native operation conflicts with current source state",
+    },
+    ...["ECONNREFUSED", "42501", "57014", "P0001"].map(code => ({
+      name: `unrecognized ${code}`,
+      code,
+      status: 409,
+      message: "Native source operation could not be completed",
+    })),
+  ])("retains mutation translation for $name", async failure => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("native_profile_correct"))
+          throw Object.assign(
+            new Error(`${failure.name}: private source diagnostic`),
+            {
+              code: failure.code,
+              detail: "private database diagnostic",
+            }
+          );
+        return [];
+      })
+    );
+    const error = await executeNativeAction(
+      pool,
+      actor,
+      profileAction,
+      requestId
+    ).catch(error => error);
+    expect(error).toBeInstanceOf(AdminServiceError);
+    expect(error).toMatchObject({
+      status: failure.status,
+      message: failure.message,
     });
+    expect(String(error)).not.toContain("private");
+    expect(error).not.toHaveProperty("code");
+    expect(error).not.toHaveProperty("detail");
+    expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(client.released).toBe(true);
+  });
+
+  it("returns only an exact action/payload digest replay and rejects request-id reuse with a different payload", async () => {
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("FROM circles_admin.audit")) {
+          return [
+            {
+              action: "profile.correct",
+              target_id: "42",
+              request_digest: "different-digest",
+            },
+          ];
+        }
+        return [];
+      })
+    );
     await expect(
       executeNativeAction(pool, actor, profileAction, requestId)
     ).rejects.toMatchObject({ status: 409 });
@@ -668,13 +1196,15 @@ describe("native actions", () => {
   });
 
   it("matches app trim and UTF-16 profile limits while retaining the public correction allowlist", async () => {
-    const { pool, client } = poolFor(sql => {
-      if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId, role: actor.role }];
-      if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("native_profile_correct")) return [{}];
-      return [];
-    });
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("FROM circles_admin.audit")) return [];
+        if (sql.includes("native_profile_correct")) return [{}];
+        return [];
+      })
+    );
     const astral = "😀";
     await expect(
       executeNativeAction(
@@ -790,20 +1320,26 @@ describe("native actions", () => {
         "utf8"
       )
       .digest("hex");
-    const { pool, client } = poolFor(sql => {
-      if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId, role: actor.role }];
-      if (sql.includes("FROM circles_admin.audit")) {
-        return [
-          {
-            action: "moderation.resolve",
-            target_id: "9",
-            request_digest: blankDigest,
-          },
-        ];
-      }
-      return [];
-    });
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("FROM circles_admin.audit")) {
+          return [
+            {
+              action: "moderation.resolve",
+              target_id: "9",
+              request_digest: blankDigest,
+              actor_operator_id: actor.operatorId,
+              request_id: requestId,
+              target_kind: "moderationCase",
+              note: "",
+            },
+          ];
+        }
+        return [];
+      })
+    );
     await expect(
       executeNativeAction(pool, actor, moderationAction, requestId)
     ).resolves.toMatchObject({ idempotent: true, sourceApplied: true });
@@ -814,13 +1350,15 @@ describe("native actions", () => {
       client.calls.some(call => call.sql.includes("native_assert_replay"))
     ).toBe(true);
 
-    const direct = poolFor(sql => {
-      if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId, role: actor.role }];
-      if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("native_moderation_resolve")) return [{}];
-      return [];
-    });
+    const direct = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("FROM circles_admin.audit")) return [];
+        if (sql.includes("native_moderation_resolve")) return [{}];
+        return [];
+      })
+    );
     await expect(
       executeNativeAction(
         direct.pool,
@@ -875,13 +1413,15 @@ describe("native action role gate", () => {
   };
 
   function lockedAs(role: string) {
-    return poolFor(sql => {
-      if (sql.startsWith("SELECT o.id::text"))
-        return [{ id: actor.operatorId, role }];
-      if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("circles_admin.native_")) return [{}];
-      return [];
-    });
+    return poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role }];
+        if (sql.includes("FROM circles_admin.audit")) return [];
+        if (sql.includes("circles_admin.native_")) return [{}];
+        return [];
+      })
+    );
   }
 
   function calledNative(client: { calls: Array<{ sql: string }> }) {
@@ -1314,5 +1854,117 @@ describe("cursor pagination for the heaviest source tables", () => {
     );
     expect(rowsQuery?.sql).toContain("LIMIT $3 OFFSET $4");
     expect(rowsQuery?.sql).not.toContain("u.id > $3::int");
+  });
+});
+
+describe("coordinated exact native safety integration", () => {
+  const request = "dc9736c0-cf04-4bb5-8e80-e7d614e2e7e2";
+  const note = "Reviewed safety request";
+  it.each([
+    ["user.suspend", "native_user_suspend", "userId"],
+    ["user.unsuspend", "native_user_unsuspend", "userId"],
+    ["post.takedown", "native_post_takedown", "id"],
+  ] as const)(
+    "dispatches %s with the seven bound context fields and target only after the exact gate",
+    async (type, routine, field) => {
+      capabilityMocks.nativeActionCapabilityIssues.mockResolvedValue([]);
+      const { pool, client } = poolFor(
+        sourceThen(sql => {
+          if (sql.startsWith("SELECT o.id::text"))
+            return [{ id: actor.operatorId, role: actor.role }];
+          if (sql.includes(`circles_admin.${routine}(`)) return [{}];
+          return [];
+        })
+      );
+      await expect(
+        executeNativeAction(pool, actor, { type, [field]: "42", note }, request)
+      ).resolves.toMatchObject({ sourceApplied: true, idempotent: false });
+      const call = client.calls.find(call =>
+        call.sql.includes(`circles_admin.${routine}(`)
+      )!;
+      expect(call.values).toEqual([
+        actor.operatorId,
+        actor.openId,
+        actor.sessionFingerprint,
+        "current-admin-app",
+        request,
+        expect.stringMatching(/^[a-f0-9]{64}$/),
+        note,
+        42,
+      ]);
+      expect(capabilityMocks.nativeActionCapabilityIssues).toHaveBeenCalledWith(
+        client,
+        type
+      );
+      expect(client.calls.at(-1)?.sql).toBe("COMMIT");
+      expect(client.released).toBe(true);
+    }
+  );
+  const action = { type: "post.takedown", id: "42", note };
+  const digest = createHash("sha256")
+    .update(JSON.stringify({ id: "42", note, type: "post.takedown" }))
+    .digest("hex");
+  const receipt = {
+    actor_operator_id: actor.operatorId,
+    request_id: request,
+    action: "post.takedown",
+    target_kind: "post",
+    target_id: "42",
+    request_digest: digest,
+    note,
+  };
+  it.each([
+    ["actor_operator_id", "d306a634-16d4-4628-aefd-670526c0ddcd"],
+    ["request_id", "04ddf52f-bf1d-4d63-8a47-6ddfa3016962"],
+    ["action", "post.restore"],
+    ["target_kind", "user"],
+    ["target_id", "43"],
+    ["request_digest", "b".repeat(64)],
+    ["note", "Different normalized note"],
+  ])(
+    "rejects an otherwise matching receipt with differing %s before replay acknowledgement",
+    async (field, value) => {
+      capabilityMocks.nativeActionCapabilityIssues.mockResolvedValue([]);
+      const { pool, client } = poolFor(
+        sourceThen(sql => {
+          if (sql.startsWith("SELECT o.id::text"))
+            return [{ id: actor.operatorId, role: actor.role }];
+          if (sql.includes("FROM circles_admin.audit"))
+            return [{ ...receipt, [field!]: value }];
+          return [];
+        })
+      );
+      await expect(
+        executeNativeAction(pool, actor, action, request)
+      ).rejects.toMatchObject({ status: 409 });
+      expect(
+        client.calls.some(call => call.sql.includes("native_assert_replay("))
+      ).toBe(false);
+      expect(
+        client.calls.some(call => call.sql.includes("native_post_takedown("))
+      ).toBe(false);
+      expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    }
+  );
+  it("acknowledges the complete original receipt without reapplying later state", async () => {
+    capabilityMocks.nativeActionCapabilityIssues.mockResolvedValue([]);
+    const { pool, client } = poolFor(
+      sourceThen(sql => {
+        if (sql.startsWith("SELECT o.id::text"))
+          return [{ id: actor.operatorId, role: actor.role }];
+        if (sql.includes("FROM circles_admin.audit")) return [{ ...receipt }];
+        return [];
+      })
+    );
+    await expect(
+      executeNativeAction(pool, actor, action, request)
+    ).resolves.toMatchObject({ idempotent: true, targetId: "42" });
+    expect(
+      client.calls.some(call => call.sql.includes("native_assert_replay("))
+    ).toBe(true);
+    expect(
+      client.calls.some(call => call.sql.includes("native_post_takedown("))
+    ).toBe(false);
+    expect(client.calls.at(-1)?.sql).toBe("COMMIT");
   });
 });

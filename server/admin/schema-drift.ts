@@ -19,11 +19,15 @@ import {
   type AppCapabilityMapping,
 } from "@shared/app-parity";
 import capabilityMappings from "@shared/app-parity-mappings.json";
+import { SOURCE_B22_MOBILE_SCHEMA } from "@shared/mobile-schema-current";
 
 const TABLES = new Map<string, (typeof MOBILE_SCHEMA.tables)[number]>(
   MOBILE_SCHEMA.tables.map(table => [table.table_name, table])
 );
 const ENUMS = new Set<string>(MOBILE_SCHEMA.enums.map(item => item.type_name));
+const CURRENT_METADATA_TABLES = new Set<string>(
+  SOURCE_B22_MOBILE_SCHEMA.tables.map(table => table.table_name)
+);
 
 const GUIDANCE: Record<SchemaDriftRemediationKey, SchemaDriftRunbookGuidance> =
   {
@@ -106,7 +110,10 @@ function knownTable(value: string): MobileTable | null {
 }
 
 function sourceAvailabilityIssue(value: string): SchemaDriftDiagnostic | null {
-  if (value === "Live source metadata inspection is unavailable") {
+  if (
+    value === "Live source metadata inspection is unavailable" ||
+    value === "Source metadata limit reached"
+  ) {
     return diagnostic(
       "LIVE_METADATA_UNAVAILABLE",
       capabilityGroup("source-availability"),
@@ -142,7 +149,10 @@ function sourceAvailabilityIssue(value: string): SchemaDriftDiagnostic | null {
   return null;
 }
 
-function tableIssue(value: string): SchemaDriftDiagnostic | null {
+function tableIssue(
+  value: string,
+  currentSource: boolean
+): SchemaDriftDiagnostic | null {
   const relation = /^([A-Za-z_][A-Za-z0-9_]*): (.+)$/.exec(value);
   if (!relation) return null;
   const table = knownTable(relation[1]!);
@@ -175,7 +185,10 @@ function tableIssue(value: string): SchemaDriftDiagnostic | null {
     );
   }
   if (detail === "RLS enabled differs from contract") {
-    const expected = TABLES.get(table)!.rls_enabled ? "Enabled" : "Disabled";
+    const contract = currentSource
+      ? SOURCE_B22_MOBILE_SCHEMA.tables.find(item => item.table_name === table)!
+      : TABLES.get(table)!;
+    const expected = contract.rls_enabled ? "Enabled" : "Disabled";
     return diagnostic(
       "TABLE_RLS_MISMATCH",
       tableGroup(table),
@@ -186,7 +199,10 @@ function tableIssue(value: string): SchemaDriftDiagnostic | null {
     );
   }
   if (detail === "RLS force setting differs from contract") {
-    const expected = TABLES.get(table)!.rls_forced ? "Forced" : "Not forced";
+    const contract = currentSource
+      ? SOURCE_B22_MOBILE_SCHEMA.tables.find(item => item.table_name === table)!
+      : TABLES.get(table)!;
+    const expected = contract.rls_forced ? "Forced" : "Not forced";
     return diagnostic(
       "TABLE_RLS_MISMATCH",
       tableGroup(table),
@@ -209,6 +225,26 @@ function tableMemberIssue(value: string): SchemaDriftDiagnostic | null {
   const detail = match[3]!;
   const captured = TABLES.get(table)!;
   const group = tableGroup(table);
+
+  if (detail === "unexpected constraint") {
+    return diagnostic(
+      "CONSTRAINT_METADATA_MISMATCH",
+      group,
+      "read",
+      "The live constraint inventory differs from captured metadata.",
+      "restore-schema-contract"
+    );
+  }
+
+  if (detail === "unexpected index") {
+    return diagnostic(
+      "INDEX_METADATA_MISMATCH",
+      group,
+      "read",
+      "The live index inventory differs from captured metadata.",
+      "restore-schema-contract"
+    );
+  }
 
   const column = captured.columns.find(item => item.name === member);
   if (column) {
@@ -332,7 +368,8 @@ function tableMemberIssue(value: string): SchemaDriftDiagnostic | null {
     if (
       /^index (?:uniqueness|constraint backing|definition) differs$/.test(
         detail
-      )
+      ) ||
+      detail === "index is not valid and ready"
     ) {
       return diagnostic(
         "INDEX_METADATA_MISMATCH",
@@ -357,7 +394,9 @@ function tableMemberIssue(value: string): SchemaDriftDiagnostic | null {
       );
     }
     if (
-      /^RLS policy (?:command or role|predicate|check) differs$/.test(detail)
+      /^RLS policy (?:command or role|command, role or permissiveness|predicate|check) differs$/.test(
+        detail
+      )
     ) {
       return diagnostic(
         "POLICY_METADATA_MISMATCH",
@@ -419,6 +458,15 @@ function capabilityTableGroup(value: string): SchemaDriftGroup | null {
 }
 
 function capabilityIssue(value: string): SchemaDriftDiagnostic | null {
+  if (value.startsWith("Private read boundary:")) {
+    return diagnostic(
+      "CAPABILITY_ACCESS_CONTRACT",
+      capabilityGroup("native-access"),
+      "read",
+      "A protected source read boundary differs from the reviewed runtime contract.",
+      "review-safe-access"
+    );
+  }
   if (
     value.includes("named operation is not executable by the admin runtime")
   ) {
@@ -500,14 +548,39 @@ function capabilityIssue(value: string): SchemaDriftDiagnostic | null {
   return null;
 }
 
-function mapIssue(value: unknown): SchemaDriftDiagnostic {
+function currentMetadataIssue(value: string): SchemaDriftDiagnostic | null {
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)?: /.exec(
+    value
+  );
+  if (
+    !match ||
+    TABLES.has(match[1]!) ||
+    !CURRENT_METADATA_TABLES.has(match[1]!)
+  )
+    return null;
+  // Keep the existing MobileTable DTO/data allowlist unchanged. Newly private
+  // catalog models receive only a generic sanitized metadata diagnostic.
+  return diagnostic(
+    "SCHEMA_INVENTORY_MISMATCH",
+    capabilityGroup("schema-metadata"),
+    "read",
+    "The selected current-source private metadata differs from its exact local contract.",
+    "restore-schema-contract"
+  );
+}
+
+function mapIssue(
+  value: unknown,
+  currentSource: boolean
+): SchemaDriftDiagnostic {
   const raw = typeof value === "string" ? value.trim() : "";
   return (
     sourceAvailabilityIssue(raw) ??
-    tableIssue(raw) ??
+    tableIssue(raw, currentSource) ??
     tableMemberIssue(raw) ??
     enumIssue(raw) ??
     capabilityIssue(raw) ??
+    currentMetadataIssue(raw) ??
     diagnostic(
       "UNRECOGNIZED_SOURCE_PARITY_ISSUE",
       capabilityGroup("schema-metadata"),
@@ -573,7 +646,11 @@ export function diagnoseSourceParity(
 ): SourceParityDiagnostics {
   const rawIssues = Array.isArray(status.issues) ? status.issues : [];
   const truncated = rawIssues.length > MAX_SCHEMA_DRIFT_DIAGNOSTICS;
-  const mapped = rawIssues.slice(0, MAX_SCHEMA_DRIFT_DIAGNOSTICS).map(mapIssue);
+  const currentSource =
+    status.capturedAt === SOURCE_B22_MOBILE_SCHEMA.capturedAt;
+  const mapped = rawIssues
+    .slice(0, MAX_SCHEMA_DRIFT_DIAGNOSTICS)
+    .map(value => mapIssue(value, currentSource));
   const issues = fallbackDiagnostics(status, mapped).slice(
     0,
     MAX_SCHEMA_DRIFT_DIAGNOSTICS

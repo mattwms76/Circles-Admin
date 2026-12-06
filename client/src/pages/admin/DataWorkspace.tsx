@@ -958,6 +958,12 @@ export function DataWorkspace({
       <WorkspaceDiagnosticsTabs
         data={data}
         schema={schema}
+        sourceAvailability={{
+          schemaState,
+          source: schema.source,
+          ready: schema.ready,
+          loadPending: pageState === "loading" || savedLoad !== null,
+        }}
         selectedTable={selectedTable}
         query={query}
         scope={scope}

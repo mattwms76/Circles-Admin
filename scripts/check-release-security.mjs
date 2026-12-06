@@ -187,8 +187,12 @@ expectIncludes(
 );
 for (const command of [
   "pnpm install --frozen-lockfile",
-  "pnpm check",
-  "pnpm test",
+  "pnpm check:all",
+  "pnpm test:all",
+  "pnpm check:db",
+  "pnpm test:db:safety",
+  "scripts/install-postgres17-ci.sh",
+  "scripts/rehearse-removal-hold.py",
   "pnpm format:check",
   "pnpm build",
   "pnpm audit --prod=false --json > pnpm-audit.json",

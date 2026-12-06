@@ -57,12 +57,32 @@ export function NativeActionEditor({
   const [role, setRole] = React.useState<"member" | "moderator">("member");
   const [resolution, setResolution] = React.useState<"keep" | "remove">("keep");
   const [moderationNote, setModerationNote] = React.useState("");
+  const [productValue, setProductValue] = React.useState(false);
   const [formError, setFormError] = React.useState("");
   const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const confirmationIdentity = JSON.stringify([
+    actor.operatorId ?? actor.id,
+    actor.id,
+    actor.role,
+    table,
+    scope,
+    action,
+    row,
+  ]);
+  const contextRef = React.useRef({ identity: confirmationIdentity, open });
+  contextRef.current = { identity: confirmationIdentity, open };
+  const mountedRef = React.useRef(true);
   const payloadRef = React.useRef<{
     signature: string;
     requestId: string;
   } | null>(null);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!open || !row || !action) return;
@@ -80,10 +100,15 @@ export function NativeActionEditor({
     setRole(stringValue(row, "role") === "moderator" ? "moderator" : "member");
     setResolution("keep");
     setModerationNote("");
+    setProductValue(
+      action === "user.verification"
+        ? row.operatorVerified === true
+        : row.paused === true
+    );
     setFormError("");
     setConfirmOpen(false);
     payloadRef.current = null;
-  }, [action, open, row, table, scope, actor.id]);
+  }, [action, open, row, table, scope, actor.id, actor.operatorId, actor.role]);
 
   if (!action || !row) return null;
 
@@ -93,7 +118,16 @@ export function NativeActionEditor({
   const rowId =
     positiveInteger(row.id) ||
     (table === "profiles" ? positiveInteger(row.userId) : "");
-  const targetUserId = positiveInteger(row.userId);
+  // Users directory rows expose the account as id; membership rows expose
+  // their own id separately from the member's userId. Never interchange them.
+  const targetUserId =
+    action === "user.suspend" ||
+    action === "user.unsuspend" ||
+    action === "user.verification"
+      ? table === "users"
+        ? positiveInteger(row.id)
+        : ""
+      : positiveInteger(row.userId);
   const circleId =
     positiveInteger(row.circleId) || (table === "circles" ? rowId : "");
   const sourceStatus = stringValue(row, "status");
@@ -107,6 +141,7 @@ export function NativeActionEditor({
       [
         "circle.home",
         "circle.pin",
+        "circle.pause",
         "membership.approve",
         "membership.role",
         "membership.remove",
@@ -182,10 +217,23 @@ export function NativeActionEditor({
     if (action === "stream.forceEnd" && sourceStatus !== "live")
       return "Only a source stream with status live can be force-ended.";
     if (
-      (action === "user.suspend" || action === "user.unsuspend") &&
+      (action === "user.suspend" ||
+        action === "user.unsuspend" ||
+        action === "user.verification") &&
       !targetUserId
     )
       return "This returned row has no valid account ID.";
+    if (action === "user.verification") {
+      if (typeof row?.operatorVerified !== "boolean")
+        return "The operator-approved badge state is unavailable on this source.";
+      if (targetUserId === actor.id)
+        return "You cannot approve your own operator badge.";
+    }
+    if (
+      action === "circle.pause" &&
+      (table !== "circles" || typeof row?.paused !== "boolean")
+    )
+      return "The circle activity state is unavailable on this source.";
     return "";
   }
 
@@ -228,6 +276,15 @@ export function NativeActionEditor({
       case "user.suspend":
       case "user.unsuspend":
         return { type: action, userId: targetUserId, note };
+      case "user.verification":
+        return {
+          type: action,
+          userId: targetUserId,
+          value: productValue,
+          note,
+        };
+      case "circle.pause":
+        return { type: action, circleId, value: productValue, note };
       default:
         throw new Error("No native source action is selected.");
     }
@@ -240,7 +297,16 @@ export function NativeActionEditor({
     if (!error) setConfirmOpen(true);
   }
 
+  function changeConfirmationOpen(nextOpen: boolean) {
+    if (
+      mountedRef.current &&
+      contextRef.current.identity === confirmationIdentity
+    )
+      setConfirmOpen(nextOpen);
+  }
+
   async function confirm(reason: string) {
+    const confirmationContext = contextRef.current;
     const sourceAction = buildAction(reason);
     const signature = JSON.stringify(sourceAction);
     const requestId =
@@ -249,6 +315,12 @@ export function NativeActionEditor({
         : crypto.randomUUID();
     payloadRef.current = { signature, requestId };
     await onApply(sourceAction, requestId);
+    if (
+      !mountedRef.current ||
+      !contextRef.current.open ||
+      contextRef.current.identity !== confirmationContext.identity
+    )
+      return;
     onOpenChange(false);
   }
 
@@ -263,7 +335,13 @@ export function NativeActionEditor({
           ? "This suspends the member. Their live streams end and their open reports are closed as actioned. You will be asked to re-verify first."
           : action === "post.takedown"
             ? "This hides the post everywhere while keeping the row as safety evidence, and closes open reports on it as actioned. You will be asked to re-verify first."
-            : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
+            : action === "user.verification"
+              ? "This changes only the public operator-approved badge, not authentication, KYC, age or roles. The source independently checks current authority and refuses self-approval. You will be asked to re-verify first."
+              : action === "circle.pause"
+                ? productValue
+                  ? "This blocks new posts, comments and live activity in this circle and ends its current source streams. Authorized reads and membership remain. Provider room cleanup is best effort after commit. You will be asked to re-verify first."
+                  : "This allows new circle activity again, subject to existing permissions and platform controls. Ended streams and removed content do not return. You will be asked to re-verify first."
+                : "This source-backed action is independently authorized by the backend for the exact row, scope, and current operator.";
 
   return (
     <>
@@ -285,6 +363,31 @@ export function NativeActionEditor({
             not grant native circle authority.
           </div>
           <form onSubmit={beginConfirmation}>
+            {action === "user.verification" || action === "circle.pause" ? (
+              <label className="field">
+                <span className="field-label">
+                  {action === "user.verification"
+                    ? "Operator-approved badge"
+                    : "Circle activity"}
+                </span>
+                <select
+                  className="input"
+                  value={String(productValue)}
+                  onChange={event =>
+                    setProductValue(event.target.value === "true")
+                  }
+                >
+                  <option value="false">
+                    {action === "user.verification" ? "No badge" : "Active"}
+                  </option>
+                  <option value="true">
+                    {action === "user.verification"
+                      ? "Operator-approved badge"
+                      : "Paused"}
+                  </option>
+                </select>
+              </label>
+            ) : null}
             {action === "profile.correct" ? (
               <>
                 <label className="field">
@@ -486,8 +589,9 @@ export function NativeActionEditor({
       </Dialog>
       {action === "moderation.resolve" ? (
         <ModerationConfirmationDialog
+          key={confirmationIdentity}
           open={confirmOpen}
-          onOpenChange={setConfirmOpen}
+          onOpenChange={changeConfirmationOpen}
           description={confirmationDescription}
           note={moderationNote.trim()}
           remove={resolution === "remove"}
@@ -496,8 +600,9 @@ export function NativeActionEditor({
         />
       ) : (
         <ConfirmDialog
+          key={confirmationIdentity}
           open={confirmOpen}
-          onOpenChange={setConfirmOpen}
+          onOpenChange={changeConfirmationOpen}
           title={`Confirm ${actionLabel(action).toLowerCase()}?`}
           description={confirmationDescription}
           confirmLabel="Apply source action"

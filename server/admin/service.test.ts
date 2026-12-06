@@ -121,13 +121,19 @@ describe("admin action transactions", () => {
     }
   );
 
-  it("allows branding-only settings updates after locking and normalizing the existing row", async () => {
+  it("allows branding-only settings updates after locking and comparing the valid raw row", async () => {
     const { pool, client } = poolFor(sql => {
       if (sql.includes("FROM circles_admin.operators WHERE id"))
         return liveActor();
       if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("SELECT value FROM circles_admin.settings"))
-        return [{ value: settings }];
+      if (sql.includes("FROM circles_admin.settings"))
+        return [
+          {
+            value: settings,
+            max_upload_text: "20",
+            report_threshold_text: "3",
+          },
+        ];
       return [];
     });
     const result = await executeAdminAction(
@@ -145,7 +151,7 @@ describe("admin action transactions", () => {
     expect(
       client.calls.some(call =>
         call.sql.includes(
-          "SELECT value FROM circles_admin.settings WHERE singleton = true FOR UPDATE"
+          "value->>'maxUploadMb' AS max_upload_text, value->>'reportThreshold' AS report_threshold_text FROM circles_admin.settings WHERE singleton = true LIMIT 1 FOR UPDATE"
         )
       )
     ).toBe(true);
@@ -156,7 +162,7 @@ describe("admin action transactions", () => {
     ).toBe(true);
   });
 
-  it("rejects feature and report-threshold changes even when legacy enforcement is true", async () => {
+  it("requires independent rollout or fresh threshold authority despite legacy enforcement", async () => {
     for (const value of [
       { ...settings, maintenanceMode: true },
       { ...settings, reportThreshold: 4 },
@@ -165,8 +171,14 @@ describe("admin action transactions", () => {
         if (sql.includes("FROM circles_admin.operators WHERE id"))
           return liveActor();
         if (sql.includes("FROM circles_admin.audit")) return [];
-        if (sql.includes("SELECT value FROM circles_admin.settings"))
-          return [{ value: settings }];
+        if (sql.includes("FROM circles_admin.settings"))
+          return [
+            {
+              value: settings,
+              max_upload_text: "20",
+              report_threshold_text: "3",
+            },
+          ];
         return [];
       });
       await expect(
@@ -181,7 +193,9 @@ describe("admin action transactions", () => {
           requestId(),
           true
         )
-      ).rejects.toMatchObject({ status: 409 });
+      ).rejects.toMatchObject({
+        status: value.reportThreshold === 4 ? 401 : 409,
+      });
       expect(
         client.calls.some(call =>
           call.sql.includes("INSERT INTO circles_admin.settings")
@@ -380,7 +394,13 @@ describe("admin-local snapshot projection", () => {
       }
       if (sql.includes("FROM circles_admin.audit")) return [];
       if (sql.includes("FROM circles_admin.settings"))
-        return [{ value: settings }];
+        return [
+          {
+            value: settings,
+            max_upload_text: "20",
+            report_threshold_text: "3",
+          },
+        ];
       return [];
     });
     const snapshot = await loadAdminSnapshot(pool, actor);
@@ -428,9 +448,9 @@ describe("admin-local snapshot projection", () => {
     ]);
     expect(client.calls[0]?.sql).toBe("BEGIN ISOLATION LEVEL READ COMMITTED");
     expect(client.calls.at(-1)?.sql).toBe("COMMIT");
-    expect(client.calls.some(call => call.sql.includes("circles_app"))).toBe(
-      false
-    );
+    expect(
+      client.calls.some(call => /(?:FROM|JOIN)\s+circles_app\./i.test(call.sql))
+    ).toBe(false);
     expect(
       client.calls.some(
         call =>
@@ -474,9 +494,9 @@ describe("admin-local snapshot projection", () => {
       readReady: false,
       writesReady: false,
     });
-    expect(client.calls.some(call => call.sql.includes("circles_app"))).toBe(
-      false
-    );
+    expect(
+      client.calls.some(call => /(?:FROM|JOIN)\s+circles_app\./i.test(call.sql))
+    ).toBe(false);
   });
 
   it("returns moderator audit summaries with identity, target ID, and note redacted in SQL", async () => {
@@ -572,7 +592,13 @@ describe("admin-local snapshot projection", () => {
         ];
       }
       if (sql.includes("FROM circles_admin.settings"))
-        return [{ value: settings }];
+        return [
+          {
+            value: settings,
+            max_upload_text: "20",
+            report_threshold_text: "3",
+          },
+        ];
       return [];
     });
 
@@ -767,8 +793,14 @@ describe("admin action serialization retry and idempotent replay", () => {
       }
       if (sql.includes("status = 'active'")) return liveActor("admin");
       if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("SELECT value FROM circles_admin.settings"))
-        return [{ value: settings }];
+      if (sql.includes("FROM circles_admin.settings"))
+        return [
+          {
+            value: settings,
+            max_upload_text: "20",
+            report_threshold_text: "3",
+          },
+        ];
       return [];
     });
     const result = await executeAdminAction(
@@ -783,49 +815,49 @@ describe("admin action serialization retry and idempotent replay", () => {
   });
 
   it("returns the recorded result when a concurrent duplicate commits first", async () => {
-    const { pool } = poolFor(sql => {
+    const first = poolFor(sql => {
       if (sql.includes("BEGIN")) return [];
       if (sql.includes("status = 'active'")) return liveActor("admin");
       if (sql.includes("FROM circles_admin.audit")) return [];
-      if (sql.includes("SELECT value FROM circles_admin.settings"))
-        return [{ value: settings }];
+      if (sql.includes("FROM circles_admin.settings"))
+        return [
+          {
+            value: settings,
+            max_upload_text: "20",
+            report_threshold_text: "3",
+          },
+        ];
       if (sql.includes("INSERT INTO circles_admin.audit")) {
-        throw Object.assign(new Error("duplicate key"), { code: "23505" });
+        throw Object.assign(new Error("duplicate key"), {
+          code: "23505",
+          constraint: "audit_actor_operator_id_request_id_key",
+        });
       }
       return [];
     });
-    // The wrapper re-reads the audit row after the duplicate-key error.
-    const replayPool: AdminTransactionalPool = {
-      connect: async () => {
-        const client = await pool.connect();
-        return {
-          ...client,
-          query: async (sql: string, values?: readonly unknown[]) => {
-            if (
-              sql.includes("FROM circles_admin.audit") &&
-              sql.includes("LIMIT 1")
-            ) {
-              // A genuine replay stores the digest of the original payload; the
-              // service refuses a replay whose digest differs.
-              return {
-                rows: [
-                  {
-                    action: "settings.update",
-                    target_id: "settings",
-                    request_digest: createHash("sha256")
-                      .update(JSON.stringify(stableForTest(action)), "utf8")
-                      .digest("hex"),
-                  },
-                ],
-              } as never;
-            }
-            return client.query(sql, values);
+    const recovery = poolFor(sql => {
+      if (sql.includes("status = 'active'")) return liveActor("admin");
+      if (sql.includes("FROM circles_admin.audit")) {
+        return [
+          {
+            action: action.type,
+            target_id: "settings",
+            request_digest: createHash("sha256")
+              .update(JSON.stringify(stableForTest(action)), "utf8")
+              .digest("hex"),
           },
-          release: client.release,
-        } as AdminTransactionClient;
-      },
-      query: (...args) => pool.query(...args),
-    } as AdminTransactionalPool;
+        ];
+      }
+      return [];
+    });
+    let connections = 0;
+    // The initial lookup is empty. Only the separately acquired recovery client
+    // sees the winner, after the first client's mutation and audit error.
+    const replayPool: AdminTransactionalPool = {
+      connect: async () =>
+        connections++ === 0 ? first.client : recovery.client,
+      query: first.pool.query.bind(first.pool),
+    };
 
     const result = await executeAdminAction(
       replayPool,
@@ -838,6 +870,16 @@ describe("admin action serialization retry and idempotent replay", () => {
       idempotent: true,
       action: "settings.update",
     });
+    expect(connections).toBe(2);
+    expect(
+      first.client.calls.some(call =>
+        call.sql.includes("INSERT INTO circles_admin.audit")
+      )
+    ).toBe(true);
+    expect(first.client.calls.at(-1)?.sql).toBe("ROLLBACK");
+    expect(first.client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+    expect(recovery.client.calls.at(-1)?.sql).toBe("COMMIT");
+    expect(first.client.released && recovery.client.released).toBe(true);
   });
 });
 

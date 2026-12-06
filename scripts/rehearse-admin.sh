@@ -4,7 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_BOUND_NATIVE="${REHEARSE_APP_BOUND_NATIVE:-0}"
 PG17_BIN="/home/ubuntu/.cache/circles-pg17/root/usr/lib/postgresql/17/bin"
-APPROVED_BUNDLE_SHA256="db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5"
+# Baseline 87a2ac8 source pin for SYNTHETIC testing only. This is NOT the historical
+# approved db5ba7c... payload and grants no permission to install/reinstall live.
+SOURCE_BUNDLE_SHA256="78bb368e9982ea408abd7e7410f26ec7d12353afacb5219585ff70b718d76f6a"
 
 if [[ "$APP_BOUND_NATIVE" != "0" && "$APP_BOUND_NATIVE" != "1" ]]; then
   echo "REHEARSE_APP_BOUND_NATIVE must be 0 or 1" >&2
@@ -34,20 +36,20 @@ if [[ "$APP_BOUND_NATIVE" == "1" ]]; then
     exit 64
   }
   BUNDLE_HASH="$(sha256sum "$ROOT/integration/circles-admin-security-install.sql" | awk '{print $1}')"
-  [[ "$BUNDLE_HASH" == "$APPROVED_BUNDLE_SHA256" ]] || {
-    echo "Approved immutable installer hash differs; refusing app-bound fixture rehearsal" >&2
+  [[ "$BUNDLE_HASH" == "$SOURCE_BUNDLE_SHA256" ]] || {
+    echo "Pinned source installer hash differs; refusing app-bound fixture rehearsal pending review" >&2
     exit 65
   }
 fi
 
+source "$ROOT/scripts/rehearsal-shell-cleanup.sh"
+CLUSTER=""
+rehearsal_install_cleanup_traps rehearsal_cleanup_cluster
 CLUSTER="$(mktemp -d /tmp/circles-admin-rehearsal.XXXXXX)"
-cleanup() {
-  timeout 30s "$BIN/pg_ctl" -D "$CLUSTER/data" -m immediate stop >/dev/null 2>&1 || true
-  rm -rf "$CLUSTER"
-}
-trap cleanup EXIT
+rehearsal_register_cluster
 
 timeout 30s "$BIN/initdb" -D "$CLUSTER/data" -U fixture_superuser --auth=trust --no-locale --encoding=UTF8 >/dev/null
+REHEARSAL_START_ATTEMPTED=1
 timeout 30s "$BIN/pg_ctl" -D "$CLUSTER/data" -l "$CLUSTER/server.log" -o "-k $CLUSTER -p 55439 -c listen_addresses=" start >/dev/null
 timeout 30s "$BIN/psql" -X -h "$CLUSTER" -p 55439 -U fixture_superuser -d postgres -v ON_ERROR_STOP=1 -q \
   -c 'CREATE ROLE postgres LOGIN NOSUPERUSER CREATEROLE BYPASSRLS INHERIT; ALTER DATABASE postgres OWNER TO postgres; GRANT pg_read_all_stats TO postgres;'
@@ -73,9 +75,14 @@ if [[ "${REHEARSE_LEGACY_REPORT_RETIREMENT:-0}" == "1" ]]; then
 fi
 
 if [[ "$APP_BOUND_NATIVE" == "1" ]]; then
-  # Fixture-only successor rehearsal: immutable approved bundle, then exactly 004.
+  # Fixture-only successor rehearsal: immutable baseline bundle, then exactly 004.
   run_psql -q -f "$ROOT/integration/circles-admin-security-install.sql" >/dev/null
   run_psql -q -f "$ROOT/integration/prepared-security-20261027/004_native_application_binding.sql" >/dev/null
+  # Current durable-session reads require 0012's narrow source-identity lookup;
+  # its covering index requires 0004. Keep all existing artifacts separate.
+  run_psql -q -f "$ROOT/drizzle/migrations/0004_admin_review_handoffs.sql" >/dev/null
+  run_psql -q -f "$ROOT/drizzle/migrations/0009_admin_review_assignment.sql" >/dev/null
+  run_psql -q -f "$ROOT/drizzle/migrations/0012_admin_source_identity_boundary.sql" >/dev/null
   # Local-only source alignment: stage exactly four current MOBILE_SCHEMA child
   # indexes in this Unix-socket fixture, never through an applied-live history.
   run_rehearsal scripts/rehearse-source-mobile-child-index-stage.ts
@@ -116,7 +123,7 @@ if [[ "${REHEARSE_FEATURE_READER:-0}" == "1" ]]; then
   run_rehearsal scripts/rehearse-feature-reader.ts
 fi
 if [[ "${REHEARSE_ADMIN_ENHANCEMENTS:-0}" == "1" ]]; then
-  run_psql -q -f "$ROOT/drizzle/migrations/0004_admin_review_handoffs.sql" >/dev/null
+  # Handoff/assignment/identity prerequisites were installed before core probes.
   run_rehearsal scripts/rehearse-review-handoffs.ts
   run_rehearsal scripts/rehearse-admin-enhancements.ts
 fi

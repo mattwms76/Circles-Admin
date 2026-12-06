@@ -126,6 +126,14 @@ function store(identity: SavedViewIdentity, savedView = view) {
   expect(writeSavedViews(identity, [savedView])).toMatchObject({ ok: true });
 }
 
+async function readyLoadButton() {
+  const button = screen.getByRole("button", {
+    name: "Load",
+  }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
@@ -148,7 +156,7 @@ describe("saved-view live revalidation integration", () => {
     );
 
     render(workspace(liveWorkspace()));
-    await user.click(screen.getByRole("button", { name: "Load" }));
+    await user.click(await readyLoadButton());
     await screen.findByText("Saved canonical circle");
     const searchableCall = fetchStub.mock.calls.find(([path]) =>
       String(path).startsWith("/api/admin/data?")
@@ -178,7 +186,7 @@ describe("saved-view live revalidation integration", () => {
       JSON.stringify([aggregateView])
     );
     render(workspace(liveWorkspace()));
-    await user.click(screen.getByRole("button", { name: "Load" }));
+    await user.click(await readyLoadButton());
     await screen.findByText("comment");
     const aggregateCall = aggregateFetch.mock.calls.find(([path]) =>
       String(path).startsWith("/api/admin/data?")
@@ -201,9 +209,17 @@ describe("saved-view live revalidation integration", () => {
     store(liveIdentity);
 
     render(workspace(liveWorkspace()));
-    await user.click(screen.getByRole("button", { name: "Load" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("live source readiness is unavailable");
+    const button = screen.getByRole("button", {
+      name: "Load",
+    }) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(button.disabled).toBe(true);
+      expect(
+        document.getElementById(button.getAttribute("aria-describedby") ?? "")
+          ?.textContent
+      ).toContain("Live source readiness is unavailable");
+    });
+    await user.click(button);
     expect(
       fetchStub.mock.calls.some(([path]) =>
         String(path).startsWith("/api/admin/data?")
@@ -219,7 +235,7 @@ describe("saved-view live revalidation integration", () => {
     store(liveIdentity);
 
     render(workspace(liveWorkspace()));
-    await user.click(screen.getByRole("button", { name: "Load" }));
+    await user.click(await readyLoadButton());
 
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
@@ -249,7 +265,7 @@ describe("saved-view live revalidation integration", () => {
     store(liveIdentity);
 
     render(workspace(liveWorkspace()));
-    await user.click(screen.getByRole("button", { name: "Load" }));
+    await user.click(await readyLoadButton());
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Live source access was denied.");
@@ -265,7 +281,7 @@ describe("saved-view live revalidation integration", () => {
     store(liveIdentity);
 
     const rendered = render(workspace(data));
-    await user.click(screen.getByRole("button", { name: "Load" }));
+    await user.click(await readyLoadButton());
     await waitFor(() => {
       expect(fetchStub).toHaveBeenCalledWith(
         expect.stringContaining("/api/admin/data?"),

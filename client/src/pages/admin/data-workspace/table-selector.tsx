@@ -43,7 +43,11 @@ export function TableSelector({
           <p>Classification is policy-controlled.</p>
         </div>
       </div>
-      <div className="parity-table-list" role="list">
+      <div
+        className="parity-table-list"
+        role="group"
+        aria-label="Captured source tables"
+      >
         {TABLES.map(table => {
           const name = table.table_name as MobileTable;
           const itemPolicy = policyFor(schema, name);

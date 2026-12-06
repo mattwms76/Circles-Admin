@@ -228,24 +228,20 @@ function teamItem(row: Row): AdminOperator {
 }
 
 /**
- * Source tables an audit target kind can name, with the column type of their id.
+ * Source tables an audit target kind can name.
  * Only kinds with a real console surface are listed; the rest report no
  * existence either way.
  */
-const AUDIT_TARGET_TABLES: Record<
-  string,
-  { table: string; cast: "integer" | "uuid" }
-> = {
-  user: { table: "circles_app.users", cast: "integer" },
-  circle: { table: "circles_app.circles", cast: "integer" },
-  post: { table: "circles_app.posts", cast: "integer" },
-  report: { table: "circles_app.reports", cast: "integer" },
-  stream: { table: "circles_app.streams", cast: "integer" },
+const AUDIT_TARGET_TABLES: Record<string, { table: string }> = {
+  user: { table: "circles_app.users" },
+  circle: { table: "circles_app.circles" },
+  post: { table: "circles_app.posts" },
+  report: { table: "circles_app.reports" },
+  stream: { table: "circles_app.streams" },
   moderation_case: {
     table: 'circles_app."moderationCases"',
-    cast: "integer",
   },
-  operator: { table: "circles_admin.operators", cast: "uuid" },
+  operator: { table: "circles_admin.operators" },
 };
 
 /**
@@ -259,20 +255,19 @@ async function auditTargetExistence(
   client: AdminQueryClient,
   entries: AuditEntry[]
 ): Promise<Map<string, boolean>> {
-  const byKind = new Map<string, { ids: string[] }>();
+  const byKind = new Map<string, string[]>();
   for (const entry of entries) {
     if (!AUDIT_TARGET_TABLES[entry.target] || !entry.targetId) continue;
-    const bucket = byKind.get(entry.target) ?? { ids: [] };
-    bucket.ids.push(entry.targetId);
-    byKind.set(entry.target, bucket);
+    const ids = byKind.get(entry.target) ?? [];
+    ids.push(entry.targetId);
+    byKind.set(entry.target, ids);
   }
 
   const found = new Map<string, boolean>();
-  for (const [kind, { ids }] of byKind) {
+  for (const [kind, ids] of byKind) {
     const target = AUDIT_TARGET_TABLES[kind]!;
     // Ids arrive as strings from a varchar column; a non-numeric id for an
     // integer key simply matches nothing rather than failing the page.
-    const cast = target.cast;
     const present = await rows(
       client,
       `SELECT id::text AS id FROM ${target.table} WHERE id::text = ANY($1::text[])`,
@@ -280,7 +275,6 @@ async function auditTargetExistence(
     );
     const existing = new Set(present.map(row => text(row.id)));
     for (const id of ids) found.set(`${kind}:${id}`, existing.has(id));
-    void cast;
   }
   return found;
 }

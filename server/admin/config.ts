@@ -2,6 +2,10 @@ import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { PoolConfig } from "pg";
+import type {
+  FeatureSettingsAcceptance,
+  FeatureSettingsRequirements,
+} from "./feature-settings-readiness";
 
 export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1_000;
 export const ADMIN_POOL_MAX = 5;
@@ -286,4 +290,61 @@ export function isAdminEnforcementReady(
   env: Environment = process.env
 ): boolean {
   return env.CIRCLES_ADMIN_ENFORCEMENT_READY === "true";
+}
+
+/**
+ * Server-only review inputs, supplied separately by the authorized deployment
+ * review mechanism. Presence is not acceptance: the fresh readiness helper
+ * validates exact receipt/independently verified target identity and metadata.
+ * No receipt exists in this delivery; absent/malformed inputs remain unaccepted.
+ * Never source these values from requests, browser config or fixture evidence.
+ */
+export function getFeatureSettingsRequirements(
+  env: Environment = process.env
+): FeatureSettingsRequirements {
+  let acceptance: FeatureSettingsAcceptance | null = null;
+  const raw = env.CIRCLES_ADMIN_FEATURE_SETTINGS_REVIEWED_RECEIPT_JSON;
+  if (raw && raw.length <= 4096) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      const keys = [
+        "contract",
+        "sourceManifestSha256",
+        "consumerArtifactSha256",
+        "deploymentId",
+        "acceptedAt",
+        "admissionSemantics",
+        "externalStorageSemantics",
+      ];
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed) &&
+        Object.keys(parsed).length === keys.length &&
+        keys.every(
+          key => typeof (parsed as Record<string, unknown>)[key] === "string"
+        )
+      ) {
+        // Semantic verification belongs to featureSettingsAcceptanceIssues.
+        acceptance = parsed as FeatureSettingsAcceptance;
+      }
+    } catch {
+      // Invalid review configuration cannot turn on feature writes.
+    }
+  }
+  const sourceManifestSha256 =
+    env.CIRCLES_ADMIN_FEATURE_SETTINGS_VERIFIED_SOURCE_MANIFEST_SHA256;
+  const consumerArtifactSha256 =
+    env.CIRCLES_ADMIN_FEATURE_SETTINGS_VERIFIED_CONSUMER_ARTIFACT_SHA256;
+  const deploymentId =
+    env.CIRCLES_ADMIN_FEATURE_SETTINGS_VERIFIED_DEPLOYMENT_ID;
+  const expected =
+    sourceManifestSha256 && consumerArtifactSha256 && deploymentId
+      ? { sourceManifestSha256, consumerArtifactSha256, deploymentId }
+      : null;
+  return {
+    enabled: env.CIRCLES_ADMIN_FEATURE_SETTINGS_ENABLED,
+    acceptance,
+    expected,
+  };
 }

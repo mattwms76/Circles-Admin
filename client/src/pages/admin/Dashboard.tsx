@@ -35,6 +35,10 @@ import type { SystemPosture } from "@shared/posture";
 import type { AdminReport, AdminSnapshot, AnalyticsPoint } from "@shared/admin";
 import { downloadCsv } from "@/admin/demo";
 import { ChartDataDisclosure } from "@/admin/ChartDataDisclosure";
+import {
+  RetainedMetricsPanel,
+  type RetainedMetricsLoader,
+} from "./RetainedMetricsPanel";
 const num = (n: number) =>
   new Intl.NumberFormat("en", {
     notation: n >= 100000 ? "compact" : "standard",
@@ -176,9 +180,14 @@ export function TrendChart({
 export default function Dashboard({
   data,
   analyticsOnly = false,
+  retainedMetricsLoader,
+  retainedMetricsAccountKey,
 }: {
   data: AdminSnapshot;
   analyticsOnly?: boolean;
+  retainedMetricsLoader?: RetainedMetricsLoader;
+  /** Nonsecret account/session epoch from useAdmin; never a raw session fingerprint. */
+  retainedMetricsAccountKey?: string;
 }) {
   const [days, setDays] = useState(30);
   const [metric, setMetric] = useState<"users" | "posts" | "engagement">(
@@ -217,6 +226,12 @@ export default function Dashboard({
   const [postureError, setPostureError] = React.useState("");
   const [postureLoading, setPostureLoading] = React.useState(false);
   const isLiveWorkspace = data.connection.mode === "live";
+  const retainedPanel = isLiveWorkspace ? (
+    <RetainedMetricsPanel
+      key={`${retainedMetricsAccountKey ?? "not-integrated"}:${data.actor.operatorId ?? data.actor.id}:${data.actor.openId}:${data.actor.role}`}
+      load={retainedMetricsAccountKey ? retainedMetricsLoader : undefined}
+    />
+  ) : null;
   React.useEffect(() => {
     // Posture is a live-deployment concern. Demo has no real database, so asking
     // would produce a permanent "unknown" that trains operators to ignore it.
@@ -289,6 +304,7 @@ export default function Dashboard({
             </Link>
           </div>
         </section>
+        {retainedPanel}
         <div className="dashboard-foot">
           <span>
             <ShieldCheck size={11} /> Control-plane access and scoped source
@@ -298,7 +314,7 @@ export default function Dashboard({
       </>
     );
   }
-  if (!data.totals) return null;
+  if (!data.totals) return retainedPanel;
   const totals = data.totals;
   return (
     <>
@@ -340,6 +356,7 @@ export default function Dashboard({
         />
       ) : null}
       {isLiveWorkspace ? <ModerationTrend /> : null}
+      {retainedPanel}
       <div className="metric-grid">
         <Metric
           label={analyticsOnly ? "Member records" : "Total users"}

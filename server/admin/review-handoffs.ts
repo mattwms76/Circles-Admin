@@ -11,7 +11,7 @@ import {
   enhancementTransaction,
   requireEnhancementActor,
 } from "./enhancement-auth";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { AdminServiceError } from "./service";
 import type {
   AdminIdentity,
@@ -20,6 +20,19 @@ import type {
 } from "./types";
 
 const SOURCE_INT_MAX = 2_147_483_647;
+
+// Structural extensions until the parent integrates the shared DTO descriptor.
+// These are ordinary checked types, not casts hiding a missing shared contract.
+export type ReviewHandoffOrigin = "legacy" | "self" | "assigned";
+export type OriginReviewHandoffItem = ReviewHandoffItem & {
+  claimOrigin: ReviewHandoffOrigin | null;
+};
+type OriginListResponse = Omit<ReviewHandoffListResponse, "items"> & {
+  items: OriginReviewHandoffItem[];
+};
+type OriginUpdateResponse = Omit<ReviewHandoffUpdateResponse, "item"> & {
+  item: OriginReviewHandoffItem;
+};
 
 type ParsedListInput = {
   circleId: number;
@@ -37,8 +50,15 @@ type CircleAuthority = {
   sourceUserId: number;
 };
 
+type ReviewAuthority = CircleAuthority & {
+  operatorId: string;
+  name: string;
+  role: string;
+};
+
 type PgConcurrencyError = {
   code?: unknown;
+  constraint?: unknown;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -160,18 +180,35 @@ export async function checkReviewHandoffStorage(
        WHERE namespace.nspname = 'circles_admin'
          AND relation.relname = 'review_handoffs'
          AND relation.relkind = 'r'
+         AND pg_get_userbyid(relation.relowner) = 'postgres'
+         AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles owner_role
+           WHERE owner_role.oid = relation.relowner AND NOT owner_role.rolsuper
+             AND owner_role.rolcreaterole AND owner_role.rolbypassrls)
          AND (SELECT count(*) FROM pg_catalog.pg_attribute attribute
-              WHERE attribute.attrelid = relation.oid AND attribute.attnum > 0 AND NOT attribute.attisdropped) = 4
+              WHERE attribute.attrelid = relation.oid AND attribute.attnum > 0 AND NOT attribute.attisdropped) = 5
          AND NOT EXISTS (
-           SELECT 1 FROM (VALUES ('case_id',23),('circle_id',23),('assignee_operator_id',2950),('claimed_at',1184)) expected(name,type_oid)
+           SELECT 1 FROM (VALUES ('case_id',23),('circle_id',23),('assignee_operator_id',2950),('claimed_at',1184),('claim_origin',25)) expected(name,type_oid)
            LEFT JOIN pg_catalog.pg_attribute attribute ON attribute.attrelid = relation.oid AND attribute.attname = expected.name AND NOT attribute.attisdropped
-           WHERE attribute.attnum IS NULL OR attribute.atttypid <> expected.type_oid OR NOT attribute.attnotnull
+           WHERE attribute.attnum IS NULL OR attribute.atttypid <> expected.type_oid OR NOT attribute.attnotnull OR attribute.atttypmod <> -1
+              OR attribute.attidentity <> '' OR attribute.attgenerated <> ''
+              OR attribute.attacl IS NOT NULL
          )
          AND EXISTS (SELECT 1 FROM pg_catalog.pg_attrdef defaults
            JOIN pg_catalog.pg_attribute attribute ON attribute.attrelid = defaults.adrelid AND attribute.attnum = defaults.adnum
            WHERE defaults.adrelid = relation.oid AND attribute.attname = 'claimed_at' AND pg_get_expr(defaults.adbin,defaults.adrelid) = 'now()')
+         AND (SELECT count(*) FROM pg_catalog.pg_attrdef defaults WHERE defaults.adrelid = relation.oid) = 2
+         AND EXISTS (SELECT 1 FROM pg_catalog.pg_attrdef defaults
+           JOIN pg_catalog.pg_attribute attribute ON attribute.attrelid = defaults.adrelid AND attribute.attnum = defaults.adnum
+           WHERE defaults.adrelid = relation.oid AND attribute.attname = 'claim_origin'
+             AND pg_get_expr(defaults.adbin,defaults.adrelid) = '''legacy''::text')
+         AND (SELECT count(*) FROM pg_catalog.pg_constraint constraint_row WHERE constraint_row.conrelid = relation.oid) = 5
+         AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint origin_check
+           WHERE origin_check.conrelid = relation.oid AND origin_check.conname = 'review_handoffs_claim_origin_check'
+             AND origin_check.contype = 'c' AND origin_check.convalidated AND NOT origin_check.connoinherit
+             AND pg_get_expr(origin_check.conbin, origin_check.conrelid) =
+               '(claim_origin = ANY (ARRAY[''legacy''::text, ''self''::text, ''assigned''::text]))')
          AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint primary_key
-           WHERE primary_key.conrelid = relation.oid AND primary_key.contype = 'p'
+           WHERE primary_key.conrelid = relation.oid AND primary_key.contype = 'p' AND primary_key.convalidated AND NOT primary_key.condeferrable
              AND primary_key.conkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = relation.oid AND attname = 'case_id')])
          AND (SELECT count(*) FROM pg_catalog.pg_constraint fk WHERE fk.conrelid = relation.oid AND fk.contype = 'f') = 3
          AND NOT EXISTS (
@@ -180,7 +217,8 @@ export async function checkReviewHandoffStorage(
              SELECT 1 FROM pg_catalog.pg_constraint fk
              JOIN pg_catalog.pg_class target ON target.oid = fk.confrelid
              JOIN pg_catalog.pg_namespace target_schema ON target_schema.oid = target.relnamespace
-             WHERE fk.conrelid = relation.oid AND fk.contype = 'f' AND fk.confdeltype = 'c'
+             WHERE fk.conrelid = relation.oid AND fk.contype = 'f' AND fk.confdeltype = 'c' AND fk.confupdtype = 'a' AND fk.confmatchtype = 's'
+               AND fk.convalidated AND NOT fk.condeferrable
                AND target_schema.nspname = expected.schema_name AND target.relname = expected.table_name
                AND fk.conkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = relation.oid AND attname = expected.column_name)]
                AND fk.confkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = target.oid AND attname = 'id')]
@@ -209,6 +247,11 @@ export async function checkReviewHandoffStorage(
               OR (expected.check_expression IS NOT NULL
                   AND pg_catalog.pg_get_expr(policy.polwithcheck, relation.oid) IS DISTINCT FROM expected.check_expression)
          )
+         AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(relation.relacl, acldefault('r', relation.relowner))) table_acl
+           WHERE table_acl.grantee <> relation.relowner AND (
+             table_acl.grantee <> 'circles_admin_runtime'::regrole::oid
+             OR table_acl.privilege_type NOT IN ('SELECT','INSERT','DELETE') OR table_acl.is_grantable
+           ))
          AND NOT has_table_privilege('circles_admin_native_executor', relation.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
          AND relation.relrowsecurity AND relation.relforcerowsecurity
          AND has_table_privilege('circles_admin_runtime', relation.oid, 'SELECT')
@@ -218,17 +261,28 @@ export async function checkReviewHandoffStorage(
          AND NOT has_table_privilege('anon', relation.oid, 'SELECT')
          AND NOT has_table_privilege('authenticated', relation.oid, 'SELECT')
          AND NOT has_table_privilege('service_role', relation.oid, 'SELECT')
-         AND EXISTS (
-           SELECT 1 FROM pg_catalog.pg_proc predicate
-           WHERE predicate.oid = to_regprocedure('circles_admin.review_case_allowed(uuid,text,text,integer,integer)')
-             AND predicate.prosecdef AND predicate.prorettype = 'boolean'::regtype
-             AND pg_get_userbyid(predicate.proowner) = 'postgres'
-             AND predicate.proconfig @> ARRAY['search_path=pg_catalog']::text[]
-             AND has_function_privilege('circles_admin_runtime', predicate.oid, 'EXECUTE')
-             AND NOT EXISTS (
+         AND NOT EXISTS (
+           SELECT 1 FROM (VALUES
+               ('circles_admin.review_case_allowed(uuid,text,text,integer,integer)', 'boolean', 'a1071e7f02590e5448ceac4c3d13d517'),
+               ('circles_admin.review_assignee_name(uuid,integer,integer)', 'text', '81b86b9f0771404fe970ea2c3cab53a4'),
+               ('circles_admin.review_handoff_has_valid_provider_session(uuid)', 'boolean', '3d41ec847c215eb0bc28bb4255cd3408')
+           ) expected(signature, return_type, source_digest)
+           LEFT JOIN pg_catalog.pg_proc predicate ON predicate.oid = to_regprocedure(expected.signature)
+           WHERE predicate.oid IS NULL OR NOT predicate.prosecdef
+             OR predicate.prorettype <> expected.return_type::regtype OR predicate.proretset
+             OR predicate.prokind <> 'f' OR predicate.provolatile <> 's' OR predicate.proisstrict
+             OR predicate.proleakproof OR predicate.proparallel <> 'u'
+             OR predicate.prolang <> (SELECT oid FROM pg_catalog.pg_language WHERE lanname = 'sql')
+             OR pg_get_userbyid(predicate.proowner) <> 'postgres'
+             OR predicate.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog']::text[]
+             OR md5(predicate.prosrc) <> expected.source_digest
+             OR NOT has_function_privilege('circles_admin_runtime', predicate.oid, 'EXECUTE')
+             OR EXISTS (
                SELECT 1 FROM aclexplode(COALESCE(predicate.proacl, acldefault('f', predicate.proowner))) callable_acl
-               WHERE callable_acl.privilege_type = 'EXECUTE'
-                 AND callable_acl.grantee NOT IN (predicate.proowner, 'circles_admin_runtime'::regrole::oid)
+               WHERE callable_acl.privilege_type = 'EXECUTE' AND (
+                 callable_acl.grantee NOT IN (predicate.proowner, 'circles_admin_runtime'::regrole::oid)
+                 OR callable_acl.is_grantable
+               )
              )
          )
      ) AS ready
@@ -303,7 +357,7 @@ async function requireReviewActor(
   };
 }
 
-/** Remove advisory rows whose source case is gone, outside the open workset, or moved. */
+/** Mutation-only cleanup: assignment/legacy retention never authenticates an actor. */
 async function cleanupClosedHandoffs(
   client: AdminQueryClient,
   circleId: number
@@ -322,16 +376,14 @@ async function cleanupClosedHandoffs(
           JOIN circles_app.users assignee_source ON assignee_source.id = circles_admin.source_user_id_for_open_id(assignee.open_id)
           JOIN circles_app.memberships assignee_membership ON assignee_membership."userId" = assignee_source.id
           WHERE assignee.id = handoff.assignee_operator_id
-            AND assignee.status = 'active' AND assignee.role <> 'analyst'
+            AND assignee.status = 'active' AND assignee.role IN ('owner','admin','moderator')
             AND assignee_membership."circleId" = handoff.circle_id
             AND assignee_membership.role::text IN ('owner','moderator')
-        )) OR (handoff.circle_id = $1::int AND NOT EXISTS (
-          SELECT 1 FROM circles_admin.sessions assignee_session
-          WHERE assignee_session.operator_id = handoff.assignee_operator_id
-            AND assignee_session.revoked_at IS NULL
-            AND assignee_session.expires_at > pg_catalog.now()
-            AND circles_admin.supabase_session_allowed(assignee_session.fingerprint)
-        ))`,
+        )) OR (handoff.circle_id = $1::int
+          AND circles_admin.review_assignee_name(handoff.assignee_operator_id, handoff.circle_id, handoff.case_id) IS NULL
+        ) OR (handoff.circle_id = $1::int AND handoff.claim_origin = 'self'
+          AND NOT circles_admin.review_handoff_has_valid_provider_session(handoff.assignee_operator_id)
+        )`,
     [circleId]
   );
 }
@@ -348,7 +400,13 @@ function dateString(value: unknown): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-function itemFromRow(row: Record<string, unknown>): ReviewHandoffItem {
+function claimOrigin(value: unknown): ReviewHandoffOrigin | null {
+  return value === "legacy" || value === "self" || value === "assigned"
+    ? value
+    : null;
+}
+
+function itemFromRow(row: Record<string, unknown>): OriginReviewHandoffItem {
   return {
     caseId: stringId(row.case_id),
     circleId: stringId(row.circle_id),
@@ -358,6 +416,7 @@ function itemFromRow(row: Record<string, unknown>): ReviewHandoffItem {
       row.claimed_by_current_actor === true ||
       row.claimed_by_current_actor === "t",
     claimedAt: dateString(row.claimed_at),
+    claimOrigin: claimOrigin(row.claim_origin),
   };
 }
 
@@ -376,7 +435,7 @@ export async function loadReviewHandoffs(
   pool: AdminTransactionalPool,
   actor: AdminIdentity,
   input: ReviewHandoffListInput | unknown
-): Promise<ReviewHandoffListResponse> {
+): Promise<OriginListResponse> {
   const parsed = parseReviewHandoffListInput(input);
   return enhancementTransaction(pool, async client => {
     await requireStorage(client);
@@ -385,13 +444,15 @@ export async function loadReviewHandoffs(
       `SELECT source_case.id AS case_id,
               source_case."circleId" AS circle_id,
               CASE
-                WHEN assignee.status = 'active' AND assignee.role <> 'analyst'
+                WHEN assignee.status = 'active' AND assignee.role IN ('owner','admin','moderator')
                  AND assignee_membership.role::text IN ('owner', 'moderator')
+                 AND circles_admin.review_assignee_name(handoff.assignee_operator_id, handoff.circle_id, handoff.case_id) IS NOT NULL
                 THEN assignee.name
                 ELSE NULL
               END AS assignee_name,
               handoff.assignee_operator_id = $3::uuid AS claimed_by_current_actor,
-              handoff.claimed_at
+              handoff.claimed_at,
+              handoff.claim_origin
          FROM circles_app."moderationCases" source_case
          LEFT JOIN circles_admin.review_handoffs handoff
            ON handoff.case_id = source_case.id
@@ -441,10 +502,92 @@ export async function loadReviewHandoffs(
 export const REVIEW_HANDOFF_MAX_OPEN_CLAIMS = 25;
 
 /**
- * Writes the audit row for a handoff claim or release. This was the only
- * operator-initiated write with no audit trail, which made the audit log an
- * incomplete account of who touched the review queue.
+ * A payload is parsed before hashing: source IDs are canonical numbers and
+ * recipient UUIDs are lower-case. No client identity or unknown fields enter
+ * the digest. The optional request ID is generated once, outside retries.
  */
+function handoffFingerprint(parsed: ParsedUpdateInput): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "review_handoff.v1",
+        parsed.action,
+        parsed.circleId,
+        parsed.caseId,
+        parsed.assigneeOperatorId ?? null,
+      ]),
+      "utf8"
+    )
+    .digest("hex");
+}
+
+class HandoffAuditConflict extends AdminServiceError {
+  constructor() {
+    super(409, "This request id was already used for a different handoff");
+  }
+}
+
+function recordedHandoffOutcome(
+  prior: Record<string, unknown>,
+  parsed: ParsedUpdateInput,
+  digest: string
+): OriginUpdateResponse {
+  if (
+    prior.action !== `review_handoff.${parsed.action}` ||
+    prior.target_kind !== "moderation_case" ||
+    prior.target_id !== String(parsed.caseId) ||
+    prior.request_digest !== digest
+  ) {
+    throw new AdminServiceError(
+      409,
+      "This request id was already used for a different handoff"
+    );
+  }
+  // Legacy entries without payload/outcome binding cannot certify a replay.
+  // Never reconstruct a historical result from the mutable current workset.
+  const metadata = prior.request_metadata;
+  const item = isRecord(metadata) ? metadata.outcome : null;
+  if (
+    !isRecord(metadata) ||
+    metadata.version !== 1 ||
+    !isRecord(item) ||
+    item.caseId !== String(parsed.caseId) ||
+    item.circleId !== String(parsed.circleId) ||
+    (item.assigneeName !== null && typeof item.assigneeName !== "string") ||
+    typeof item.claimedByCurrentActor !== "boolean" ||
+    (item.claimedAt !== null &&
+      (typeof item.claimedAt !== "string" ||
+        dateString(item.claimedAt) === null)) ||
+    (Object.hasOwn(item, "claimOrigin") &&
+      (item.claimedAt === null
+        ? item.claimOrigin !== null
+        : claimOrigin(item.claimOrigin) === null))
+  ) {
+    throw new AdminServiceError(
+      409,
+      "The recorded handoff outcome is unavailable"
+    );
+  }
+  return {
+    action: parsed.action,
+    idempotent: true,
+    item: {
+      caseId: item.caseId,
+      circleId: item.circleId,
+      assigneeName: item.assigneeName,
+      claimedByCurrentActor: item.claimedByCurrentActor,
+      claimedAt: item.claimedAt,
+      // Historical audit outcomes are immutable. Absence is explicit legacy,
+      // never inferred from the mutable workset or the original action name.
+      claimOrigin: Object.hasOwn(item, "claimOrigin")
+        ? claimOrigin(item.claimOrigin)
+        : item.claimedAt === null
+          ? null
+          : "legacy",
+    },
+  };
+}
+
 /**
  * Hands a case to a named reviewer. The actor must already be able to review the
  * case (checked above). The assignee is checked on her own standing: an active,
@@ -452,17 +595,11 @@ export const REVIEW_HANDOFF_MAX_OPEN_CLAIMS = 25;
  * subject of the case. Her live session is not required here because a handoff
  * grants nothing; she is re-checked in full when she acts on the case.
  */
-async function assignReviewCase(
+async function requireAssignmentCandidate(
   client: AdminQueryClient,
-  authority: CircleAuthority & {
-    operatorId: string;
-    name: string;
-    role: string;
-  },
-  parsed: ParsedUpdateInput,
-  existingRow: Record<string, unknown> | null,
-  requestId: string | undefined
-): Promise<ReviewHandoffUpdateResponse> {
+  authority: ReviewAuthority,
+  parsed: ParsedUpdateInput
+): Promise<string> {
   const assigneeId = parsed.assigneeOperatorId;
   if (!assigneeId) {
     throw new AdminServiceError(400, "Choose a reviewer to assign the case to");
@@ -471,16 +608,6 @@ async function assignReviewCase(
     throw new AdminServiceError(
       400,
       "To take a case yourself, claim it instead of assigning it"
-    );
-  }
-  const currentAssignee =
-    typeof existingRow?.assignee_operator_id === "string"
-      ? existingRow.assignee_operator_id
-      : null;
-  if (currentAssignee && currentAssignee !== authority.operatorId) {
-    throw new AdminServiceError(
-      409,
-      "This case is already claimed by another reviewer. They need to release it first"
     );
   }
 
@@ -507,6 +634,27 @@ async function assignReviewCase(
     // One message for every reason, so the response does not reveal which
     // condition failed for a given operator.
     throw new AdminServiceError(403, "That reviewer cannot take this case");
+  }
+  return assigneeName;
+}
+
+async function assignReviewCase(
+  client: AdminQueryClient,
+  authority: ReviewAuthority,
+  parsed: ParsedUpdateInput,
+  existingRow: Record<string, unknown> | null,
+  assigneeName: string
+): Promise<OriginUpdateResponse> {
+  const assigneeId = parsed.assigneeOperatorId!;
+  const currentAssignee =
+    typeof existingRow?.assignee_operator_id === "string"
+      ? existingRow.assignee_operator_id
+      : null;
+  if (currentAssignee && currentAssignee !== authority.operatorId) {
+    throw new AdminServiceError(
+      409,
+      "This case is already claimed by another reviewer. They need to release it first"
+    );
   }
 
   const openClaims = await client.query(
@@ -535,19 +683,12 @@ async function assignReviewCase(
     );
   }
   const claimedAt = await client.query(
-    `INSERT INTO circles_admin.review_handoffs (case_id, circle_id, assignee_operator_id)
-     VALUES ($1::int, $2::int, $3::uuid)
+    `INSERT INTO circles_admin.review_handoffs (case_id, circle_id, assignee_operator_id, claim_origin)
+     VALUES ($1::int, $2::int, $3::uuid, 'assigned')
      RETURNING claimed_at`,
     [parsed.caseId, parsed.circleId, assigneeId]
   );
 
-  await recordHandoffAudit(
-    client,
-    authority,
-    requestId,
-    "review_handoff.assign",
-    parsed
-  );
   return {
     action: "assign",
     idempotent: false,
@@ -557,39 +698,49 @@ async function assignReviewCase(
       assigneeName,
       claimedByCurrentActor: false,
       claimedAt: dateString(claimedAt.rows[0].claimed_at),
+      claimOrigin: "assigned",
     },
   };
 }
 
 async function recordHandoffAudit(
   client: AdminQueryClient,
-  authority: CircleAuthority & {
-    operatorId: string;
-    name: string;
-    role: string;
-  },
-  requestId: string | undefined,
-  action:
-    "review_handoff.claim" | "review_handoff.release" | "review_handoff.assign",
-  parsed: { caseId: number; circleId: number }
+  authority: ReviewAuthority,
+  requestId: string,
+  parsed: ParsedUpdateInput,
+  digest: string,
+  outcome: OriginUpdateResponse
 ): Promise<void> {
-  await client.query(
+  const inserted = await client.query(
     `INSERT INTO circles_admin.audit
-       (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note)
-     VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9)
-     ON CONFLICT (actor_operator_id, request_id) DO NOTHING`,
+       (id, actor_operator_id, actor_name, actor_role, request_id, action, target_kind, target_id, note, request_digest, request_metadata)
+     VALUES ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11::jsonb)
+     ON CONFLICT (actor_operator_id, request_id) DO NOTHING
+     RETURNING id`,
     [
       randomUUID(),
       authority.operatorId,
       authority.name,
       authority.role,
-      requestId ?? randomUUID(),
-      action,
+      requestId,
+      `review_handoff.${parsed.action}`,
       "moderation_case",
       String(parsed.caseId),
       `Circle ${parsed.circleId}`,
+      digest,
+      JSON.stringify({
+        version: 1,
+        assigneeOperatorId:
+          parsed.action === "release"
+            ? null
+            : (parsed.assigneeOperatorId ?? authority.operatorId),
+        outcome: outcome.item,
+      }),
     ]
   );
+  // A conflicting insert must never commit a new claim/release/assignment.
+  // Roll back, then recheck the immutable outcome and fresh authority on retry.
+  if (inserted.rows.length !== 1) throw new HandoffAuditConflict();
 }
 
 export async function updateReviewHandoff(
@@ -597,180 +748,220 @@ export async function updateReviewHandoff(
   actor: AdminIdentity,
   input: ReviewHandoffUpdateInput | unknown,
   requestId?: string
-): Promise<ReviewHandoffUpdateResponse> {
+): Promise<OriginUpdateResponse> {
   const parsed = parseReviewHandoffUpdateInput(input);
-  try {
-    return await enhancementTransaction(pool, async client => {
-      await requireStorage(client);
-      const authority = await requireReviewActor(
-        client,
-        actor,
-        parsed.circleId,
-        true
-      );
-      // Namespaced like every other control-plane lock, so a case id can never
-      // collide with an unrelated advisory-lock key held by another writer.
-      await client.query(
-        `SELECT pg_advisory_xact_lock(pg_catalog.hashtextextended('circles_admin.review_handoff:' || $1::text, 0))`,
-        [parsed.caseId]
-      );
-      await cleanupClosedHandoffs(client, parsed.circleId);
-      const target = await client.query(
-        `SELECT id AS case_id, "circleId" AS circle_id,
+  if (requestId !== undefined && !UUID_PATTERN.test(requestId)) {
+    throw new AdminServiceError(400, "Invalid handoff request identifier");
+  }
+  const normalizedRequestId = (requestId ?? randomUUID()).toLowerCase();
+  const digest = handoffFingerprint(parsed);
+  const attempts = 3;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await enhancementTransaction(pool, async client => {
+        await requireStorage(client);
+        const authority = await requireReviewActor(
+          client,
+          actor,
+          parsed.circleId,
+          true
+        );
+        // Namespaced like every other control-plane lock, so a case id can never
+        // collide with an unrelated advisory-lock key held by another writer.
+        await client.query(
+          `SELECT pg_advisory_xact_lock(pg_catalog.hashtextextended('circles_admin.review_handoff:' || $1::text, 0))`,
+          [parsed.caseId]
+        );
+        const target = await client.query(
+          `SELECT id AS case_id, "circleId" AS circle_id,
                circles_admin.review_case_allowed($3::uuid, $4::text, $5::text, $2::int, id) AS eligible
            FROM circles_app."moderationCases"
           WHERE id = $1::int
             AND "circleId" = $2::int
             AND status = 'open'
           LIMIT 1`,
-        [
-          parsed.caseId,
-          parsed.circleId,
-          authority.operatorId,
-          actor.openId,
-          actor.sessionFingerprint,
-        ]
-      );
-      const targetRow = target.rows[0];
-      if (!targetRow) {
-        throw new AdminServiceError(
-          403,
-          "The open moderation case is not available in the selected circle"
+          [
+            parsed.caseId,
+            parsed.circleId,
+            authority.operatorId,
+            actor.openId,
+            actor.sessionFingerprint,
+          ]
         );
-      }
-      if (targetRow.eligible !== true && targetRow.eligible !== "t") {
-        throw new AdminServiceError(
-          403,
-          "Operators cannot claim their own subject case"
+        const targetRow = target.rows[0];
+        if (!targetRow) {
+          throw new AdminServiceError(
+            403,
+            "The open moderation case is not available in the selected circle"
+          );
+        }
+        if (targetRow.eligible !== true && targetRow.eligible !== "t") {
+          throw new AdminServiceError(
+            403,
+            "Operators cannot claim their own subject case"
+          );
+        }
+        const prior = await client.query(
+          `SELECT action, target_kind, target_id, request_digest, request_metadata
+           FROM circles_admin.audit
+          WHERE actor_operator_id = $1::uuid AND request_id = $2::uuid
+          LIMIT 1`,
+          [authority.operatorId, normalizedRequestId]
         );
-      }
-      const existing = await client.query(
-        `SELECT assignee_operator_id::text AS assignee_operator_id, claimed_at
+        if (prior.rows[0]) {
+          const replay = recordedHandoffOutcome(prior.rows[0], parsed, digest);
+          if (parsed.action === "assign") {
+            await requireAssignmentCandidate(client, authority, parsed);
+          }
+          return replay;
+        }
+        const finish = async (outcome: OriginUpdateResponse) => {
+          await recordHandoffAudit(
+            client,
+            authority,
+            normalizedRequestId,
+            parsed,
+            digest,
+            outcome
+          );
+          return outcome;
+        };
+        // Even cleanup is a write: identical or mismatched replays do not run it.
+        await cleanupClosedHandoffs(client, parsed.circleId);
+        const existing = await client.query(
+          `SELECT assignee_operator_id::text AS assignee_operator_id, claimed_at, claim_origin
            FROM circles_admin.review_handoffs
           WHERE case_id = $1::int AND circle_id = $2::int
           LIMIT 1`,
-        [parsed.caseId, parsed.circleId]
-      );
-      const existingRow = existing.rows[0];
-      const sameClaimer =
-        existingRow?.assignee_operator_id === authority.operatorId;
-
-      if (parsed.action === "assign") {
-        return assignReviewCase(
-          client,
-          authority,
-          parsed,
-          existingRow ?? null,
-          requestId
+          [parsed.caseId, parsed.circleId]
         );
-      }
+        const existingRow = existing.rows[0];
+        const sameClaimer =
+          existingRow?.assignee_operator_id === authority.operatorId;
 
-      if (parsed.action === "claim") {
-        if (existingRow && !sameClaimer) {
-          throw new AdminServiceError(
-            409,
-            "This moderation case is already claimed by another eligible reviewer"
+        if (parsed.action === "assign") {
+          const assigneeName = await requireAssignmentCandidate(
+            client,
+            authority,
+            parsed
+          );
+          return finish(
+            await assignReviewCase(
+              client,
+              authority,
+              parsed,
+              existingRow ?? null,
+              assigneeName
+            )
           );
         }
-        if (existingRow) {
-          return {
+
+        if (parsed.action === "claim") {
+          if (existingRow && !sameClaimer) {
+            throw new AdminServiceError(
+              409,
+              "This moderation case is already claimed by another eligible reviewer"
+            );
+          }
+          if (existingRow) {
+            // A new request for an already-desired state still binds its ID.
+            return finish({
+              action: "claim",
+              idempotent: true,
+              item: {
+                caseId: String(parsed.caseId),
+                circleId: String(parsed.circleId),
+                assigneeName: authority.name,
+                claimedByCurrentActor: true,
+                claimedAt: dateString(existingRow.claimed_at),
+                claimOrigin: claimOrigin(existingRow.claim_origin),
+              },
+            });
+          }
+          const openClaims = await client.query(
+            `SELECT count(*)::int AS total
+             FROM circles_admin.review_handoffs
+            WHERE assignee_operator_id = $1::uuid`,
+            [authority.operatorId]
+          );
+          if (
+            Number(openClaims.rows[0]?.total ?? 0) >=
+            REVIEW_HANDOFF_MAX_OPEN_CLAIMS
+          ) {
+            throw new AdminServiceError(
+              429,
+              "Release some claimed review cases before claiming more"
+            );
+          }
+          const inserted = await client.query(
+            `INSERT INTO circles_admin.review_handoffs (case_id, circle_id, assignee_operator_id, claim_origin)
+           VALUES ($1::int, $2::int, $3::uuid, 'self')
+           RETURNING claimed_at`,
+            [parsed.caseId, parsed.circleId, authority.operatorId]
+          );
+          return finish({
             action: "claim",
-            idempotent: true,
+            idempotent: false,
             item: {
               caseId: String(parsed.caseId),
               circleId: String(parsed.circleId),
               assigneeName: authority.name,
               claimedByCurrentActor: true,
-              claimedAt: dateString(existingRow.claimed_at),
+              claimedAt: dateString(inserted.rows[0]?.claimed_at),
+              claimOrigin: "self",
             },
-          };
+          });
         }
-        const openClaims = await client.query(
-          `SELECT count(*)::int AS total
-             FROM circles_admin.review_handoffs
-            WHERE assignee_operator_id = $1::uuid`,
-          [authority.operatorId]
-        );
-        if (
-          Number(openClaims.rows[0]?.total ?? 0) >=
-          REVIEW_HANDOFF_MAX_OPEN_CLAIMS
-        ) {
+
+        if (!existingRow) {
           throw new AdminServiceError(
-            429,
-            "Release some claimed review cases before claiming more"
+            404,
+            "No current review handoff exists for this moderation case"
           );
         }
-        const inserted = await client.query(
-          `INSERT INTO circles_admin.review_handoffs (case_id, circle_id, assignee_operator_id)
-           VALUES ($1::int, $2::int, $3::uuid)
-           RETURNING claimed_at`,
+        if (!sameClaimer) {
+          throw new AdminServiceError(
+            403,
+            "Only the current claimer can release this review handoff"
+          );
+        }
+        await client.query(
+          `DELETE FROM circles_admin.review_handoffs
+          WHERE case_id = $1::int
+            AND circle_id = $2::int
+            AND assignee_operator_id = $3::uuid`,
           [parsed.caseId, parsed.circleId, authority.operatorId]
         );
-        await recordHandoffAudit(
-          client,
-          authority,
-          requestId,
-          "review_handoff.claim",
-          parsed
-        );
-        return {
-          action: "claim",
+        return finish({
+          action: "release",
           idempotent: false,
           item: {
             caseId: String(parsed.caseId),
             circleId: String(parsed.circleId),
-            assigneeName: authority.name,
-            claimedByCurrentActor: true,
-            claimedAt: dateString(inserted.rows[0]?.claimed_at),
+            assigneeName: null,
+            claimedByCurrentActor: false,
+            claimedAt: null,
+            claimOrigin: null,
           },
-        };
-      }
-
-      if (!existingRow) {
+        });
+      });
+    } catch (error) {
+      const pgError = error as PgConcurrencyError | null;
+      const retryable =
+        error instanceof HandoffAuditConflict ||
+        pgError?.code === "40001" ||
+        (pgError?.code === "23505" &&
+          (pgError.constraint === "audit_actor_operator_id_request_id_key" ||
+            pgError.constraint === "review_handoffs_pkey"));
+      if (retryable && attempt < attempts) continue;
+      if (concurrencyConflict(error) || error instanceof HandoffAuditConflict) {
         throw new AdminServiceError(
-          404,
-          "No current review handoff exists for this moderation case"
+          409,
+          "The review handoff changed concurrently; reload the exact circle workset"
         );
       }
-      if (!sameClaimer) {
-        throw new AdminServiceError(
-          403,
-          "Only the current claimer can release this review handoff"
-        );
-      }
-      await client.query(
-        `DELETE FROM circles_admin.review_handoffs
-          WHERE case_id = $1::int
-            AND circle_id = $2::int
-            AND assignee_operator_id = $3::uuid`,
-        [parsed.caseId, parsed.circleId, authority.operatorId]
-      );
-      await recordHandoffAudit(
-        client,
-        authority,
-        requestId,
-        "review_handoff.release",
-        parsed
-      );
-      return {
-        action: "release",
-        idempotent: false,
-        item: {
-          caseId: String(parsed.caseId),
-          circleId: String(parsed.circleId),
-          assigneeName: null,
-          claimedByCurrentActor: false,
-          claimedAt: null,
-        },
-      };
-    });
-  } catch (error) {
-    if (concurrencyConflict(error)) {
-      throw new AdminServiceError(
-        409,
-        "The review handoff changed concurrently; reload the exact circle workset"
-      );
+      throw error;
     }
-    throw error;
   }
+  throw new AdminServiceError(409, "The review handoff changed concurrently");
 }

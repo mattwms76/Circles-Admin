@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { MOBILE_SCHEMA } from "../../shared/parity";
 import { nativeCapabilityIssues } from "./parity-capabilities";
-import type { AdminQueryClient, QueryResult } from "./types";
+import { NATIVE_COHORT_CONTRACTS, variant } from "./parity-capability-cohorts";
+import { executeNativeAction, sourceParityStatus } from "./parity-service";
+import type {
+  AdminIdentity,
+  AdminQueryClient,
+  AdminTransactionClient,
+  AdminTransactionalPool,
+  QueryResult,
+} from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -124,6 +133,62 @@ class MockCatalogClient implements AdminQueryClient {
     values?: readonly unknown[]
   ): Promise<QueryResult<R>> {
     this.calls.push({ sql, values });
+    if (sql.includes("AS sequence_name")) {
+      return {
+        rows: ["activityItems_id_seq", "moderationActions_id_seq"].map(
+          sequence_name => ({
+            schema_name: "circles_app",
+            sequence_name,
+            executor_usage: true,
+          })
+        ) as unknown as R[],
+      };
+    }
+    if (sql.includes("AS dependency_catalog"))
+      throw new Error("Unexpected current cohort catalog in old27 test");
+    if (sql.includes("AS trigger_name")) return { rows: [] };
+    if (
+      sql.includes(
+        "'supabase_session_allowed','reject_native_control_lock_mutation'"
+      )
+    ) {
+      return {
+        rows: Object.entries(NATIVE_COHORT_CONTRACTS.dependencies).map(
+          ([proname, expected]) => ({
+            proname,
+            definition_sha256: expected.definitionSha256,
+            owner_name: expected.owner,
+            prosecdef: expected.securityDefiner,
+            function_config: expected.config,
+            acl: expected.acl,
+            executor_execute: true,
+          })
+        ) as unknown as R[],
+      };
+    }
+    if (sql.includes("AS body_sha256") && !sql.includes("oidvectortypes")) {
+      if (sql.includes("AS current_hold"))
+        return {
+          rows: [
+            {
+              current_hold: this.metadata.relations.some(
+                row => row.table_name === "userAgeRecords"
+              ),
+            },
+          ] as unknown as R[],
+        };
+      return { rows: this.metadata.functions as unknown as R[] };
+    }
+    if (sql.includes("AS current_hold"))
+      return {
+        rows: [
+          {
+            current_hold: this.metadata.relations.some(
+              row => row.table_name === "userAgeRecords"
+            ),
+          },
+        ] as unknown as R[],
+      };
     if (sql.includes("runtime.rolcanlogin AS runtime_can_login")) {
       return { rows: this.metadata.runtimeRole as R[] };
     }
@@ -216,6 +281,7 @@ function relationRows(): Row[] {
 function acceptedMetadata(): Metadata {
   return {
     functions: functionContracts.map(([proname, argtypes], index) => ({
+      ...exactBodyMetadata(proname, "app-binding004"),
       proname,
       argtypes,
       prokind: "f",
@@ -255,6 +321,19 @@ function acceptedMetadata(): Metadata {
     ],
     relations: relationRows(),
     policies: [
+      {
+        schema_name: "circles_admin",
+        table_name: "sessions",
+        policy_name: "circles_admin_sessions_provider_allowed",
+        polpermissive: false,
+        polcmd: "r",
+        qual: "circles_admin.supabase_session_allowed((fingerprint)::text)",
+        with_check: null,
+        policy_roles: [
+          "circles_admin_native_executor",
+          "circles_admin_runtime",
+        ],
+      },
       {
         schema_name: "circles_app",
         table_name: "users",
@@ -328,6 +407,25 @@ function acceptedMetadata(): Metadata {
   };
 }
 
+function exactBodyMetadata(name: string, cohort: string): Row {
+  const expected = variant(name, cohort)!;
+  return {
+    argument_names: expected.argumentNames,
+    owner_execute: true,
+    execute_grantor_drift: false,
+    body_sha256: expected.bodySha256,
+    definition_sha256: expected.definitionSha256,
+    return_type: expected.returnType,
+    language_name: expected.language,
+    provolatile: expected.volatility,
+    pronargdefaults: 0,
+    proisstrict: false,
+    proleakproof: false,
+    proparallel: "u",
+    proretset: name === "native_require_actor",
+  };
+}
+
 const REMOVAL_HOLD_CONTRACTS = [
   ["native_post_restore", "uuid, text, text, text, uuid, text, text, integer"],
   ["native_post_removal_hold", "integer"],
@@ -371,6 +469,7 @@ function withRemovalHold(
   for (const [proname, argtypes] of REMOVAL_HOLD_CONTRACTS) {
     if (!routines.includes(proname)) continue;
     metadata.functions.push({
+      ...exactBodyMetadata(proname, "historical-hold001"),
       proname,
       argtypes,
       prokind: "f",
@@ -386,6 +485,26 @@ function withRemovalHold(
       proname,
       argtypes,
     });
+  }
+  if (routines.length) {
+    const moderation = metadata.functions.find(
+      row => row.proname === "native_moderation_resolve"
+    )!;
+    Object.assign(
+      moderation,
+      exactBodyMetadata("native_moderation_resolve", "historical-hold001")
+    );
+    for (const policy of NATIVE_COHORT_CONTRACTS.policies.hold)
+      metadata.policies.push({
+        schema_name: policy.schemaname,
+        table_name: policy.tablename,
+        policy_name: policy.policyname,
+        polpermissive: true,
+        polcmd: policy.cmd === "ALL" ? "*" : "r",
+        qual: policy.qual,
+        with_check: policy.with_check,
+        policy_roles: ["circles_admin_native_executor"],
+      });
   }
   const grants = options.grants ?? true;
   for (const column of ["id", "targetType", "targetId", "source", "purgedAt"]) {
@@ -410,7 +529,7 @@ describe("native capability catalogue readiness", () => {
     const client = new MockCatalogClient(acceptedMetadata());
 
     await expect(nativeCapabilityIssues(client)).resolves.toEqual([]);
-    expect(client.calls).toHaveLength(9);
+    expect(client.calls).toHaveLength(12);
     for (const call of client.calls) {
       expect(call.sql).toContain("pg_catalog");
       expect(call.sql).toMatch(/LIMIT\s+\d+/);
@@ -728,5 +847,693 @@ describe("native capability catalogue readiness", () => {
     await expect(nativeCapabilityIssues(client)).resolves.toEqual([
       "Native capability metadata inspection is unavailable",
     ]);
+  });
+});
+
+const executionActor: AdminIdentity = {
+  id: "17",
+  operatorId: "52c7c3e4-1b50-4b15-9cc7-9d55b1db4b7b",
+  name: "Readiness operator",
+  email: "readiness@example.invalid",
+  role: "admin",
+  openId: "readiness-open-id",
+  isPlatformAdmin: true,
+  sessionFingerprint: "a".repeat(64),
+  expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+};
+const executionRequestId = "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260";
+const executionActions = [
+  {
+    type: "profile.correct",
+    id: "42",
+    value: { name: "Name", handle: "name", bio: "Corrected bio" },
+    note: "Correct public profile",
+    routine: "native_profile_correct",
+  },
+  {
+    type: "circle.home",
+    circleId: "7",
+    value: { welcomeMessage: "Welcome", rules: ["Be kind"] },
+    note: "Update circle home",
+    routine: "native_circle_home",
+  },
+  {
+    type: "circle.pin",
+    circleId: "7",
+    value: null,
+    note: "Clear circle pinned post",
+    routine: "native_circle_pin",
+  },
+  {
+    type: "membership.approve",
+    circleId: "7",
+    userId: "42",
+    note: "Approve pending member",
+    routine: "native_membership_approve",
+  },
+  {
+    type: "membership.role",
+    circleId: "7",
+    userId: "42",
+    value: "member",
+    note: "Update membership role",
+    routine: "native_membership_role",
+  },
+  {
+    type: "membership.remove",
+    circleId: "7",
+    userId: "42",
+    note: "Remove circle member",
+    routine: "native_membership_remove",
+  },
+  {
+    type: "moderation.resolve",
+    circleId: "7",
+    id: "9",
+    value: "keep",
+    note: "Keep reported post",
+    routine: "native_moderation_resolve",
+  },
+  {
+    type: "stream.forceEnd",
+    id: "11",
+    note: "End policy violating stream",
+    routine: "native_stream_force_end",
+  },
+] as const;
+const restoreAction = {
+  type: "post.restore",
+  id: "42",
+  note: "Restore approved preserved post",
+  routine: "native_post_restore",
+} as const;
+
+type ExecutionAction = (typeof executionActions)[number] | typeof restoreAction;
+
+function executionBody(action: ExecutionAction): Row {
+  const { routine: _routine, ...body } = action;
+  return body;
+}
+
+function canonicalTestJson(value: unknown): string {
+  if (Array.isArray(value))
+    return `[${value.map(canonicalTestJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const record = value as Row;
+    return `{${Object.keys(record)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${canonicalTestJson(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function recordedExecution(action: ExecutionAction): Row {
+  const body = executionBody(action);
+  return {
+    actor_operator_id: executionActor.operatorId,
+    request_id: executionRequestId,
+    target_kind:
+      body.type === "profile.correct"
+        ? "user"
+        : body.type === "stream.forceEnd"
+          ? "stream"
+          : body.type === "moderation.resolve"
+            ? "moderationCase"
+            : String(body.type).startsWith("membership.")
+              ? "membership"
+              : String(body.type).startsWith("circle.")
+                ? "circle"
+                : "post",
+    note: body.note,
+    action: body.type,
+    target_id: body.userId ?? body.id ?? body.circleId,
+    request_digest: createHash("sha256")
+      .update(canonicalTestJson(body), "utf8")
+      .digest("hex"),
+  };
+}
+
+/** Models only service dispatch/audit results, not real PostgreSQL mutations. */
+class ReadinessExecutionClient implements AdminTransactionClient {
+  readonly calls: Array<{ sql: string; values?: readonly unknown[] }> = [];
+  readonly catalog: MockCatalogClient;
+  readonly source = {
+    tables: MOBILE_SCHEMA.tables.map(table => ({
+      table_name: table.table_name,
+      rls_enabled: table.rls_enabled,
+      rls_forced: table.rls_forced,
+    })),
+    columns: MOBILE_SCHEMA.tables.flatMap(table =>
+      table.columns.map(column => ({
+        table_name: table.table_name,
+        name: column.name,
+        type: column.type,
+        default: column.default,
+        identity: column.identity,
+        nullable: column.nullable,
+        udt_name: column.udt_name,
+        udt_schema: column.udt_schema,
+        max_length: column.maxLength,
+      }))
+    ),
+    constraints: MOBILE_SCHEMA.tables.flatMap(table =>
+      table.constraints.map(constraint => ({ ...constraint }))
+    ),
+    policies: MOBILE_SCHEMA.tables.flatMap(table =>
+      table.policies.map(policy => ({ ...policy }))
+    ),
+    enums: MOBILE_SCHEMA.enums.map(item => ({ ...item })),
+    indexes: MOBILE_SCHEMA.tables.flatMap(table =>
+      table.indexes.map(index => ({ ...index }))
+    ),
+  };
+  prior: Row[] = [];
+  active: Row[] = [{ id: executionActor.operatorId, role: "admin" }];
+  failCatalog = false;
+  failSource = false;
+  denyResource = false;
+  mutations = 0;
+  released = false;
+
+  constructor(readonly metadata: Metadata) {
+    this.catalog = new MockCatalogClient(metadata);
+  }
+
+  async query<R extends Row = Row>(
+    sql: string,
+    values?: readonly unknown[]
+  ): Promise<QueryResult<R>> {
+    this.calls.push({ sql, values });
+    let rows: Row[];
+    if (
+      sql.startsWith("BEGIN") ||
+      sql.startsWith("SET LOCAL") ||
+      sql === "COMMIT" ||
+      sql === "ROLLBACK"
+    ) {
+      rows = [];
+    } else if (sql.startsWith("SELECT o.id::text")) {
+      rows = this.active;
+    } else if (sql.includes("FROM circles_admin.audit")) {
+      rows = this.prior;
+    } else if (/^SELECT circles_admin\.native_/.test(sql)) {
+      if (this.denyResource) {
+        throw Object.assign(
+          new Error("NATIVE_FORBIDDEN private resource detail"),
+          { code: "P0001" }
+        );
+      }
+      if (!sql.includes("native_assert_replay")) {
+        this.mutations += 1;
+        const routine = /circles_admin\.(native_\w+)\(/.exec(sql)![1];
+        const action = [...executionActions, restoreAction].find(
+          item => item.routine === routine
+        )!;
+        this.prior = [recordedExecution(action)];
+      }
+      rows = [{}];
+    } else if (sql.includes("SELECT now() AS checked_at")) {
+      rows = [{ checked_at: new Date("2026-12-05T11:00:00.000Z") }];
+    } else if (
+      sql.includes("c.relrowsecurity AS rls_enabled") &&
+      !sql.includes("a.attname AS column_name")
+    ) {
+      if (this.failSource) throw new Error("private source connection detail");
+      rows = this.source.tables;
+    } else if (sql.includes("a.attname AS name")) {
+      rows = this.source.columns;
+    } else if (sql.includes("con.conname AS constraint_name")) {
+      rows = this.source.constraints;
+    } else if (sql.includes("FROM pg_catalog.pg_policies")) {
+      rows = this.source.policies;
+    } else if (sql.includes("JOIN pg_catalog.pg_enum")) {
+      rows = this.source.enums;
+    } else if (sql.includes("pg_get_indexdef")) {
+      rows = this.source.indexes;
+    } else if (sql.includes("has_function_privilege(current_user")) {
+      rows = this.metadata.functions.map(row => ({
+        proname: row.proname,
+        executable: row.runtime_execute,
+      }));
+    } else if (sql.includes("p.provolatile") && !sql.includes("body_sha256")) {
+      rows = [
+        {
+          proname: "scoped_read_allowed",
+          argtypes: "uuid, text, text, text, text, integer, text",
+          prosecdef: true,
+          provolatile: "v",
+          function_owner: "postgres",
+          schema_owner: "postgres",
+          function_config: [
+            "search_path=pg_catalog, circles_admin, circles_app",
+          ],
+          runtime_execute: true,
+          public_execute: false,
+          named_execute_grantees: ["circles_admin_runtime"],
+        },
+      ];
+    } else if (sql.includes("to_regprocedure")) {
+      const resolved = (values ?? []).map(identity =>
+        this.metadata.functions.some(
+          row => identity === `circles_admin.${row.proname}(${row.argtypes})`
+        )
+          ? identity
+          : null
+      );
+      rows = [
+        sql.includes("AS restore")
+          ? { restore: resolved[0], removal_hold: resolved[1] }
+          : Object.fromEntries(
+              resolved.map((identity, index) => [`f${index}`, identity])
+            ),
+      ];
+    } else if (sql.includes("pg_catalog")) {
+      if (this.failCatalog) throw new Error("password=private catalog detail");
+      return this.catalog.query<R>(sql, values);
+    } else {
+      throw new Error(`Unexpected execution test query: ${sql}`);
+    }
+    return { rows: rows as R[] };
+  }
+
+  release() {
+    this.released = true;
+  }
+}
+
+function readinessExecutionPool(
+  client: ReadinessExecutionClient
+): AdminTransactionalPool {
+  return {
+    query: client.query.bind(client),
+    connect: async () => client,
+  };
+}
+
+function assertNoNativeDispatch(client: ReadinessExecutionClient) {
+  expect(
+    client.calls.filter(call => /^SELECT circles_admin\.native_/.test(call.sql))
+  ).toEqual([]);
+  expect(client.mutations).toBe(0);
+  expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+  expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+  expect(client.released).toBe(true);
+}
+
+describe("authoritative native write readiness at direct service execution", () => {
+  beforeEach(() => {
+    vi.stubEnv("CIRCLES_ADMIN_APP_ID", "readiness-approved-app");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const driftCases: Array<{
+    name: string;
+    change: (client: ReadinessExecutionClient) => void;
+  }> = [
+    {
+      name: "wrong owner",
+      change: client => {
+        client.metadata.functions[2]!.owner_name = "postgres";
+      },
+    },
+    {
+      name: "unsafe search path",
+      change: client => {
+        client.metadata.functions[2]!.function_config = [
+          "search_path=public, circles_admin",
+        ];
+      },
+    },
+    {
+      name: "unexpected named ACL",
+      change: client => {
+        client.metadata.functions[2]!.named_execute_grantees = [
+          "circles_admin_runtime",
+          "stale_role",
+        ];
+      },
+    },
+    {
+      name: "PUBLIC ACL",
+      change: client => {
+        client.metadata.functions[2]!.public_execute = true;
+      },
+    },
+    {
+      name: "missing exact signature",
+      change: client => {
+        client.metadata.functions[2]!.argtypes = "uuid, text, integer";
+      },
+    },
+    {
+      name: "overloaded routine",
+      change: client => {
+        client.metadata.functions.push({
+          ...client.metadata.functions[2],
+          argtypes: "integer",
+        });
+      },
+    },
+    {
+      name: "missing replay helper",
+      change: client => {
+        client.metadata.functions = client.metadata.functions.filter(
+          row => row.proname !== "native_assert_replay"
+        );
+      },
+    },
+    {
+      name: "missing SECURITY DEFINER",
+      change: client => {
+        client.metadata.functions[2]!.prosecdef = false;
+      },
+    },
+    {
+      name: "missing runtime EXECUTE",
+      change: client => {
+        client.metadata.functions[2]!.runtime_execute = false;
+      },
+    },
+    {
+      name: "unsafe executor posture",
+      change: client => {
+        client.metadata.role.executor_bypasses_rls = true;
+      },
+    },
+    {
+      name: "catalog inspection failure",
+      change: client => {
+        client.failCatalog = true;
+      },
+    },
+    {
+      name: "source inspection failure",
+      change: client => {
+        client.failSource = true;
+      },
+    },
+    {
+      name: "incomplete source relation",
+      change: client => {
+        client.source.tables = client.source.tables.filter(
+          row => row.table_name !== "users"
+        );
+      },
+    },
+    {
+      name: "incomplete source column",
+      change: client => {
+        client.source.columns = client.source.columns.filter(
+          row => !(row.table_name === "profiles" && row.name === "bio")
+        );
+      },
+    },
+    {
+      name: "partly installed removal hold",
+      change: client => {
+        withRemovalHold(client.metadata, { routines: ["native_post_restore"] });
+      },
+    },
+  ];
+
+  for (const replay of [false, true]) {
+    it.each(driftCases)(
+      `refuses $name before native dispatch or commit (${replay ? "replay" : "new execution"})`,
+      async ({ change }) => {
+        const client = new ReadinessExecutionClient(acceptedMetadata());
+        if (replay) client.prior = [recordedExecution(executionActions[0])];
+        change(client);
+        await expect(
+          executeNativeAction(
+            readinessExecutionPool(client),
+            executionActor,
+            executionBody(executionActions[0]),
+            executionRequestId
+          )
+        ).rejects.toMatchObject({
+          status: 503,
+          message:
+            "Native operation is unavailable under the approved capability contract",
+        });
+        assertNoNativeDispatch(client);
+      }
+    );
+  }
+
+  it.each(executionActions)(
+    "dispatches an approved $type once and preserves authorized idempotent replay",
+    async action => {
+      const client = new ReadinessExecutionClient(acceptedMetadata());
+      const pool = readinessExecutionPool(client);
+      await expect(
+        executeNativeAction(
+          pool,
+          executionActor,
+          executionBody(action),
+          executionRequestId
+        )
+      ).resolves.toMatchObject({
+        action: action.type,
+        idempotent: false,
+        sourceApplied: true,
+      });
+      await expect(
+        executeNativeAction(
+          pool,
+          executionActor,
+          executionBody(action),
+          executionRequestId
+        )
+      ).resolves.toMatchObject({
+        action: action.type,
+        idempotent: true,
+        sourceApplied: true,
+      });
+      expect(client.mutations).toBe(1);
+      expect(
+        client.calls.filter(call =>
+          call.sql.includes(`SELECT circles_admin.${action.routine}(`)
+        )
+      ).toHaveLength(1);
+      expect(
+        client.calls.filter(call =>
+          call.sql.includes("SELECT circles_admin.native_assert_replay(")
+        )
+      ).toHaveLength(1);
+      expect(client.calls.filter(call => call.sql === "COMMIT")).toHaveLength(
+        2
+      );
+      expect(
+        client.catalog.calls.filter(call =>
+          call.sql.includes("p.proname = ANY($2::text[])")
+        )
+      ).toHaveLength(4);
+      const firstCatalog = client.calls.findIndex(call =>
+        call.sql.includes("owner.rolname AS owner_name")
+      );
+      const firstMutation = client.calls.findIndex(call =>
+        call.sql.includes(`SELECT circles_admin.${action.routine}(`)
+      );
+      expect(firstCatalog).toBeGreaterThan(
+        client.calls.findIndex(call => call.sql.startsWith("SELECT o.id::text"))
+      );
+      expect(firstCatalog).toBeLessThan(firstMutation);
+      expect(client.calls[0]?.sql).toBe("BEGIN ISOLATION LEVEL SERIALIZABLE");
+      expect(client.calls.slice(1, 3).map(call => call.sql)).toEqual([
+        "SET LOCAL statement_timeout = '8s'",
+        "SET LOCAL lock_timeout = '8s'",
+      ]);
+    }
+  );
+
+  it("does not trust a cached ready browser status after catalog drift", async () => {
+    const client = new ReadinessExecutionClient(acceptedMetadata());
+    const pool = readinessExecutionPool(client);
+    await expect(
+      sourceParityStatus(pool, executionActor)
+    ).resolves.toMatchObject({ sourceWritesReady: true });
+    client.metadata.functions[2]!.owner_name = "postgres";
+    await expect(
+      sourceParityStatus(pool, executionActor)
+    ).resolves.toMatchObject({ sourceWritesReady: true });
+    await expect(
+      executeNativeAction(
+        pool,
+        executionActor,
+        executionBody(executionActions[0]),
+        executionRequestId
+      )
+    ).rejects.toMatchObject({ status: 503 });
+    assertNoNativeDispatch(client);
+  });
+
+  it.each([false, true])(
+    "refuses a requested absent restore even when base writes are ready (replay=%s)",
+    async replay => {
+      const client = new ReadinessExecutionClient(acceptedMetadata());
+      if (replay) client.prior = [recordedExecution(restoreAction)];
+      const pool = readinessExecutionPool(client);
+      await expect(
+        sourceParityStatus(pool, executionActor)
+      ).resolves.toMatchObject({ sourceWritesReady: true });
+      await expect(
+        executeNativeAction(
+          pool,
+          executionActor,
+          executionBody(restoreAction),
+          executionRequestId
+        )
+      ).rejects.toMatchObject({ status: 503 });
+      assertNoNativeDispatch(client);
+    }
+  );
+
+  it("allows approved complete sealed removal-hold restoration and its replay", async () => {
+    const client = new ReadinessExecutionClient(
+      withRemovalHold(acceptedMetadata())
+    );
+    const pool = readinessExecutionPool(client);
+    await expect(
+      executeNativeAction(
+        pool,
+        executionActor,
+        executionBody(restoreAction),
+        executionRequestId
+      )
+    ).resolves.toMatchObject({ idempotent: false });
+    await expect(
+      executeNativeAction(
+        pool,
+        executionActor,
+        executionBody(restoreAction),
+        executionRequestId
+      )
+    ).resolves.toMatchObject({ idempotent: true });
+    expect(client.mutations).toBe(1);
+    expect(client.calls.filter(call => call.sql === "COMMIT")).toHaveLength(2);
+  });
+
+  it("refuses the draft installer-owned restore instead of falling back to it", async () => {
+    const metadata = withRemovalHold(acceptedMetadata());
+    metadata.functions.find(
+      row => row.proname === "native_post_restore"
+    )!.owner_name = "postgres";
+    const client = new ReadinessExecutionClient(metadata);
+    await expect(
+      executeNativeAction(
+        readinessExecutionPool(client),
+        executionActor,
+        executionBody(restoreAction),
+        executionRequestId
+      )
+    ).rejects.toMatchObject({ status: 503 });
+    assertNoNativeDispatch(client);
+  });
+
+  it.each(["user.suspend", "user.unsuspend", "post.takedown"])(
+    "does not activate callable but unapproved draft action %s",
+    async type => {
+      for (const replay of [false, true]) {
+        const metadata = acceptedMetadata();
+        metadata.functions.push({
+          proname: `native_${type.replace(".", "_")}`,
+          argtypes: "uuid, text, text, text, uuid, text, text, integer",
+          owner_name: "postgres",
+          runtime_execute: true,
+        });
+        const client = new ReadinessExecutionClient(metadata);
+        const body = {
+          type,
+          ...(type.startsWith("user.") ? { userId: "42" } : { id: "42" }),
+          note: "Reviewed draft request",
+        };
+        if (replay)
+          client.prior = [
+            {
+              action: type,
+              target_id: "42",
+              request_digest: createHash("sha256")
+                .update(canonicalTestJson(body))
+                .digest("hex"),
+            },
+          ];
+        await expect(
+          executeNativeAction(
+            readinessExecutionPool(client),
+            executionActor,
+            body,
+            executionRequestId
+          )
+        ).rejects.toMatchObject({ status: 503 });
+        assertNoNativeDispatch(client);
+      }
+    }
+  );
+
+  it.each(["revoked actor", "demoted role", "foreign source circle"])(
+    "preserves independent fresh authorization for %s",
+    async refusal => {
+      for (const replay of [false, true]) {
+        const client = new ReadinessExecutionClient(acceptedMetadata());
+        if (refusal === "revoked actor") client.active = [];
+        if (refusal === "demoted role") client.active[0]!.role = "analyst";
+        if (refusal === "foreign source circle") client.denyResource = true;
+        const action = executionActions[6];
+        if (replay) client.prior = [recordedExecution(action)];
+        await expect(
+          executeNativeAction(
+            readinessExecutionPool(client),
+            executionActor,
+            executionBody(action),
+            executionRequestId
+          )
+        ).rejects.toMatchObject({ status: 403 });
+        expect(client.mutations).toBe(0);
+        expect(client.calls.some(call => call.sql === "COMMIT")).toBe(false);
+        expect(client.calls.at(-1)?.sql).toBe("ROLLBACK");
+        if (refusal !== "foreign source circle") assertNoNativeDispatch(client);
+      }
+    }
+  );
+
+  it("retains exact replay payload binding after fresh readiness", async () => {
+    const client = new ReadinessExecutionClient(acceptedMetadata());
+    client.prior = [
+      {
+        ...recordedExecution(executionActions[0]),
+        request_digest: "different-digest",
+      },
+    ];
+    await expect(
+      executeNativeAction(
+        readinessExecutionPool(client),
+        executionActor,
+        executionBody(executionActions[0]),
+        executionRequestId
+      )
+    ).rejects.toMatchObject({ status: 409 });
+    assertNoNativeDispatch(client);
+  });
+
+  it("never uses pool queries after the transaction client is acquired", async () => {
+    const client = new ReadinessExecutionClient(acceptedMetadata());
+    const pool: AdminTransactionalPool = {
+      query: async () => {
+        throw new Error("Readiness must use the locked transaction client");
+      },
+      connect: async () => client,
+    };
+    await expect(
+      executeNativeAction(
+        pool,
+        executionActor,
+        executionBody(executionActions[0]),
+        executionRequestId
+      )
+    ).resolves.toMatchObject({ sourceApplied: true });
+    expect(client.mutations).toBe(1);
   });
 });

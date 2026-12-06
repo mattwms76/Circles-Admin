@@ -10,8 +10,8 @@
 .parity-issues {
   padding: 12px 14px 12px 30px;
   border-radius: 8px;
-  background: #fff5e3;
-  color: #715619;
+  background: var(--surface-warning);
+  color: var(--text-warning);
   font-size: var(--text-12);
 }
 .parity-workspace-grid {
@@ -47,7 +47,7 @@
   overflow-wrap: break-word;
 }
 .parity-table-option small {
-  color: #73786f;
+  color: var(--muted-foreground);
   display: block;
   margin-top: 3px;
   font-size: var(--text-12);
@@ -61,11 +61,11 @@
   padding: 3px 6px;
 }
 .parity-table-option.active {
-  background: #fff0eb;
-  color: #b84231;
+  background: var(--surface-accent);
+  color: var(--text-accent);
 }
 .parity-table-option:hover {
-  background: #f5f5ee;
+  background: var(--surface-subtle);
 }
 .parity-main-column {
   min-width: 0;
@@ -103,7 +103,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #6b7266;
+  color: var(--muted-foreground);
   font-size: var(--text-12);
 }
 .parity-limit-field input {
@@ -155,7 +155,7 @@
 .parity-schema-item > summary::before {
   content: "+";
   font-size: var(--text-16);
-  color: #718569;
+  color: var(--text-action);
 }
 .parity-schema-item[open] > summary::before {
   content: "−";
@@ -165,7 +165,7 @@
 }
 .parity-schema-item > summary small {
   display: block;
-  color: #6b7266;
+  color: var(--muted-foreground);
   font-size: var(--text-12);
   margin-top: 3px;
 }
@@ -183,7 +183,7 @@
   min-width: 0;
   padding: 12px 14px;
   border-radius: 7px;
-  background: #f6f6f1;
+  background: var(--surface-subtle);
   border: 1px solid #eeefe8;
 }
 .parity-schema-field p {
@@ -218,7 +218,7 @@
   display: block;
   padding: 8px 10px;
   margin-top: 5px;
-  background: #f6f6f1;
+  background: var(--surface-subtle);
   border-radius: 5px;
   white-space: pre-wrap;
 }
@@ -234,7 +234,7 @@
 }
 .parity-row-detail dt {
   font-size: var(--text-12);
-  color: #5c6457;
+  color: var(--muted-foreground);
 }
 .parity-row-detail dd {
   margin: 5px 0 0;
@@ -272,7 +272,7 @@
   margin-top: 2px;
 }
 .parity-success {
-  color: #506545;
+  color: var(--text-success);
 }
 .parity-aggregate-cards {
   display: flex;
@@ -284,7 +284,7 @@
   flex: 1 1 140px;
   padding: 14px;
   border-radius: 8px;
-  background: #f0f3ec;
+  background: var(--surface-success);
 }
 @media (max-width: 1050px) {
   .parity-workspace-grid {
@@ -341,7 +341,7 @@
   padding: 16px;
   border-radius: 8px;
   border: 1px solid #e4e9dd;
-  background: #f0f3ec;
+  background: var(--surface-success);
 }
 .parity-aggregate-card strong {
   display: block;
@@ -368,7 +368,7 @@
 }
 .parity-aggregate-notice {
   margin: 12px 24px;
-  color: #536548;
+  color: var(--text-action);
   font-size: var(--text-12);
 }
 
@@ -406,7 +406,7 @@
 }
 .mfa-qr p {
   font-size: var(--text-12);
-  color: #545c55;
+  color: var(--muted-foreground);
 }
 
 /* Permission-safe operator enhancement surfaces. */
@@ -432,10 +432,10 @@
 .audit-export-form input,
 .audit-export-form select {
   min-height: 40px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   padding: 9px 12px;
-  background: white;
+  background: var(--card);
   color: var(--foreground);
 }
 .saved-views-list {
@@ -467,7 +467,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   margin: 0 20px 20px;
-  background: var(--canvas, #faf9f6);
+  background: var(--surface-subtle);
 }
 .chart-data-disclosure .table-wrap {
   overflow-x: auto;
@@ -556,7 +556,7 @@
 .app-parity-filter input {
   min-height: 2.75rem;
   padding: 0.6rem 0.8rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 0.65rem;
   background: var(--background);
   color: var(--foreground);
@@ -620,28 +620,28 @@
   margin: 8px 0 10px;
 }
 .btn-primary {
-  background: #bf422d;
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
-.btn-primary:hover {
-  background: #a83726;
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
 }
 .nav-item.active {
-  color: #a43b2a;
-  background: #fff0eb;
+  color: var(--text-accent);
+  background: var(--surface-accent);
 }
 .text-link,
 .range-picker select,
 .metric-top,
 .tab {
-  color: #56634e;
+  color: var(--text-action);
 }
 .tab.active {
-  color: #a43b2a;
-  border-color: #a43b2a;
+  color: var(--text-accent);
+  border-color: var(--text-accent);
 }
 .badge-amber {
-  color: #74591e;
+  color: var(--text-warning);
 }
 .btn,
 .nav-item,
@@ -669,7 +669,7 @@
 .search-field:focus-within,
 .global-search:focus-within,
 .range-picker:focus-within {
-  outline: 3px solid #326249;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: 7px;
 }
@@ -791,7 +791,7 @@
     content: "Scroll horizontally to view all columns and actions";
     display: block;
     padding: 10px 16px;
-    color: #56634e;
+    color: var(--muted-foreground);
     font-size: var(--text-12);
     position: sticky;
     left: 0;
@@ -851,11 +851,11 @@
   font-size: var(--text-12);
 }
 .chart-tabs {
-  color: #56634e;
+  color: var(--text-action);
 }
 .chart-tabs .active {
-  color: #a43b2a;
-  border-color: #a43b2a;
+  color: var(--text-accent);
+  border-color: var(--text-accent);
 }
 .content-card-body > p,
 .detail-grid dd {
@@ -866,7 +866,7 @@
   padding: 13px 0 0 8px;
   letter-spacing: 1px;
   font-weight: 500;
-  color: #6b7280;
+  color: var(--muted-foreground);
 }
 
 /* Read-only settings values are shown as values, not as editable fields. */
@@ -898,7 +898,7 @@
 .verified-label {
   margin-left: 4px;
   font-size: var(--text-12);
-  color: #4f5e46;
+  color: var(--text-success);
   font-weight: 600;
 }
 
@@ -909,8 +909,8 @@
 
 /* The shortcut control is a bordered button, not a section heading. */
 .hotkey-hint-row .btn {
-  border: 1px solid var(--border);
-  background: #fff;
+  border: 1px solid var(--control-border);
+  background: var(--card);
   color: var(--foreground);
   font-weight: 500;
 }
@@ -932,10 +932,10 @@
 }
 .segmented {
   display: inline-flex;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   overflow: hidden;
-  background: #fff;
+  background: var(--card);
 }
 .segmented button {
   height: var(--control-h);
@@ -945,7 +945,7 @@
   color: var(--foreground);
   background: transparent;
   border: 0;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--control-border);
   cursor: pointer;
 }
 .segmented button:last-child {
@@ -961,7 +961,7 @@
 }
 .segmented button:focus-visible,
 .trend-bar-button:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .trend-bar-button {

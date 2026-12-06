@@ -16,16 +16,22 @@ The 27-table/eight-enum contract now comes from actual read-only Supabase metada
 
 ## Ordered activation
 
-First run `bash scripts/rehearse-admin.sh` against its disposable local cluster. Never supply a production DSN to this script. Review the source parity report and additive SQL with a database owner before activation.
+First run the **current app-bound source fixture**, explicitly selecting scoped reads, feature-reader and enhancement coverage. Use a reviewed PostgreSQL17 toolchain; never provide a production DSN:
 
-The following first-install command is retained as the original runbook, **already completed for the approved hash above**. Future modified payloads require fresh approval; no repeat execution is needed now:
-
-```sh
-python3 scripts/build-security-bundle.py
-psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -f integration/circles-admin-security-install.sql
+```bash
+env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true POSTGRES_BIN=/usr/lib/postgresql/17/bin \
+  REHEARSE_APP_BOUND_NATIVE=1 REHEARSE_PHASE01=1 REHEARSE_FEATURE_READER=1 \
+  REHEARSE_ADMIN_ENHANCEMENTS=1 REHEARSE_LEGACY_REPORT_RETIREMENT=1 \
+  bash scripts/rehearse-admin.sh
+env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true POSTGRES_BIN=/usr/lib/postgresql/17/bin \
+  pnpm check:db
 ```
 
-Review the regenerated bundle and its exact hash before approval or execution. The single outer transaction adds the separate control plane, dedicated runtime role, named native operations, Supabase session/RLS protection and additive executor sealing checks. Unsafe retained runtime or executor attributes/membership paths or executor function grants must abort before first-install grants and without partial commit. The prepared bundle now includes runtime/initial-owner sealing (`0005`) and the transaction-bound scoped-read helper (`0006`); it intentionally excludes optional handoff storage (`0004`) and the separately prepared feature reader. Branch history reports those two pieces as later separate migrations; an owner-authorized catalog/readiness check must confirm that report. Do not fold them back into this bundle. New hashes require new approval. Source mobile policies and append-only history remain intact. Split source-script execution is for disposable rehearsal only, not production activation. The application never automatically migrates. Older bundle approvals do not authorize a changed bundle.
+Plain `bash scripts/rehearse-admin.sh` is only a **legacy-boundary check** and exits successfully without current source-runtime proof. It is not the activation prerequisite above. `check:db` additionally includes the runtime/executor, handoff/audit and prepared removal-hold install/rollback rehearsals. Review the source parity report, exact artifact hashes and [database rehearsal contract](database-removal-hold-rehearsal.md) with the owner; fixture success never authorizes live installation.
+
+**Do not regenerate or replay the historical first installer.** Its prior command is retained only in the installation receipt, not as an executable activation step here. The historical approval names `db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`, but baseline `87a2ac8` checks in `integration/circles-admin-security-install.sql` with SHA256 `78bb368e9982ea408abd7e7410f26ec7d12353afacb5219585ff70b718d76f6a`. These current bytes are pinned for synthetic testing only and remain unchanged. Stop and reconcile the discrepancy with the owner; neither historical approval nor this rehearsal approves current bytes for live use.
+
+The source bundle contains the separate control plane, dedicated runtime role, named native operations, Supabase session/RLS protection, executor sealing, runtime/initial-owner sealing (`0005`) and scoped-read helper (`0006`). Unsafe retained runtime/executor posture must abort atomically. Optional handoff storage (`0004`) and the feature reader remain separate histories; fresh owner-authorized catalog checks must confirm any installation report. Do not fold them into the preserved bundle. Any required repair must be a separately reviewed additive successor, not rewritten installation history. The application never automatically migrates.
 
 Set the dedicated role’s password/rotation policy through approved secret management. Provision exactly one owner only with the schema-owner-only SQL routine `circles_admin.provision_initial_owner(uuid,text,text,text)` added by `0005`, using an explicitly approved existing source `circles_app.users.openId` (maximum 64 characters). The routine is inaccessible to runtime/API/executor roles, performs no source account creation/promotion, and permanently denies a second first-owner call. Existing owner records remain immutable. Do not use an older direct runtime INSERT template. There is no “first login becomes admin” behavior. Do not reuse the mobile runtime credential, database owner login or Supabase service-role key.
 
@@ -40,11 +46,11 @@ Circles Admin hosting supplies the standalone app’s identity, JWT signing and 
 
 ## Native operations versus prototype desired states
 
-Unsupported live `user.status`, `user.verify`, `circle.status`, `post.status`, `stream.end` and `report.resolve` are permanently retired with HTTP 410 before auth/database lookup or overlay/audit writes, regardless of `CIRCLES_ADMIN_ENFORCEMENT_READY`. Their shared/client-demo contracts remain for isolated demonstrations only. Live source changes must use supported named native operations and exact current source authority. The legacy flag is not an authorization to implement guessed mobile semantics. Feature-setting edits remain rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true` and the app deployment has `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. The reader function is branch-reported as installed and requires the fresh owner-authorized check. This repository does not set those flags.
+Unsupported live `user.status`, `user.verify`, `circle.status`, `post.status`, `stream.end` and `report.resolve` are permanently retired with HTTP 410 before auth/database lookup or overlay/audit writes, regardless of `CIRCLES_ADMIN_ENFORCEMENT_READY`. Their shared/client-demo contracts remain isolated demonstrations. Live source changes require supported named operations and exact authority. Feature-setting changes remain **unsupported regardless of either legacy flag**, installed readers or readiness; enabling them requires a separately implemented and verified external integration. Branding/contact/description edits remain supported and `reportThreshold` changes remain unimplemented. See the authoritative [supported-settings table](admin-deployment-runbook.md#supported-settings-contract). No flags are configured by this work.
 
 Native source operations use `POST /api/admin/native-action` and independently verified named-operation privileges. They derive the mobile user from the current session, check active operator/session authority and exact resource scope inside the transaction, and record immutable audit/idempotency evidence. Native circle administration still requires real source owner/moderator authority; a console role cannot impersonate a circle role.
 
-Post removal through native moderation resolves the actual `moderationCases`/`moderationActions` lifecycle atomically. Until `integration/prepared-removal-hold-20261203/001_native_removal_hold.sql` is approved and applied it is irreversible and cascades related rows; after that it places a 90-day hold (`contentTakedowns`, `source = 'circle_moderation'`) that can be restored until the mobile purge deletes the post, and restore is refused once `"purgedAt"` is set. The old live report review overlay is retired; historical administrative overlay rows are not native case state. Stream force-end is disruptive and must perform source lifecycle/lease/signaling cleanup rather than write an overlay.
+The legacy native moderation SQL hard-deletes posts and cascades related rows. Prepared `integration/prepared-removal-hold-20261203/001_native_removal_hold.sql` instead preserves content under a 90-day hold and refuses restoration after purge or author deletion. **Installing it alone does not make the current API ready:** its required `contentTakedowns`/`moderationAppeals` tables are outside the current captured schema contract, so strict readiness rejects that extended schema. An owner-reviewed source-derived schema successor and complete API replay proof are separate release gates; never weaken readiness or use a fixture bypass. The mobile purge job/media deletion is not executed by this synthetic drill. The old report overlay is retired; stream force-end remains disruptive and requires actual lifecycle cleanup.
 
 ## Verification endpoints
 

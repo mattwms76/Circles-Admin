@@ -1,78 +1,204 @@
-import { type Express, type Request, type Response } from "express";
+import express, {
+  type Express,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from "express";
+import { canonicalIPAddress } from "./rate-limit";
+import { rejectInvalidBody } from "./request-body";
 
-/**
- * CSP violation reporting endpoint.
- *
- * Browsers POST violation reports here when a directive in the content
- * security policy blocks something. The policy is strict, so a report means
- * one of two things: someone attempted a bypass, or the data contract drifted
- * from the policy. Both deserve a durable log line; neither is silently
- * absorbable. The endpoint never mutates anything and requires no session:
- * browser report delivery is unauthenticated by design, so the only defense
- * needed is a bound on log volume.
- */
-const MAX_REPORTS_PER_MINUTE_PER_ADDRESS = 60;
+/** All budgets are process-local; public edge/fleet controls remain required. */
+export const CSP_REPORT_LIMITS = {
+  bodyBytes: 16 * 1_024,
+  batchRecords: 10,
+  requestLogBytes: 8 * 1_024,
+  peerRequests: 60,
+  peerRecords: 60,
+  peerLogBytes: 32 * 1_024,
+  processRequests: 600,
+  processRecords: 600,
+  processLogBytes: 256 * 1_024,
+  trackedPeers: 1_024,
+  concurrent: 4,
+  windowMs: 60_000,
+} as const;
 
-type CspReportBody = {
-  "csp-report"?: Record<string, unknown>;
-  // Report-TO delivery wraps violations in an array of report objects.
-  body?: Array<{ type?: string; body?: Record<string, unknown> }>;
+type WindowBudget = {
+  expiresAt: number;
+  requests: number;
+  records: number;
+  bytes: number;
 };
 
-export function registerCspReportRoute(app: Express): void {
-  const recentCounts = new Map<
-    string,
-    { windowStart: number; count: number }
-  >();
-
-  const allowedByRateLimit = (address: string, now: number): boolean => {
-    const entry = recentCounts.get(address);
-    if (!entry || now - entry.windowStart >= 60_000) {
-      recentCounts.set(address, { windowStart: now, count: 1 });
-      return true;
+/**
+ * Unauthenticated browser diagnostics, not the administrative audit trail.
+ * Register BEFORE the generic parser. Admission, parser, record and encoded
+ * byte budgets independently bound public work. No periodic timers are needed.
+ */
+export function registerCspReportRoute(
+  app: Express,
+  options: { now?: () => number } = {}
+): void {
+  const now = options.now ?? Date.now;
+  const peers = new Map<string, WindowBudget>();
+  const admitted = new WeakMap<object, string>();
+  let aggregate: WindowBudget | undefined;
+  let active = 0;
+  const freshWindow = (at: number): WindowBudget => ({
+    expiresAt: at + CSP_REPORT_LIMITS.windowMs,
+    requests: 0,
+    records: 0,
+    bytes: 0,
+  });
+  const admission: RequestHandler = (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    const at = now();
+    for (const [key, window] of peers) {
+      if (window.expiresAt <= at) peers.delete(key);
     }
-    entry.count += 1;
-    return entry.count <= MAX_REPORTS_PER_MINUTE_PER_ADDRESS;
-  };
-
-  // Bounded state: entries older than the window are dropped on each sweep.
-  setInterval(() => {
-    const now = Date.now();
-    for (const [address, entry] of recentCounts) {
-      if (now - entry.windowStart >= 120_000) recentCounts.delete(address);
-    }
-  }, 120_000).unref();
-
-  app.post("/api/csp-report", (req: Request, res: Response) => {
-    const address =
-      typeof req.socket.remoteAddress === "string"
-        ? req.socket.remoteAddress
-        : "unknown";
-    if (!allowedByRateLimit(address, Date.now())) {
-      res.status(429).set("Cache-Control", "no-store").end();
+    if (!aggregate || aggregate.expiresAt <= at) aggregate = freshWindow(at);
+    const key = canonicalIPAddress(req.socket.remoteAddress) ?? "unknown";
+    let peer = peers.get(key);
+    if (
+      active >= CSP_REPORT_LIMITS.concurrent ||
+      (!peer && peers.size >= CSP_REPORT_LIMITS.trackedPeers) ||
+      aggregate.requests >= CSP_REPORT_LIMITS.processRequests ||
+      (peer && peer.requests >= CSP_REPORT_LIMITS.peerRequests)
+    ) {
+      res.set("Retry-After", "60").status(429).end();
       return;
     }
+    if (!peer) {
+      peer = freshWindow(at);
+      peers.set(key, peer);
+    }
+    peer.requests++;
+    aggregate.requests++;
+    // Charge malformed/oversized deliveries too, before any decoding work.
+    const length = req.get("content-length");
+    if (length && Number(length) > CSP_REPORT_LIMITS.bodyBytes) {
+      res.status(413).json({ error: "Request body is too large" });
+      return;
+    }
+    admitted.set(req, key);
+    active++;
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        active--;
+      }
+    };
+    res.once("finish", release);
+    res.once("close", release);
+    res.once("error", release);
+    req.once("aborted", release);
+    next();
+  };
 
-    const payload = req.body as
-      CspReportBody | CspReportBody["body"] | undefined;
-    const violations: string[] = [];
-    // Report-TO delivers a top-level array of report objects; report-uri
-    // delivers a single object keyed by "csp-report".
-    const reportToBatch = Array.isArray(payload) ? payload : payload?.body;
-    if (payload && !Array.isArray(payload) && payload["csp-report"]) {
-      violations.push(sanitizeReport(payload["csp-report"]));
-    }
-    for (const report of Array.isArray(reportToBatch) ? reportToBatch : []) {
-      if (report?.body) violations.push(sanitizeReport(report.body));
-    }
+  app.post(
+    "/api/csp-report",
+    admission,
+    express.json({
+      limit: CSP_REPORT_LIMITS.bodyBytes,
+      inflate: false,
+      type: [
+        "application/json",
+        "application/csp-report",
+        "application/reports+json",
+      ],
+    }),
+    (req: Request, res: Response) => {
+      const violations = reportBodies(req.body);
+      if (violations === "oversized") {
+        res.status(413).json({ error: "Request body is too large" });
+        return;
+      }
+      if (!violations) {
+        res.status(400).json({ error: "Invalid request body" });
+        return;
+      }
+      if (!violations.length) {
+        res.status(204).end();
+        return;
+      }
+      // One JSON-framed warning, not one warning per attacker-controlled record.
+      // JSON escapes CR/LF/C0; additionally escape DEL/C1 and Unicode separators.
+      const line =
+        `CSP-REPORT ${JSON.stringify({ reports: violations.map(sanitizeReport) })}`.replace(
+          /[\u007f-\u009f\u2028\u2029]/g,
+          value => `\\u${value.charCodeAt(0).toString(16).padStart(4, "0")}`
+        );
+      const bytes = Buffer.byteLength(line + "\n", "utf8");
+      if (bytes > CSP_REPORT_LIMITS.requestLogBytes) {
+        res.status(413).json({ error: "Request body is too large" });
+        return;
+      }
+      // A slow body may finish after its admission window expired. Logging
+      // must charge the window at emission, not retain a spendable old budget.
+      const at = now();
+      for (const [key, window] of peers) {
+        if (window.expiresAt <= at) peers.delete(key);
+      }
+      if (!aggregate || aggregate.expiresAt <= at) aggregate = freshWindow(at);
+      const key = admitted.get(req)!;
+      let peer = peers.get(key);
+      if (!peer) {
+        if (peers.size >= CSP_REPORT_LIMITS.trackedPeers) {
+          res.set("Retry-After", "60").status(429).end();
+          return;
+        }
+        peer = freshWindow(at);
+        peers.set(key, peer);
+      }
+      const budgets = { peer, process: aggregate };
+      if (
+        budgets.peer.records + violations.length >
+          CSP_REPORT_LIMITS.peerRecords ||
+        budgets.peer.bytes + bytes > CSP_REPORT_LIMITS.peerLogBytes ||
+        budgets.process.records + violations.length >
+          CSP_REPORT_LIMITS.processRecords ||
+        budgets.process.bytes + bytes > CSP_REPORT_LIMITS.processLogBytes
+      ) {
+        res.set("Retry-After", "60").status(429).end();
+        return;
+      }
+      for (const budget of [budgets.peer, budgets.process]) {
+        budget.records += violations.length;
+        budget.bytes += bytes;
+      }
+      console.warn(line);
+      res.status(204).end();
+    },
+    rejectInvalidBody
+  );
+}
 
-    for (const violation of violations) {
-      console.warn(`CSP-REPORT ${violation}`);
-    }
-    // 204 regardless of parse outcome: a malformed report must not teach an
-    // attacker anything, and the browser retries nothing on 204.
-    res.status(204).set("Cache-Control", "no-store").end();
-  });
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function reportBodies(
+  payload: unknown
+): Record<string, unknown>[] | "oversized" | undefined {
+  if (record(payload) && Object.hasOwn(payload, "csp-report"))
+    return record(payload["csp-report"]) ? [payload["csp-report"]] : undefined;
+  const batch = Array.isArray(payload)
+    ? payload
+    : record(payload)
+      ? payload.body
+      : undefined;
+  if (!Array.isArray(batch)) return undefined;
+  if (batch.length > CSP_REPORT_LIMITS.batchRecords) return "oversized";
+  const reports: Record<string, unknown>[] = [];
+  for (const item of batch) {
+    if (!record(item)) return undefined;
+    // Reporting API may batch other report types to a shared endpoint.
+    if (item.type !== undefined && item.type !== "csp-violation") continue;
+    if (!record(item.body)) return undefined;
+    reports.push(item.body);
+  }
+  return reports;
 }
 
 const REPORT_FIELDS_ALLOWLIST = [
@@ -91,21 +217,30 @@ const REPORT_FIELDS_ALLOWLIST = [
   "type",
   "url",
   "user_agent",
+  // Reporting API CSPViolationReportBody uses camelCase field names.
+  "documentURL",
+  "blockedURL",
+  "effectiveDirective",
+  "originalPolicy",
+  "sourceFile",
+  "statusCode",
+  "lineNumber",
+  "columnNumber",
 ] as const;
 
-/**
- * Logs only a fixed set of stringifiable fields with bounded length. Report
- * bodies are attacker-influenceable (the blocked URI can be arbitrary), so
- * free-form content never reaches the log line unbounded.
- */
-function sanitizeReport(report: Record<string, unknown>): string {
-  const parts: string[] = [];
+/** Never recursively stringify nested untrusted objects or echo unknown keys. */
+function sanitizeReport(
+  report: Record<string, unknown>
+): Record<string, string | number | boolean> {
+  const fields: Record<string, string | number | boolean> = {};
   for (const field of REPORT_FIELDS_ALLOWLIST) {
     const value = report[field];
-    if (value === undefined || value === null) continue;
-    const text = typeof value === "string" ? value : JSON.stringify(value);
-    if (!text) continue;
-    parts.push(`${field}=${text.slice(0, 256)}`);
+    if (typeof value === "string") fields[field] = value.slice(0, 256);
+    else if (
+      typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))
+    )
+      fields[field] = value;
   }
-  return parts.join(" ") || "unparseable-report";
+  return fields;
 }

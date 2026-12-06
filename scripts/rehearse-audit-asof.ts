@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import type { AuditEntry } from "../shared/admin";
 import { loadAuditExport } from "../server/admin/audit-export";
@@ -18,6 +18,9 @@ const socket = process.env.REHEARSAL_SOCKET;
 if (!socket?.startsWith("/tmp/circles-admin-rehearsal.")) {
   throw new Error("Only a disposable Unix-socket fixture is accepted");
 }
+// Fresh fixture-only signing material; never inherit or log a deployed key.
+// Production cursor signing still requires its configured server-only secret.
+process.env.CIRCLES_ADMIN_SESSION_SECRET = randomBytes(32).toString("hex");
 
 const DATABASE_AS_OF_QUERY = `SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS as_of`;
 const FIXTURE_AS_OF = "2026-10-06T12:00:00.123789Z";

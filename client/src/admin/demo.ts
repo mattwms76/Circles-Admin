@@ -590,11 +590,15 @@ export function applyDemoAction(
       break;
     }
     case "settings.update": {
-      const s = {
-        ...action.value,
-        // Report thresholds are intentionally not implemented by this console.
-        reportThreshold: next.settings.reportThreshold,
-      };
+      const s = { ...action.value };
+      if (
+        !Number.isInteger(s.reportThreshold) ||
+        s.reportThreshold < 1 ||
+        s.reportThreshold > 100
+      )
+        throw new Error(
+          "Report threshold must be an integer between 1 and 100."
+        );
       if (
         !s.appName.trim() ||
         !/^\S+@\S+\.\S+$/.test(s.supportEmail) ||

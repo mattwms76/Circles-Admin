@@ -105,9 +105,9 @@ function DialogContent({
 
   const handleEscapeKeyDown = React.useCallback(
     (e: KeyboardEvent) => {
-      // Check both the native isComposing property and our context state
-      // This handles Safari's timing issues with composition events
-      const isCurrentlyComposing = e.isComposing || isComposing();
+      // Preserve IME ownership for native flags, legacy codes and context state.
+      const isCurrentlyComposing =
+        e.isComposing || e.keyCode === 229 || isComposing();
 
       // If IME is composing, prevent dialog from closing
       if (isCurrentlyComposing) {

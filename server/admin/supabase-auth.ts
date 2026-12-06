@@ -30,10 +30,9 @@ type SupabaseClaims = {
   iat: number;
   role: string;
   aal: string;
-  // Present on Supabase access tokens; optional here because the freshness
-  // contract degrades gracefully when a payload omits them.
-  auth_time?: number;
-  amr?: { method?: unknown; timestamp?: unknown }[];
+  // Optional provider data remains untrusted in shape after decoding. Missing
+  // or malformed AMR cannot establish recent MFA for a sensitive action.
+  amr?: unknown;
 };
 
 export type SupabaseProviderSession = {
@@ -268,45 +267,49 @@ export type SupabaseStepUpVerification = {
   providerSessionId: string;
   /** Expiry of the provider access token that carried the verification. */
   tokenExpiresAt: Date;
+  /** Timestamp of the qualifying MFA event, not the JWT's issuance time. */
   issuedAt: Date;
 };
 
 /**
- * Resolves the timestamp step-up freshness is measured against, in epoch
- * seconds. Supabase re-issues access tokens with a fresh `iat` on every
- * refresh WITHOUT re-running MFA, so `iat` alone cannot prove a recent
- * re-verification. Prefer the genuine re-authentication signals: the token's
- * `auth_time` claim, then the latest MFA `amr` entry timestamp. Only when a
- * payload carries neither do we fall back to `iat`, accepting its weakness
- * rather than rejecting otherwise-valid tokens.
+ * Supabase's MFA guide documents `totp` as an additional-factor AMR method
+ * with an epoch-seconds event timestamp. No other method, JWT `iat`, or
+ * undocumented `auth_time` semantics supply recent-MFA evidence here.
+ * See docs/recent-mfa-contract.md for official sources and rollout gates.
  */
-function stepUpFreshnessEpochSeconds(claims: SupabaseClaims): number | null {
-  if (typeof claims.auth_time === "number" && Number.isFinite(claims.auth_time))
-    return claims.auth_time;
-  if (Array.isArray(claims.amr)) {
-    const timestamps = claims.amr
-      .map(entry =>
-        typeof entry === "object" &&
-        entry !== null &&
-        typeof (entry as { timestamp?: unknown }).timestamp === "number" &&
-        Number.isFinite((entry as { timestamp: number }).timestamp)
-          ? (entry as { timestamp: number }).timestamp
-          : Number.NaN
-      )
-      .filter(timestamp => Number.isFinite(timestamp));
-    if (timestamps.length > 0) return Math.max(...timestamps);
+function stepUpFreshnessEpochSeconds(
+  claims: SupabaseClaims,
+  nowEpochSeconds: number
+): number | null {
+  if (!Array.isArray(claims.amr) || !Number.isFinite(nowEpochSeconds))
+    return null;
+
+  let latestMfaTimestamp: number | null = null;
+  for (const entry of claims.amr) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.method !== "string" ||
+      typeof entry.timestamp !== "number" ||
+      !Number.isFinite(entry.timestamp)
+    ) {
+      return null;
+    }
+    if (entry.method !== "totp") continue;
+    // Reject impossible MFA evidence rather than letting a future or malformed
+    // MFA entry hide beside another otherwise qualifying event. No clock-skew
+    // allowance applies to the MFA timestamp (unlike JWT issuance validation).
+    if (entry.timestamp < 0 || entry.timestamp > nowEpochSeconds) return null;
+    latestMfaTimestamp = Math.max(latestMfaTimestamp ?? 0, entry.timestamp);
   }
-  return typeof claims.iat === "number" ? claims.iat : null;
+  return latestMfaTimestamp;
 }
 
 /**
  * Verifies a bearer presented only to authorize one sensitive action. It runs
  * the exact same provider and claim checks as sign-in, then additionally
- * requires a genuine re-authentication signal (the token's `auth_time` claim,
- * or the latest MFA `amr` entry timestamp when present) to fall within
- * STEP_UP_MAX_AGE_SECONDS, so "step-up" cannot be satisfied by a token merely
- * re-issued with a fresh `iat` by a background refresh. Only tokens that
- * carry neither signal fall back to the weaker `iat` check.
+ * requires a documented `totp` AMR event within STEP_UP_MAX_AGE_SECONDS.
+ * Missing evidence fails closed; neither refreshable `iat` nor `auth_time`
+ * can substitute for that MFA event. Future timestamps are never accepted.
  * The bearer is never stored, returned, or exchanged for an application
  * session.
  */
@@ -316,14 +319,18 @@ export async function verifySupabaseStepUpToken(
 ): Promise<SupabaseStepUpVerification> {
   const providerSession = await verifySupabaseAccessToken(accessToken, options);
   // Provider validation is complete, so decoding the same bearer for its
-  // issued-at is safe; the claim invariants were already enforced above.
+  // MFA evidence is safe; the claim invariants were already enforced above.
   const claims = decodeTrustedAccessToken(accessToken as string);
   const now = (options.now ?? (() => new Date()))();
-  const freshness = claims ? stepUpFreshnessEpochSeconds(claims) : null;
+  const freshness = claims
+    ? stepUpFreshnessEpochSeconds(claims, now.getTime() / 1_000)
+    : null;
   const issuedAt = freshness !== null ? new Date(freshness * 1_000) : null;
   if (
     !issuedAt ||
     !Number.isFinite(issuedAt.getTime()) ||
+    !Number.isFinite(now.getTime()) ||
+    now.getTime() < issuedAt.getTime() ||
     now.getTime() - issuedAt.getTime() > STEP_UP_MAX_AGE_SECONDS * 1_000
   ) {
     throw new SupabaseAdminAuthenticationError();

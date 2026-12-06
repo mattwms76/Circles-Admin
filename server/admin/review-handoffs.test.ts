@@ -125,7 +125,10 @@ function standardResponder(
       sql.includes("FROM circles_admin.review_handoffs") &&
       sql.includes("assignee_operator_id::text")
     ) {
-      return options.existing ?? [];
+      return (options.existing ?? []).map(row => ({
+        claim_origin: "legacy",
+        ...row,
+      }));
     }
     if (
       sql.includes("FROM circles_admin.review_handoffs") &&
@@ -136,6 +139,9 @@ function standardResponder(
     if (sql.includes("INSERT INTO circles_admin.review_handoffs")) {
       if (options.throwOnInsert) throw options.throwOnInsert;
       return options.inserted ?? [{ claimed_at: "2026-10-26T12:00:00.000Z" }];
+    }
+    if (sql.includes("INSERT INTO circles_admin.audit")) {
+      return [{ id: "7f5c944b-4681-4ec5-b6d2-2b30f5c7c260" }];
     }
     return [];
   };
@@ -270,6 +276,7 @@ describe("review handoff reads", () => {
             assignee_name: "Eligible reviewer",
             claimed_by_current_actor: false,
             claimed_at: "2026-10-26T12:00:00.000Z",
+            claim_origin: "assigned",
           },
           {
             case_id: 102,
@@ -303,6 +310,7 @@ describe("review handoff reads", () => {
           assigneeName: "Eligible reviewer",
           claimedByCurrentActor: false,
           claimedAt: "2026-10-26T12:00:00.000Z",
+          claimOrigin: "assigned",
         },
         {
           caseId: "102",
@@ -310,6 +318,7 @@ describe("review handoff reads", () => {
           assigneeName: null,
           claimedByCurrentActor: false,
           claimedAt: null,
+          claimOrigin: null,
         },
       ],
     });
@@ -423,6 +432,9 @@ describe("review handoff claim and release", () => {
       call.sql.includes("INSERT INTO circles_admin.review_handoffs")
     );
     expect(insert?.values).toEqual([101, 10, actor.operatorId]);
+    expect(insert?.sql).toContain("claim_origin");
+    expect(insert?.sql).toContain("'self'");
+    expect(response.item).toHaveProperty("claimOrigin", "self");
     expect(
       client.calls.some(call =>
         /native_moderation_resolve|UPDATE\s+circles_app/i.test(call.sql)
@@ -565,7 +577,8 @@ describe("review handoff claim and release", () => {
         call =>
           call.sql.includes("NOT EXISTS") &&
           call.sql.includes("source_case.status = 'open'") &&
-          call.sql.includes("supabase_session_allowed")
+          call.sql.includes("review_handoff_has_valid_provider_session") &&
+          call.sql.includes("handoff.claim_origin = 'self'")
       )
     ).toBe(true);
     expect(client.calls.some(call => call.sql === "ROLLBACK")).toBe(true);
@@ -606,6 +619,8 @@ describe("review handoff audit and claim caps", () => {
       "moderation_case",
       "101",
       "Circle 10",
+      expect.stringMatching(/^[a-f0-9]{64}$/),
+      expect.any(String),
     ]);
 
     const release = poolFor(

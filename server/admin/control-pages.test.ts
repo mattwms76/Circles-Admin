@@ -228,6 +228,70 @@ describe("admin control pages", () => {
     expect(auditQuery?.sql).not.toContain("a.note");
   });
 
+  it("resolves audit targets once per kind without changing text IDs or duplicate order", async () => {
+    const targets = [
+      ["user", "42", "circles_app.users"],
+      ["circle", "3", "circles_app.circles"],
+      ["post", "7", "circles_app.posts"],
+      ["report", "9", "circles_app.reports"],
+      ["stream", "5", "circles_app.streams"],
+      ["moderation_case", "11", 'circles_app."moderationCases"'],
+      ["operator", actor.operatorId, "circles_admin.operators"],
+    ] as const;
+    const auditRows = [
+      ...targets.map(([kind, id]) => [kind, id]),
+      ["user", "42"],
+      ["user", "not-a-number"],
+      ["post", ""],
+      ["settings", "platform"],
+    ].map(([kind, id], index) => ({
+      id: String(index),
+      actor_name: "Admin",
+      actor_role: "admin",
+      action: "record.updated",
+      target_kind: kind,
+      target_id: id,
+      note: "Updated",
+      created_at: "2026-10-24T10:00:00.000Z",
+    }));
+    const { pool, client } = poolFor(sql => {
+      if (sql.includes("JOIN circles_admin.sessions s"))
+        return currentOperator();
+      if (sql.includes("FROM circles_admin.audit a")) return auditRows;
+      const target = targets.find(
+        ([, , table]) =>
+          sql ===
+          `SELECT id::text AS id FROM ${table} WHERE id::text = ANY($1::text[])`
+      );
+      return target ? [{ id: target[1] }] : [];
+    });
+
+    const page = await loadAuditControlPage(pool, actor, {});
+    expect(page.items.map(item => item.targetExists)).toEqual([
+      ...targets.map(() => true),
+      true,
+      false,
+      undefined,
+      undefined,
+    ]);
+    expect(page.items.at(-2)).not.toHaveProperty("targetExists");
+    expect(page.items.at(-1)).not.toHaveProperty("targetExists");
+    const lookups = client.calls.filter(call =>
+      call.sql.startsWith("SELECT id::text AS id FROM ")
+    );
+    expect(lookups.map(call => call.sql)).toEqual(
+      targets.map(
+        ([, , table]) =>
+          `SELECT id::text AS id FROM ${table} WHERE id::text = ANY($1::text[])`
+      )
+    );
+    expect(lookups.map(call => call.values)).toEqual(
+      targets.map(([kind, id]) => [
+        kind === "user" ? ["42", "42", "not-a-number"] : [id],
+      ])
+    );
+  });
+
   it("rejects a durable session revoked before the team projection", async () => {
     const { pool, client } = poolFor(() => []);
 

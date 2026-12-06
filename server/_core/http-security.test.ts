@@ -432,6 +432,7 @@ describe("authentication admission controls", () => {
     const { createConfiguredApp } = await import("./app");
     const routes = [
       { path: "/api/admin/supabase/session", method: "POST" as const },
+      { path: "/api/admin/supabase/verify", method: "POST" as const },
       { path: "/api/oauth/callback", method: "GET" as const },
       { path: "/api/auth/session", method: "POST" as const },
     ];

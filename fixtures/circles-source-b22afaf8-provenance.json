@@ -1,0 +1,422 @@
+{
+  "format": "circles-source-b22afaf8-local-cohort-v1",
+  "sourceCommit": "b22afaf8b0908afa7be2590e61d212f2cab58e0e",
+  "sourceTree": "70f6be10ffef1f3db10e42d8b5d78113ffd8d7be",
+  "fullExternalPlatformEquivalent": false,
+  "catalogCounts": {
+    "tables": 49,
+    "columns": 320,
+    "enums": 8,
+    "constraints": 199,
+    "indexes": 151,
+    "policies": 130,
+    "rls": 49,
+    "forcedRls": 49
+  },
+  "capturedAt": "source-b22afaf8-actual-sql-local-cohort-v1",
+  "catalogSha256": "bbc4328f8e1ed3291160fa2746ab05ce7b6b63d4a1443816d220a7c2e3c638f0",
+  "fixtureSha256": "50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395",
+  "syntheticPreludeSha256": "30888dd6e9a898c332970c4b65b851619d2e11dd65f6607cdcfdf6c09f3f2c5f",
+  "executionOrder": [
+    {
+      "sequence": 1,
+      "path": "drizzle/postgres/0000_circles_app.sql",
+      "sha256": "af5f63bdc42d22073f04315319e856e6d86b5a3fc386f04df1b6727faeae1a87",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 2,
+      "path": "operations/migrations/0001_circles_ops_daily_migration_health.sql",
+      "sha256": "0df6a1076b9adc01e180bb06fca3cb242711038e7b36e5bf36188819ea2ad888",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 3,
+      "path": "operations/migrations/0002_circles_auth_oauth_pending.sql",
+      "sha256": "b644cf8e2d2671168c436ecb59f9706fac8cb57ce2eed6fb3cf813acfe76b89c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 4,
+      "path": "operations/migrations/0003_circles_ops_history_fallback.sql",
+      "sha256": "bb4901932d159c19bca2388cdbc2876f3b865152e2e3185520d9615f71d12306",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 5,
+      "path": "operations/migrations/0004_circles_app_integrity.sql",
+      "sha256": "4d4daeb0765f39571a48aeae9ad8c1b4a34c92151834bae94185df4280ff49c8",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 6,
+      "path": "operations/migrations/0005_circles_message_trigger_least_privilege.sql",
+      "sha256": "69697cb15d8791297dff85c29cba2c07e978f3908696cff73b8a0b9e558f6e0e",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 7,
+      "path": "operations/migrations/0006_circles_profile_onboarding.sql",
+      "sha256": "93906d59eb8950073498b5795352d155962c0e6bd3306f6cc0ce8df60bf459e7",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 8,
+      "path": "operations/migrations/0007_circles_ops_onboarding_health.sql",
+      "sha256": "8b6c291c9c1ba2e1b86149627902fc106de7148c69315dca65906de3e90fbf1e",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 9,
+      "path": "operations/migrations/0008_circles_home.sql",
+      "sha256": "974ac4402dfae69ccc0269eece2201c06bf10561c73b3bd69f67a0bddd2d452e",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 10,
+      "path": "operations/migrations/0009_circles_ops_circle_home_health.sql",
+      "sha256": "8a124079f999a41999d0a4bdcb81156fb9d372c55aa04c448960a03c117b410c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 11,
+      "path": "operations/migrations/0010_circles_activity_inbox.sql",
+      "sha256": "c60dd1c1e3f2eae6f886fc4488295e9ea8e4784b0cc640be75a2a5d46ad3caf2",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 12,
+      "path": "operations/migrations/0011_circles_ops_activity_health.sql",
+      "sha256": "343ea4b65493bfd57ceed6df46fe1e5f45dffc2571f009d63072d20ff3028762",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 13,
+      "path": "operations/migrations/0012_circles_moderation.sql",
+      "sha256": "f290c0d88c12b41507b305ca03448e1cc5b5ac336ac83f0ea66bc6198ad85d8a",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 14,
+      "path": "operations/migrations/0013_circles_ops_moderation_health.sql",
+      "sha256": "65467425c0c84e902294db1e4331acc1a1a08cc5b9df085545c4ba9dbbbc483c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 15,
+      "path": "operations/migrations/0014_circles_email_identity.sql",
+      "sha256": "3aa2fc177771c1851070f227606520f8c4ce4bb63641cd690b978a1b7d7e2e50",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 16,
+      "path": "operations/migrations/0015_circles_publish_post_receipts.sql",
+      "sha256": "20a240535e0a5f40a8504ce7368fc5ce9e05ce346be9dc89f3d2934994844bb3",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 17,
+      "path": "operations/migrations/0016_circles_validate_constraints.sql",
+      "sha256": "67f3f914627094aa100e1edb5b8db5137129330b0adbe70b3e25b9b7ddffb59f",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 18,
+      "path": "operations/migrations/0017_circles_dedicated_app_login.sql",
+      "sha256": "955d238554e6b07d3eb3604a441beb9b0c1b58d668e3add4f4ec0bf123fd431e",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 19,
+      "path": "operations/migrations/0017_member_features.sql",
+      "sha256": "aecade0c832f8b06222b981831a9825643ea60f19da87bc3431c93eb6138026f",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 20,
+      "path": "operations/migrations/0018_force_rls_and_receipt_key.sql",
+      "sha256": "3c47615244117b65b487fd119d12824d48e3bc055d8ae19ca0ce1a8bc02d74da",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 21,
+      "path": "operations/migrations/0020_circles_admin_invoker_search_paths.sql",
+      "sha256": "e21823956e549e9b23d99b26bbbb115f57d38f3d3f40d9ffe6b92659422b4d76",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 22,
+      "path": "operations/migrations/0021_circles_duplicate_policy_consolidation.sql",
+      "sha256": "4c57a419a447c2f082db856f359b056f0847397f920c2a4df9d93b9eac9f7068",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 23,
+      "path": "operations/migrations/0023_circles_ops_policy_health.sql",
+      "sha256": "1b7796f906c954f0ec2f1aed3f232fc48eea98489c62da86f34500bb164234b3",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 24,
+      "path": "operations/migrations/0024_circles_live_chat_bounds.sql",
+      "sha256": "f8432056fc779202f27318ba4e60952367ace78573d3efa4b78693284b5a0b36",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 25,
+      "path": "operations/migrations/0025_circles_media_upload_budget.sql",
+      "sha256": "a7e9ebf38afe4e78a221edb639869217dfa011f177ed7a583ee2182090785307",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 26,
+      "path": "operations/migrations/0026_circles_inbox_snapshot.sql",
+      "sha256": "d86e19c6a3618042d55a26fac83712bdc293aa8e729fffcd2f4d6699c168030c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 27,
+      "path": "operations/migrations/0027_circles_ops_inbox_snapshot_health.sql",
+      "sha256": "826d1f53035498ed72facd4b0871693fc5e41bf2e6a38e288828e56980f5b5a1",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 28,
+      "path": "operations/migrations/0029_circles_upload_reclamation.sql",
+      "sha256": "c3e8d7808c6efc5764ff7b217eeeeb8a39844bccdf828f303f9f2f189191502c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 29,
+      "path": "operations/migrations/0030_circles_security_retention.sql",
+      "sha256": "2367c1b65db314a4ee8241b6110222c2cced74615e289360f3691652b7153b04",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 30,
+      "path": "operations/migrations/0031_circles_live_history_policy.sql",
+      "sha256": "9c8275e3664ff0a979a7ea87b41047a67f4f3ec95fdae734d770ee1e3ac31d0a",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 31,
+      "path": "operations/migrations/0033_circles_stories.sql",
+      "sha256": "7750a9e069a6fb7ce7434e36391963b40e1c59ac9e2df29afe502e57c985abc2",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 32,
+      "path": "operations/migrations/0034_media_deletion_jobs.sql",
+      "sha256": "4ae637852502f6b17317d4b63ccdf67093296541425cccf63b3f5885df9991da",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 33,
+      "path": "operations/migrations/0035_moderation_appeals.sql",
+      "sha256": "598f855e59e793cdcaf8e1d37f44cff43f47c91e3b6c42322bfe7c3c0e3b7dc6",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 34,
+      "path": "operations/migrations/0036_device_push_tokens.sql",
+      "sha256": "e2dd5d96399356559404b2923f31ff989299dca6968dc0cd6f0b53b46759d97f",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 35,
+      "path": "operations/migrations/0037_circles_age_spaces.sql",
+      "sha256": "b66bd0a73596667a7ea83658a5aabc4e51ea007c74403486d6917775ae0786cf",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 36,
+      "path": "drizzle/0005_content_space.sql",
+      "sha256": "575f19dab2f9808c839830edf0b992e1ed3d5befb4567bcaf499b9a7213f3da4",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 37,
+      "path": "operations/migrations/0038_circles_dm_safety.sql",
+      "sha256": "d59fc53e37b88566e34dd265d8463d9684b29c49e91da6aac3c82ea8b94d69db",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 38,
+      "path": "operations/migrations/0039_circles_platform_safety.sql",
+      "sha256": "028d6b26332d1af6f0cd57139cd3f72088bc6c1340ad96fdfce13358551eb92a",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 39,
+      "path": "operations/migrations/0040_circles_account_deletion.sql",
+      "sha256": "b11f016f44503bca84f1cdcbd10c33c6fe0a2a88d601a812a0480c295f750a1b",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 40,
+      "path": "operations/migrations/0041_circles_push_token_unification.sql",
+      "sha256": "8da305c07eabcf88db749062c2905907986293863f64c628059544a3fe62d800",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 41,
+      "path": "operations/migrations/0042_circles_rate_limit_buckets.sql",
+      "sha256": "185388e4fe79eab335161bd5c2898dffe3d7b2f340fce3a718df84e7c31f51a1",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 42,
+      "path": "operations/migrations/0043_circles_activity_moderation_kinds.sql",
+      "sha256": "b7cfea79cf8b51be32a62e0f472d03e296085e4689587db27c2fd799069b2921",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 43,
+      "path": "operations/migrations/0044_circles_deleted_live_hosts.sql",
+      "sha256": "c96f7b377e70820e977ffcdec5fe7d187c22c327c7e94c72c828834409db1f05",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 44,
+      "path": "operations/migrations/0045_circles_takedown_source.sql",
+      "sha256": "7e4f1c21830bd796e58bebd6b5f2f0e020fbb38e1cd2223e72ad3676b3c01ecd",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 45,
+      "path": "operations/migrations/0046_circles_block_cutoffs.sql",
+      "sha256": "3c5175490ee9dc9e446fd7d69a12cd1c0484784cd59229fbcfb711d8cfd09632",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 46,
+      "path": "operations/migrations/0047_circles_media_prefix.sql",
+      "sha256": "813e9f6992ec95c9591f960cb664e4ba57979b28a0b9966bcab4540db7d460b4",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 47,
+      "path": "operations/migrations/0048_circles_reaction_kinds.sql",
+      "sha256": "8276ddd79671fa58e52070708e6b0d9c1deec86c5021ac7941d80b1991f8f8ca",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 48,
+      "path": "operations/migrations/0049_circles_member_audit.sql",
+      "sha256": "ffc6af06ae0f955cc63c71ab0b3be84374336ac565714f26bd22d0c8b9755ab8",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 49,
+      "path": "operations/migrations/0050_circles_bans_and_shares.sql",
+      "sha256": "4165e6666273fbdd83ef528cab0b51fb8753e16259c64856bed781a00954af18",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 50,
+      "path": "operations/migrations/0051_circles_push_installation_ownership.sql",
+      "sha256": "052dfdbf9751c6bca01a34ad50fa2d60ec0cd2822d66c3a0e900ca5ef164134c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 51,
+      "path": "operations/migrations/0052_circles_live_mutes_and_schedules.sql",
+      "sha256": "465c838ff31150a92448e60a1c92041daabe0d0173cc5049789f431cf67a4a87",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 52,
+      "path": "operations/migrations/0053_circles_teen_graduation.sql",
+      "sha256": "cc289c8a8caab4b3d9b0879ffc6ba76b983ee85c8e479683786e6c3bfae3d5ef",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 53,
+      "path": "operations/migrations/0054_circles_runtime_sequence_grants_and_deny_policies.sql",
+      "sha256": "e632043822f5e87241307c24113c4fba6fe7c68be910017dfff4abc76dbd8373",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 54,
+      "path": "operations/migrations/0055_circles_fk_covering_indexes.sql",
+      "sha256": "fe534a0a55221a540f357b5c112f982252ef01be7e2908346903819ef4697817",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 55,
+      "path": "operations/migrations/0056_circles_safety_report_attempts.sql",
+      "sha256": "3b931fe6ef30340b3322d052c652c9d238b267bdb6814872f549837608849d5c",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 56,
+      "path": "operations/migrations/0057_circles_hot_path_indexes.sql",
+      "sha256": "475c27733d4e8687365b18d980899bc1bbca7db55c3ef000d463a47f08e83623",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 57,
+      "path": "operations/migrations/0058_circles_post_video_posters.sql",
+      "sha256": "5e7df33afb7f5c62d50acec528450c22ec83cb4ca0c46a7c26b32b6703754598",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 58,
+      "path": "operations/migrations/0059_circles_story_moderation.sql",
+      "sha256": "9ecc302c6d1b93046fb04668c750c06b600d9f189fd22cff6ae40b33c3fce898",
+      "source": "git-object-b22afaf8"
+    },
+    {
+      "sequence": 59,
+      "path": "operations/migrations/0060_circles_removed_content_hold.sql",
+      "sha256": "2bf3b660f6f7e74a1c8b137f76b9e43896c2963f65989296a5f48bdc5914cfbf",
+      "source": "git-object-b22afaf8"
+    }
+  ],
+  "adminPrerequisites": [
+    {
+      "after": "operations/migrations/0013_circles_ops_moderation_health.sql",
+      "path": "fixtures/supabase-auth.sql",
+      "sha256": "6791c01d5e87db39469499fa8e5aa4930b7c42d81d128204c99d21c341194ef0"
+    },
+    {
+      "after": "operations/migrations/0013_circles_ops_moderation_health.sql",
+      "path": "integration/circles-admin-security-install.sql",
+      "sha256": "78bb368e9982ea408abd7e7410f26ec7d12353afacb5219585ff70b718d76f6a"
+    }
+  ],
+  "unsupportedBoundaries": [
+    {
+      "path": "operations/migrations/0016_audit_remediation.sql",
+      "sha256": "b13869aae334ea42bc9e7f5f4d9eaaa03d053df0b9a74130d77742085d88a99a",
+      "refusal": "syntax error at or near \".\"",
+      "catalogRollbackVerified": true
+    },
+    {
+      "path": "operations/migrations/0022_circles_publish_receipt_primary_key.sql",
+      "sha256": "5110f0987964fb5377b040809fc3320155330f0ae21a594227a9bafcd0551c1a",
+      "refusal": "DB-11 refuses to replace incompatible existing primary key post_publish_receipts_pkey on publish receipts",
+      "catalogRollbackVerified": true
+    },
+    {
+      "path": "operations/migrations/0028_circles_legacy_public_privacy.sql",
+      "sha256": "cfb8a364b6d207fce6158354d8f568fb3231cb487da70fa07039b1147f4c8861",
+      "refusal": "Legacy table contract drift: circles",
+      "catalogRollbackVerified": true
+    },
+    {
+      "path": "operations/migrations/0032_circles_app_login_activation.sql",
+      "sha256": "a98090427252f7a03337b03492061b59d2b8f2f959ee66946c1334a785c883ef",
+      "refusal": "A precomputed SCRAM-SHA-256 verifier is required",
+      "catalogRollbackVerified": true
+    }
+  ],
+  "syntheticSeams": [
+    "NOLOGIN API platform roles",
+    "exact existing synthetic minimal Supabase Auth fixture",
+    "inert cron.job baseline 1-7 and catalog-only cron.schedule, never executed jobs",
+    "local owner-approval/cron.timezone GUCs"
+  ],
+  "dataReadAllowlistExpanded": false,
+  "nativeOrDeploymentEvidence": false
+}

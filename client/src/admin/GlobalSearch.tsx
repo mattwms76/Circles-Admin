@@ -33,9 +33,14 @@ export function GlobalSearch({
   useEffect(() => setActiveIndex(-1), [query]);
 
   const select = (result: SearchResult) => {
-    onSelect(result);
+    // The result button disappears when the popup closes. Keep a connected
+    // opener for the discard dialog so cancellation restores useful focus.
+    inputRef.current?.focus();
+    // Focusing the input calls onFocus, so close after the focus handoff rather
+    // than letting that handler reopen the popup while navigation is pending.
     setOpen(false);
     setActiveIndex(-1);
+    onSelect(result);
   };
 
   return (
@@ -58,6 +63,12 @@ export function GlobalSearch({
         onChange={event => setQuery(event.target.value)}
         onFocus={() => setOpen(true)}
         onKeyDown={event => {
+          // IME owns its navigation/commit keys, including Escape cancellation.
+          if (
+            event.nativeEvent.isComposing ||
+            event.nativeEvent.keyCode === 229
+          )
+            return;
           if (event.key === "Escape") {
             event.preventDefault();
             setOpen(false);

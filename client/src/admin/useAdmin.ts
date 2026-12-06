@@ -5,6 +5,16 @@ import { setStepUpToken, stepUpHeaders } from "./step-up";
 import { STEP_UP_MESSAGES } from "@shared/const";
 import { applyDemoAction, createDemo, purgeDemoHolds } from "./demo";
 
+import { cancelNativeStepUp } from "./native-step-up";
+import {
+  adminRequestErrorMessage,
+  adminSessionEpoch,
+  advanceAdminSessionEpoch,
+  notifyAdminSessionLoss,
+  onAdminSessionExpired,
+} from "./session-loss";
+export { onAdminSessionExpired } from "./session-loss";
+
 import { isAdminSnapshotShape, SNAPSHOT_SHAPE_MESSAGE } from "./snapshot-shape";
 
 const STORAGE_KEY = "circles-admin-demo-v1";
@@ -81,57 +91,25 @@ export class AdminApiError extends Error {
   }
 }
 
-/**
- * Sign-in endpoints answer 401 for bad credentials; that is a login failure, not
- * an expired session, so it must not tear down a working workspace.
- */
-function isSignInPath(path: string): boolean {
-  return path.startsWith("/api/admin/supabase/");
-}
-
-const sessionExpiredListeners = new Set<() => void>();
-
-/**
- * Notifies every mounted workspace that the durable session is gone. A single
- * central signal keeps every panel consistent: one expired session clears the
- * live workspace once and reopens sign-in, instead of each panel rendering
- * "authentication required" over data that can no longer be trusted.
- */
-export function onAdminSessionExpired(listener: () => void): () => void {
-  sessionExpiredListeners.add(listener);
-  return () => {
-    sessionExpiredListeners.delete(listener);
-  };
-}
-
 export async function api<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const requestEpoch = adminSessionEpoch();
   const res = await fetch(path, {
     ...options,
     credentials: "include",
     headers: options.headers,
   });
-  const result = await res
+  const result: unknown = await res
     .json()
     .catch(() => ({ error: "The server returned an unreadable response." }));
   if (!res.ok) {
-    const message =
-      result.error || result.message || `Request failed (${res.status}).`;
-    // A 401 is one of two very different things: a dead session, or a refusal
-    // that asks for fresh re-verification. Only the former invalidates the
-    // workspace; treating step-up rejections as expiry would sign operators
-    // out mid-action.
-    const stepUpRefusal = (STEP_UP_MESSAGES as readonly string[]).includes(
-      message
-    );
-    if (res.status === 401 && !isSignInPath(path) && !stepUpRefusal) {
-      for (const listener of [...sessionExpiredListeners]) listener();
-    }
+    const message = adminRequestErrorMessage(result, res.status);
+    notifyAdminSessionLoss(path, res.status, message, requestEpoch);
     throw new AdminApiError(message, res.status);
   }
-  return result;
+  return result as T;
 }
 
 export function useAdmin() {
@@ -139,6 +117,9 @@ export function useAdmin() {
   const current = useRef(data);
   current.current = data;
   const epoch = useRef(0);
+  // Observable affinity changes even when a new session has the same operator.
+  // Never put provider identity, raw auth or the server fingerprint in a UI key.
+  const [sessionEpoch, setSessionEpoch] = useState(0);
   const pendingRequests = useRef(new Set<AbortController>());
   const [busy, setBusy] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
@@ -146,11 +127,21 @@ export function useAdmin() {
   // Mirror for the retry callback so a re-verification never replays a stale
   // action after the component re-rendered.
   const stepUpAction = useRef<AdminAction | null>(null);
+  const requestIdRef = useRef<{ signature: string; requestId: string } | null>(
+    null
+  );
   const [status, setStatus] = useState<{
     configured: boolean;
     message: string;
     enforcementReady?: boolean;
   }>({ configured: false, message: "Checking live connection…" });
+
+  const clearVerification = useCallback(() => {
+    stepUpAction.current = null;
+    setPendingStepUp(null);
+    requestIdRef.current = null;
+    cancelNativeStepUp();
+  }, []);
 
   // One expired session clears the trusted workspace exactly once. Panels would
   // otherwise keep rendering stale live data indefinitely with no route back.
@@ -158,9 +149,11 @@ export function useAdmin() {
     () =>
       onAdminSessionExpired(() => {
         epoch.current++;
+        setSessionEpoch(epoch.current);
         for (const controller of pendingRequests.current) controller.abort();
         pendingRequests.current.clear();
         clearLocalAdminWorkspace();
+        clearVerification();
         setStepUpToken(null);
         const next = createDemo();
         current.current = next;
@@ -168,7 +161,7 @@ export function useAdmin() {
         setBusy(false);
         setSessionExpired(true);
       }),
-    []
+    [clearVerification]
   );
 
   const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
@@ -213,6 +206,7 @@ export function useAdmin() {
   useEffect(
     () => () => {
       epoch.current++;
+      advanceAdminSessionEpoch();
       abortPendingRequests();
     },
     [abortPendingRequests]
@@ -235,9 +229,6 @@ export function useAdmin() {
   // A retry after a network error must replay the SAME request id, or the
   // server treats it as a new action and can apply it twice. The id is reused
   // while the payload is identical and regenerated once it changes.
-  const requestIdRef = useRef<{ signature: string; requestId: string } | null>(
-    null
-  );
   const requestIdFor = (action: AdminAction) => {
     const signature = JSON.stringify(action);
     if (requestIdRef.current?.signature !== signature)
@@ -330,6 +321,9 @@ export function useAdmin() {
 
   const connectLive = useCallback(async () => {
     const activeEpoch = ++epoch.current;
+    setSessionEpoch(activeEpoch);
+    advanceAdminSessionEpoch();
+    clearVerification();
     abortPendingRequests();
     const controller = beginRequest();
     setBusy(true);
@@ -355,23 +349,31 @@ export function useAdmin() {
       finishRequest(controller);
       if (activeEpoch === epoch.current) setBusy(false);
     }
-  }, [abortPendingRequests, beginRequest, finishRequest]);
+  }, [abortPendingRequests, beginRequest, clearVerification, finishRequest]);
 
   const switchDemo = useCallback(() => {
     epoch.current++;
+    setSessionEpoch(epoch.current);
+    advanceAdminSessionEpoch();
+    clearVerification();
+    setStepUpToken(null);
     abortPendingRequests();
     setBusy(false);
     const next = loadDemo();
     current.current = next;
     setData(next);
-  }, [abortPendingRequests]);
+  }, [abortPendingRequests, clearVerification]);
 
   const resetDemo = useCallback(() => {
     epoch.current++;
+    setSessionEpoch(epoch.current);
+    advanceAdminSessionEpoch();
+    clearVerification();
+    setStepUpToken(null);
     abortPendingRequests();
     persist(createDemo());
     toast.success("Sample workspace reset");
-  }, [abortPendingRequests]);
+  }, [abortPendingRequests, clearVerification]);
 
   const setDemoRole = (role: AdminRole) => {
     if (current.current.connection.mode === "demo")
@@ -391,6 +393,9 @@ export function useAdmin() {
 
   const logout = useCallback(async () => {
     const logoutEpoch = ++epoch.current;
+    setSessionEpoch(logoutEpoch);
+    advanceAdminSessionEpoch();
+    clearVerification();
     abortPendingRequests();
     setBusy(false);
     clearLocalAdminWorkspace();
@@ -425,9 +430,23 @@ export function useAdmin() {
       toast.error(
         "Local session cleared, but server revocation could not be confirmed."
       );
-  }, [abortPendingRequests]);
+  }, [abortPendingRequests, clearVerification]);
+
+  // Optional for compatible shell consumers; no loader can bind while reconnecting.
+  const metricsAffinity: { retainedMetricsAccountKey?: string } = {
+    retainedMetricsAccountKey:
+      data.connection.mode === "live" && !busy
+        ? JSON.stringify([
+            data.actor.id,
+            data.actor.operatorId ?? data.actor.id,
+            data.actor.role,
+            sessionEpoch,
+          ])
+        : undefined,
+  };
 
   return {
+    ...metricsAffinity,
     data,
     onAction,
     status,
