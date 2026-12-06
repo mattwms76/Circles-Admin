@@ -180,6 +180,16 @@ export interface PlatformSettings {
   maxUploadMb: number;
   reportThreshold: number;
 }
+/** Advisory integration status only; never a write grant or private evidence. */
+export interface AdminFeatureSettingsReadiness {
+  ready: boolean;
+  contract: "circles-feature-settings-v2-admission";
+}
+/** Advisory only; no source receipt or write authority is exposed. */
+export interface AdminReportThresholdReadiness {
+  ready: boolean;
+  contract: "circles-report-review-threshold-v1";
+}
 export interface AdminSnapshot {
   actor: AdminActor;
   users: AdminUser[];
@@ -190,6 +200,10 @@ export interface AdminSnapshot {
   team: AdminOperator[];
   audit: AuditEntry[];
   settings: PlatformSettings;
+  /** Missing means unavailable; no receipt, target identity or catalog details. */
+  featureSettings?: AdminFeatureSettingsReadiness;
+  /** Independent of the five admission flags; missing means unavailable. */
+  reportThresholdReadiness?: AdminReportThresholdReadiness;
   /** Empty in live private projections; populated only by the isolated demo. */
   analytics: AnalyticsPoint[];
   /** Present only for the isolated demo; live source totals are not sent. */

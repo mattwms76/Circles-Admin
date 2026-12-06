@@ -25,14 +25,12 @@ describe("Badge", () => {
 describe("Avatar", () => {
   it("shows the initials of a two-part name when there is no image", () => {
     render(<Avatar name="Ava Mitchell" />);
-    expect(screen.getByLabelText("Ava Mitchell avatar").textContent).toBe("AM");
+    expect(screen.getByTitle("Ava Mitchell").textContent).toBe("AM");
   });
 
   it("uses at most two initials for a longer name", () => {
     render(<Avatar name="Maya Ling Chen" />);
-    expect(screen.getByLabelText("Maya Ling Chen avatar").textContent).toBe(
-      "ML"
-    );
+    expect(screen.getByTitle("Maya Ling Chen").textContent).toBe("ML");
   });
 
   it("falls back to initials when the image fails to load", async () => {
@@ -46,7 +44,7 @@ describe("Avatar", () => {
     image!.dispatchEvent(new Event("error"));
 
     await waitFor(() => expect(container.querySelector("img")).toBeNull());
-    expect(screen.getByLabelText("Noah Carter avatar").textContent).toBe("NC");
+    expect(screen.getByTitle("Noah Carter").textContent).toBe("NC");
   });
 
   it("retries the image when the source changes", async () => {

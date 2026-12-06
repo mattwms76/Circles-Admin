@@ -125,19 +125,43 @@ describe("scoped control page behavior", () => {
     }
   });
 
-  it("keeps report threshold unavailable and unchanged in the demo workspace", () => {
+  it("edits only the demo threshold and labels human-review-only source semantics", () => {
     const data = createDemo();
     const next = applyDemoAction(data, {
       type: "settings.update",
       value: { ...data.settings, reportThreshold: 99 },
-      note: "Refresh demo branding settings",
+      note: "Update the source-free demo threshold",
     });
 
-    expect(next.settings.reportThreshold).toBe(data.settings.reportThreshold);
-    expect(renderOperations("settings")).toContain(
-      "Report threshold is not implemented in this console"
+    expect(next.settings.reportThreshold).toBe(99);
+    expect(data.settings.reportThreshold).toBe(5);
+    expect(next.reports).toEqual(data.reports);
+    expect(next.posts).toEqual(data.posts);
+    expect(next.users).toEqual(data.users);
+    const html = renderOperations("settings", next);
+    expect(html).toContain(
+      "Demo threshold changes do not apply to source reports"
     );
+    expect(html).toContain("human review only");
+    expect(html).toContain("No automatic removal");
+    expect(html).toContain('aria-readonly="false"');
+    expect(html).not.toContain("Report threshold is not implemented");
   });
+
+  it.each([0, 101, 1.5, Number.NaN, Infinity])(
+    "rejects the invalid demo threshold %s without changing source-free data",
+    reportThreshold => {
+      const data = createDemo();
+      expect(() =>
+        applyDemoAction(data, {
+          type: "settings.update",
+          value: { ...data.settings, reportThreshold },
+          note: "Validate the source-free demo threshold",
+        })
+      ).toThrow("Report threshold must be an integer between 1 and 100");
+      expect(data.settings.reportThreshold).toBe(5);
+    }
+  );
 });
 
 describe("report queue staleness", () => {

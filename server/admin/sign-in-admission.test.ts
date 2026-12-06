@@ -15,31 +15,91 @@ function request(
 }
 
 describe("sign-in admission", () => {
-  it("ignores a spoofed forwarding header unless the proxy is trusted", () => {
+  it("ignores spoofed forwarding headers and the obsolete permissive trust boolean", () => {
     expect(clientAddress(request("198.51.100.4"), {})).toBe("203.0.113.8");
     expect(
       clientAddress(request("198.51.100.4"), {
         CIRCLES_ADMIN_TRUSTED_PROXY: "true",
       })
-    ).toBe("198.51.100.4");
+    ).toBe("203.0.113.8");
   });
 
-  it("trusts only the rightmost forwarding entry under a trusted appending proxy", () => {
-    const trusted = { CIRCLES_ADMIN_TRUSTED_PROXY: "true" };
-    // An appending proxy (X-Forwarded-For $proxy_add_x_forwarded_for) leaves
-    // client-supplied entries on the left; the rightmost entry is the one the
-    // trusted proxy itself recorded for the immediate peer.
-    expect(clientAddress(request("198.51.100.4, 203.0.113.50"), trusted)).toBe(
-      "203.0.113.50"
-    );
-    // A single entry (overwriting proxy) keeps working.
+  it("requires an explicitly trusted socket and an exact overwritten hop chain", () => {
+    const trusted = {
+      CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "203.0.113.8,203.0.113.50",
+      CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "1",
+    };
     expect(clientAddress(request("198.51.100.4"), trusted)).toBe(
       "198.51.100.4"
     );
-    // A malformed rightmost entry falls back to the socket address.
+    // Extra appended/spoofed entries do not fit the one-hop contract.
+    expect(clientAddress(request("198.51.100.4, 203.0.113.50"), trusted)).toBe(
+      "203.0.113.8"
+    );
     expect(clientAddress(request("203.0.113.50, not-an-ip"), trusted)).toBe(
       "203.0.113.8"
     );
+    expect(clientAddress(request("198.51.100.4", "192.0.2.8"), trusted)).toBe(
+      "192.0.2.8"
+    );
+    const twoHops = { ...trusted, CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "2" };
+    expect(clientAddress(request("198.51.100.4, 203.0.113.50"), twoHops)).toBe(
+      "198.51.100.4"
+    );
+    expect(clientAddress(request("198.51.100.4, 192.0.2.99"), twoHops)).toBe(
+      "203.0.113.8"
+    );
+  });
+
+  it("canonicalizes mapped IPv4 and equivalent IPv6 without admitting malformed addresses", () => {
+    const trusted = {
+      CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "203.0.113.8",
+      CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "1",
+    };
+    expect(
+      clientAddress(
+        request("::ffff:198.51.100.4", "::ffff:203.0.113.8"),
+        trusted
+      )
+    ).toBe("198.51.100.4");
+    expect(
+      clientAddress(request("2001:0DB8:0000:0000:0000:0000:0000:0004"), trusted)
+    ).toBe("2001:db8::4");
+    for (const invalid of [
+      "999.1.1.1",
+      "1.2.3",
+      "198.051.100.4",
+      "1:2:3",
+      "....",
+      "::1%eth0",
+      "198.51.100.4:443",
+      "[::1]",
+    ])
+      expect(clientAddress(request(invalid), trusted)).toBe("203.0.113.8");
+  });
+
+  it("rejects partial, wildcard, CIDR, hostname and unrestricted hop configuration", () => {
+    for (const env of [
+      { CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "203.0.113.8" },
+      { CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "1" },
+      {
+        CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "*",
+        CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "1",
+      },
+      {
+        CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "203.0.113.0/24",
+        CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "1",
+      },
+      {
+        CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "proxy.example.test",
+        CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "1",
+      },
+      {
+        CIRCLES_ADMIN_TRUSTED_PROXY_IPS: "203.0.113.8",
+        CIRCLES_ADMIN_TRUSTED_PROXY_HOPS: "true",
+      },
+    ])
+      expect(() => clientAddress(request("198.51.100.4"), env)).toThrow();
   });
 
   it("returns 429 capacity before a provider call and releases it afterwards", () => {

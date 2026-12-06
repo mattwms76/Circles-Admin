@@ -3,6 +3,7 @@ import { CircleOff, Eye, RefreshCcw, ShieldCheck } from "lucide-react";
 import type { AdminUser } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import { api } from "@/admin/useAdmin";
+import { runDemoBulk } from "@/admin/demo-bulk";
 import {
   ActionError,
   DetailDialog,
@@ -124,10 +125,9 @@ export function UsersPage({
   } | null>(null);
 
   /**
-   * One batched request per selection instead of one request per row. Every
-   * item still goes through the same governed single-action path server-side,
-   * so per-row outcomes (skips for protected accounts, per-item audit rows)
-   * come back with the response rather than being discovered row by row.
+   * Demo delegates only to the local runner; live uses its independently
+   * authorized batch endpoint. Both report per-item outcomes honestly.
+   * Errors propagate to ConfirmDialog, which owns error and submitting state.
    */
   async function applyStatus(
     ids: string[],
@@ -136,44 +136,58 @@ export function UsersPage({
   ) {
     if (ids.length === 0) return;
     setBulkOutcome(null);
-    try {
-      const outcome = await api<{
-        applied: number;
-        skipped: number;
-        failed: number;
-        results: { id: string; status: string; reason?: string }[];
-      }>("/api/admin/bulk/users", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-circles-admin": "1",
-        },
-        body: JSON.stringify({
-          ids,
-          value,
-          note: note.trim() || undefined,
-          batchId: `${Date.now().toString(36)}-${Math.random()
-            .toString(36)
-            .slice(2, 10)}`,
-        }),
-      });
-      const firstSkip = outcome.results.find(
-        row => row.status !== "applied" && row.reason
-      );
-      setBulkOutcome({
-        applied: outcome.applied,
-        skipped: outcome.skipped,
-        failed: outcome.failed,
-        detail: firstSkip?.reason ?? "",
-      });
-      setSelectedIds(current => current.filter(id => !ids.includes(id)));
-      // A committed write can still be followed by a failed reload; the
-      // outcome line reports the write, which is already durable.
-      await refresh();
-    } finally {
-      // The ConfirmDialog surfaces any thrown error and clears its own
-      // submitting state.
-    }
+    const outcome =
+      data.connection.mode === "demo"
+        ? await runDemoBulk(
+            ids,
+            id => {
+              const user = data.users.find(row => row.id === id);
+              if (!user) return "This sample account no longer exists.";
+              if (!can("user.status")) return "Your role cannot change users.";
+              if (user.id === data.actor.id || user.role === "admin")
+                return "Administrator accounts cannot be changed here.";
+              if (user.status === value)
+                return "This sample account already has that standing.";
+              return { type: "user.status", id, value, note };
+            },
+            runAction
+          )
+        : await api<{
+            applied: number;
+            skipped: number;
+            failed: number;
+            results: { id: string; status: string; reason?: string }[];
+          }>("/api/admin/bulk/users", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-circles-admin": "1",
+            },
+            body: JSON.stringify({
+              ids,
+              value,
+              note: note.trim() || undefined,
+              batchId: `${Date.now().toString(36)}-${Math.random()
+                .toString(36)
+                .slice(2, 10)}`,
+            }),
+          });
+    const firstSkip = outcome.results.find(
+      row => row.status !== "applied" && row.reason
+    );
+    setBulkOutcome({
+      applied: outcome.applied,
+      skipped: outcome.skipped,
+      failed: outcome.failed,
+      detail: firstSkip?.reason ?? "",
+    });
+    const completed = outcome.results
+      .filter(row => row.status !== "failed")
+      .map(row => row.id);
+    setSelectedIds(current => current.filter(id => !completed.includes(id)));
+    // A committed write can still be followed by a failed reload; the
+    // outcome line reports the write, which is already durable.
+    if (data.connection.mode === "live") await refresh();
   }
 
   const selfDetail = detail?.id === data.actor.id;
@@ -183,7 +197,7 @@ export function UsersPage({
     <section className="panel operations-page">
       <PageHeader
         title="Users"
-        description="Review member accounts, verification, and account standing."
+        description="Review member accounts, operator-approved badges, and account standing."
         data={data}
         count={filtered.length}
       />
@@ -191,6 +205,12 @@ export function UsersPage({
         data={data}
         canWrite={canChangeUsers || can("user.verify")}
       />
+      <p className="page-note">
+        Operator-approved badges are not identity (KYC), email, age, or
+        authentication verification and grant no privileges. This legacy badge
+        control is demo-only; source-backed badge changes belong in the approved
+        data workspace and require fresh authorization.
+      </p>
       <ActionError error={error} />
       {bulkOutcome ? (
         <p className="page-note" role="status">
@@ -198,8 +218,8 @@ export function UsersPage({
           {bulkOutcome.applied === 1 ? "" : "s"} updated
           {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
           {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
-          {bulkOutcome.skipped && bulkOutcome.detail
-            ? ` First skip: ${bulkOutcome.detail}`
+          {(bulkOutcome.skipped || bulkOutcome.failed) && bulkOutcome.detail
+            ? ` First issue: ${bulkOutcome.detail}`
             : ""}
         </p>
       ) : null}
@@ -294,12 +314,14 @@ export function UsersPage({
                         {user.verified ? (
                           <span
                             className="verified"
-                            title="Verified account"
+                            title="Legacy operator-approved badge; not identity or authentication verification"
                             role="img"
-                            aria-label="Verified account"
+                            aria-label="Legacy operator-approved badge"
                           >
                             <ShieldCheck aria-hidden="true" size={15} />
-                            <span className="verified-label">Verified</span>
+                            <span className="verified-label">
+                              Operator-approved
+                            </span>
                           </span>
                         ) : null}
                       </td>
@@ -399,24 +421,27 @@ export function UsersPage({
               </p>
             ) : null}
             <div className="dialog-actions">
-              <button
-                className="btn btn-secondary"
-                type="button"
-                disabled={busy || !can("user.verify") || selfDetail}
-                onClick={() =>
-                  void runAction({
-                    type: "user.verify",
-                    id: detail.id,
-                    value: !detail.verified,
-                    note: detail.verified
-                      ? "Verification removed by administrator."
-                      : "Account verified by administrator.",
-                  }).catch(() => undefined)
-                }
-              >
-                <ShieldCheck aria-hidden="true" size={16} />
-                {detail.verified ? "Remove verification" : "Verify account"}
-              </button>
+              {data.connection.mode === "demo" ? (
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  disabled={busy || !can("user.verify") || selfDetail}
+                  onClick={() =>
+                    data.connection.mode === "demo" &&
+                    void runAction({
+                      type: "user.verify",
+                      id: detail.id,
+                      value: !detail.verified,
+                      note: detail.verified
+                        ? "Demo operator-approved badge removed."
+                        : "Demo operator-approved badge added.",
+                    }).catch(() => undefined)
+                  }
+                >
+                  <ShieldCheck aria-hidden="true" size={16} />
+                  {detail.verified ? "Remove demo badge" : "Add demo badge"}
+                </button>
+              ) : null}
               <button
                 className={`btn ${detail.status === "active" ? "btn-danger" : "btn-primary"}`}
                 type="button"

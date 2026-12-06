@@ -46,6 +46,7 @@ import {
 import { api } from "@/admin/useAdmin";
 import { toast } from "sonner";
 import { RecordHistory } from "@/admin/RecordHistory";
+import { runDemoBulk } from "@/admin/demo-bulk";
 import {
   RemovalHoldNote,
   describeRemovalHold,
@@ -64,6 +65,7 @@ export function ReportsPage({
   runAction,
   busy,
   error,
+  refresh,
 }: PageProps) {
   const [query, setQuery] = React.useState("");
   const [status, setStatus] =
@@ -89,7 +91,9 @@ export function ReportsPage({
     detail: string;
   } | null>(null);
   const bulkEligible = (report: AdminReport) =>
-    report.status === "open" || report.status === "reviewing";
+    can("report.resolve") &&
+    report.subjectUserId !== data.actor.id &&
+    (report.status === "open" || report.status === "reviewing");
   const toggleSelected = (id: string) =>
     setSelected(previous => {
       const next = new Set(previous);
@@ -98,28 +102,52 @@ export function ReportsPage({
       return next;
     });
   async function runBulk(value: "dismissed" | "resolved" | "reviewing") {
-    if (selected.size === 0) return;
+    if (selected.size === 0 || bulkBusy || busy || !can("report.resolve"))
+      return;
     setBulkBusy(true);
     setBulkOutcome(null);
     try {
-      const outcome = await api<{
-        applied: number;
-        skipped: number;
-        failed: number;
-        results: { id: string; status: string; reason?: string }[];
-      }>("/api/admin/bulk/reports", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-circles-admin": "1",
-        },
-        body: JSON.stringify({
-          ids: [...selected],
-          value,
-          note: reviewNote.trim() || undefined,
-          batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-        }),
-      });
+      const outcome =
+        data.connection.mode === "demo"
+          ? await runDemoBulk(
+              [...selected],
+              id => {
+                const report = data.reports.find(row => row.id === id);
+                if (!report || !bulkEligible(report))
+                  return "This sample report is no longer eligible for review.";
+                if (report.status === value)
+                  return "This sample report already has that status.";
+                return {
+                  type: "report.resolve",
+                  id,
+                  value,
+                  note:
+                    reviewNote.trim() ||
+                    (value === "reviewing"
+                      ? "Returned to review in the demo workspace."
+                      : "Dismissed in the demo workspace."),
+                };
+              },
+              runAction
+            )
+          : await api<{
+              applied: number;
+              skipped: number;
+              failed: number;
+              results: { id: string; status: string; reason?: string }[];
+            }>("/api/admin/bulk/reports", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-circles-admin": "1",
+              },
+              body: JSON.stringify({
+                ids: [...selected],
+                value,
+                note: reviewNote.trim() || undefined,
+                batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+              }),
+            });
       const firstSkip = outcome.results.find(
         row => row.status !== "applied" && row.reason
       );
@@ -129,11 +157,17 @@ export function ReportsPage({
         failed: outcome.failed,
         detail: firstSkip?.reason ?? "",
       });
-      setSelected(new Set());
+      const completed = new Set(
+        outcome.results
+          .filter(row => row.status !== "failed")
+          .map(row => row.id)
+      );
+      setSelected(
+        previous => new Set([...previous].filter(id => !completed.has(id)))
+      );
       // A committed write can still be followed by a failed reload; the
       // outcome line reports the write, which is already durable.
-      // Reload the page of reports so the queue reflects what changed.
-      window.location.assign(window.location.pathname + window.location.search);
+      if (data.connection.mode === "live") await refresh();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "The bulk action failed."
@@ -201,6 +235,9 @@ export function ReportsPage({
     setReviewNote("");
     setDecision(null);
     setRestoreOpen(false);
+    setSelected(new Set());
+    setBulkBusy(false);
+    setBulkOutcome(null);
   }, []);
   useIdentityReset(reset, data.actor.id, data.connection.mode);
 
@@ -367,7 +404,7 @@ export function ReportsPage({
               <button
                 className="btn btn-secondary"
                 type="button"
-                disabled={bulkBusy}
+                disabled={bulkBusy || busy || !canResolve}
                 onClick={() => void runBulk("dismissed")}
               >
                 Dismiss selected
@@ -375,7 +412,7 @@ export function ReportsPage({
               <button
                 className="btn btn-secondary"
                 type="button"
-                disabled={bulkBusy}
+                disabled={bulkBusy || busy || !canResolve}
                 onClick={() => void runBulk("reviewing")}
               >
                 Return to review
@@ -396,8 +433,8 @@ export function ReportsPage({
               {bulkOutcome.applied === 1 ? "" : "s"} updated
               {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
               {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
-              {bulkOutcome.skipped && bulkOutcome.detail
-                ? ` First skip: ${bulkOutcome.detail}`
+              {(bulkOutcome.skipped || bulkOutcome.failed) && bulkOutcome.detail
+                ? ` First issue: ${bulkOutcome.detail}`
                 : ""}
             </p>
           ) : null}

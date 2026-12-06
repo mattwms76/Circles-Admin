@@ -31,8 +31,11 @@ export function createConfiguredApp(
   // Mount before body parsing and route-level validation so malformed or
   // cross-origin requests cannot force unbounded concurrent auth work.
   app.use("/api/admin/supabase/session", authAdmission.middleware);
+  app.use("/api/admin/supabase/verify", authAdmission.middleware);
   app.use("/api/oauth/callback", authAdmission.middleware);
   app.use("/api/auth/session", authAdmission.middleware);
+  // Public diagnostics get their own pre-parser admission and small parser.
+  registerCspReportRoute(app);
   registerRequestBodyMiddleware(app);
   app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -41,7 +44,6 @@ export function createConfiguredApp(
   app.get("/api/health", (_req, res) =>
     res.json({ status: "ok", service: "circles-admin" })
   );
-  registerCspReportRoute(app);
   registerDeploymentReadinessRoute(
     app,
     createDeploymentReadinessProbe({

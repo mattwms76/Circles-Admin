@@ -87,7 +87,9 @@ export type NativeAction =
   | { type: "user.suspend"; userId: string; note: string }
   | { type: "user.unsuspend"; userId: string; note: string }
   | { type: "post.takedown"; id: string; note: string }
-  | { type: "post.restore"; id: string; note: string };
+  | { type: "post.restore"; id: string; note: string }
+  | { type: "user.verification"; userId: string; value: boolean; note: string }
+  | { type: "circle.pause"; circleId: string; value: boolean; note: string };
 /**
  * Which console roles may run each native source operation. This is the single
  * rule both the UI (which actions to offer) and the server (which requests to

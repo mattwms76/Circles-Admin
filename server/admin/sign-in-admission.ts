@@ -1,4 +1,5 @@
 import type { Request } from "express";
+import { admissionClientAddress } from "../_core/rate-limit";
 
 const DEFAULT_WINDOW_MS = 60_000;
 const DEFAULT_MAX_PER_WINDOW = 30;
@@ -17,24 +18,15 @@ export type SignInAdmission =
   { ok: true; release: () => void } | { ok: false; retryAfterSeconds: number };
 
 /**
- * Bounds provider-token exchange before any outbound Auth request.
- * X-Forwarded-For is ignored unless the deployment explicitly trusts a proxy.
- * When trusted, the RIGHTMOST entry is used: it is the one the trusted proxy
- * itself recorded for the immediate peer. Client-supplied entries accumulate
- * on the left of an appending chain and are spoofable, so the first entry is
- * never trusted. The outer admission middleware always retains its
- * independent socket budget.
+ * Uses the same canonical identity as pre-parser admission. Forwarding headers
+ * require explicit proxy IPs and an exact reviewed overwritten hop chain;
+ * the legacy trust boolean grants no authority. See proxy-admission-contract.md.
  */
 export function clientAddress(
   req: Pick<Request, "socket" | "get">,
   env: NodeJS.ProcessEnv = process.env
 ): string {
-  const remote = req.socket?.remoteAddress || "unknown";
-  if (env.CIRCLES_ADMIN_TRUSTED_PROXY !== "true") return remote;
-  const entries = req.get("x-forwarded-for")?.split(",") ?? [];
-  const last = (entries[entries.length - 1] ?? "").trim();
-  if (!/^[0-9a-fA-F:.]+$/.test(last) || last.length > 64) return remote;
-  return last;
+  return admissionClientAddress(req, env);
 }
 
 function positiveInteger(value: number, name: string): number {

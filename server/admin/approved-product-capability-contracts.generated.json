@@ -1,0 +1,170 @@
+{
+  "contracts": {
+    "native_assert_product_replay": {
+      "group": "productReplay",
+      "variants": [
+        {
+          "argtypes": "uuid, text, text, text, text, integer, integer",
+          "argumentNames": [
+            "p_operator_id",
+            "p_open_id",
+            "p_session_fingerprint",
+            "p_app_id",
+            "p_action",
+            "p_target_id",
+            "p_circle_id"
+          ],
+          "returnType": "void",
+          "language": "plpgsql",
+          "volatility": "v",
+          "bodySha256": "79fa332a7b6eeb7824d4dff890451c226f86c79c4ad825a217123ecc5850ebb3",
+          "definitionSha256": "a9f643e61d2a3c9e618684bb6f501d8e3ec74a34e49db372f7a412ac3174fb1d",
+          "cohort": "productReplay",
+          "sourceSqlPath": "integration/prepared-approved-products-20261205/010_native_product_replay.sql",
+          "sourceSqlSha256": "900ae7a97b69f0951cc54940623ae5612da3ce9374b73aefd1bb7ba6e4ab21ae"
+        }
+      ]
+    },
+    "native_assert_report_threshold_authority": {
+      "group": "thresholdAuthority",
+      "variants": [
+        {
+          "argtypes": "uuid, text, text, text",
+          "argumentNames": [
+            "p_operator_id",
+            "p_open_id",
+            "p_session_fingerprint",
+            "p_app_id"
+          ],
+          "returnType": "void",
+          "language": "plpgsql",
+          "volatility": "v",
+          "bodySha256": "058d3bb42ab172565149e2a6826954d54a7bae9f3492091b630761981710c33c",
+          "definitionSha256": "4c917d92c07ce65409b3a43fc8292fe5a8c51a3e86b8d8ab5dbce9ecb0572100",
+          "cohort": "thresholdAuthority",
+          "sourceSqlPath": "integration/prepared-approved-products-20261205/011_native_report_threshold_authority.sql",
+          "sourceSqlSha256": "081a1720d1556fe90bde32bdf1171acb3abc1740dce5a997d7688821cde679b2"
+        }
+      ]
+    },
+    "native_circle_set_paused": {
+      "group": "G14",
+      "variants": [
+        {
+          "argtypes": "uuid, text, text, text, uuid, text, text, integer, boolean",
+          "argumentNames": [
+            "p_operator_id",
+            "p_open_id",
+            "p_session_fingerprint",
+            "p_app_id",
+            "p_request_id",
+            "p_request_digest",
+            "p_note",
+            "p_circle_id",
+            "p_value"
+          ],
+          "returnType": "void",
+          "language": "plpgsql",
+          "volatility": "v",
+          "bodySha256": "0136c9d02059ab2dd43c801eb518570064f04247e7b4aceb7dd821e656e10447",
+          "definitionSha256": "ec51f48a26df88659730ef260ecc226c54bb68ed096d8fabcfd896c5ea31f6dc",
+          "cohort": "G14",
+          "sourceSqlPath": "integration/prepared-approved-products-20261205/009_native_circle_pause.sql",
+          "sourceSqlSha256": "ff58c96f06596a6984d8085566fe155528478f1de0b5063c9df4fe0be4c4ae7b"
+        }
+      ]
+    },
+    "native_user_set_verification": {
+      "group": "G13",
+      "variants": [
+        {
+          "argtypes": "uuid, text, text, text, uuid, text, text, integer, boolean",
+          "argumentNames": [
+            "p_operator_id",
+            "p_open_id",
+            "p_session_fingerprint",
+            "p_app_id",
+            "p_request_id",
+            "p_request_digest",
+            "p_note",
+            "p_user_id",
+            "p_value"
+          ],
+          "returnType": "void",
+          "language": "plpgsql",
+          "volatility": "v",
+          "bodySha256": "175e00a3898719b3da67c1888b865fbb67d8781f51f8b015291746f01dd76766",
+          "definitionSha256": "97514e591e95ec4e269333e7d0452dc8d774882d762e85deaef7f7ad01c05125",
+          "cohort": "G13",
+          "sourceSqlPath": "integration/prepared-approved-products-20261205/008_native_operator_verification.sql",
+          "sourceSqlSha256": "d3b39a809565e191a949371aebd0414985e316ca345b42e6e2eb72ee52211716"
+        }
+      ]
+    }
+  },
+  "groups": {
+    "G13": ["native_user_set_verification"],
+    "G14": ["native_circle_set_paused"],
+    "productReplay": ["native_assert_product_replay"],
+    "thresholdAuthority": ["native_assert_report_threshold_authority"]
+  },
+  "policies": {
+    "G13": [
+      {
+        "cmd": "UPDATE",
+        "qual": "true",
+        "roles": "{circles_admin_native_executor}",
+        "tablename": "users",
+        "permissive": "RESTRICTIVE",
+        "policyname": "circles_admin_native_users_badge_only",
+        "schemaname": "circles_app",
+        "with_check": "true"
+      }
+    ],
+    "G14": [],
+    "productReplay": [],
+    "thresholdAuthority": []
+  },
+  "grants": {
+    "G13": [
+      {
+        "schema": "circles_app",
+        "table": "users",
+        "privilege": "UPDATE",
+        "columns": ["operatorVerified"]
+      },
+      {
+        "schema": "circles_admin",
+        "table": "audit",
+        "privilege": "SELECT",
+        "columns": ["request_metadata"]
+      }
+    ],
+    "G14": [
+      {
+        "schema": "circles_app",
+        "table": "circles",
+        "privilege": "UPDATE",
+        "columns": ["paused"]
+      },
+      {
+        "schema": "circles_admin",
+        "table": "audit",
+        "privilege": "SELECT",
+        "columns": ["request_metadata"]
+      }
+    ],
+    "productReplay": [],
+    "thresholdAuthority": []
+  },
+  "revokedGrants": {
+    "G13": [
+      {
+        "schema": "circles_app",
+        "table": "users",
+        "privilege": "UPDATE",
+        "columns": ["updatedAt"]
+      }
+    ]
+  }
+}

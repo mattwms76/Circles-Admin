@@ -39,9 +39,9 @@ export function attachShutdown(
     const timer = setTimeout(force, timeoutMs);
     timer.unref?.();
     dependencies.server.close(error => {
-      const finish = () => {
+      const finish = (code = error ? 1 : 0) => {
         clearTimeout(timer);
-        exit(error ? 1 : 0);
+        exit(code);
       };
       if (poolClosed) {
         finish();
@@ -50,7 +50,10 @@ export function attachShutdown(
       poolClosed = true;
       Promise.resolve()
         .then(() => dependencies.closePool())
-        .then(finish, finish);
+        .then(
+          () => finish(),
+          () => finish(1)
+        );
     });
   };
 

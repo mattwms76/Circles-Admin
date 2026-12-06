@@ -1,4 +1,5 @@
 import { emitAuditExportAlert, emitBudgetRejectionAlert } from "./audit-alerts";
+import { requiresNativeStepUp } from "@shared/step-up-policy";
 import {
   COOKIE_NAME,
   STEP_UP_REJECTED_MESSAGE,
@@ -33,9 +34,18 @@ import {
 } from "./control-pages";
 import {
   sourceParityStatus,
+  inspectSourceParityStatus,
   loadDataPage,
   executeNativeAction,
 } from "./parity-service";
+
+import { ENV } from "../_core/env";
+import { retainedMetricsCapabilityIssues } from "./parity-capabilities";
+import {
+  readRetainedMetrics,
+  RetainedMetricsRequestError,
+  RetainedMetricsAuthorityError,
+} from "./retained-metrics";
 
 import {
   formatAuditExportCsv,
@@ -139,10 +149,21 @@ function logUnexpectedAdminError(req: Request, error: unknown): void {
   );
 }
 
-function errorResponse(req: Request, res: Response, error: unknown): void {
+function errorResponse(
+  req: Request,
+  res: Response,
+  error: unknown,
+  privateResponse = false
+): void {
   noStore(res);
+  if (privateResponse) res.set("Cache-Control", "private, no-store");
   if (error instanceof AdminValidationError) {
     res.status(400).json({ error: error.message });
+  } else if (
+    error instanceof RetainedMetricsRequestError ||
+    error instanceof RetainedMetricsAuthorityError
+  ) {
+    res.status(error.status).json({ error: error.message });
   } else if (error instanceof AdminServiceError) {
     res.status(error.status).json({ error: error.message });
   } else if (
@@ -239,6 +260,16 @@ async function verifyPresentedStepUp(
       : await lookupStepUpOperator(pool, verification);
   if (!bound || bound.operatorId !== actor.operatorId)
     throw new AdminServiceError(401, STEP_UP_REJECTED_MESSAGE);
+}
+
+/** A presented signed TOTP event is required; cached sessions/windows are not MFA proof. */
+async function requireRecentMfa(
+  req: Request,
+  actor: import("./types").AdminIdentity
+): Promise<void> {
+  const token = presentedStepUpToken(req);
+  if (!token) throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);
+  await verifyPresentedStepUp(actor, token);
 }
 
 export function registerAdminRoutes(app: Express): void {
@@ -391,6 +422,31 @@ export function registerAdminRoutes(app: Express): void {
       noStore(res).json(snapshot);
     } catch (error) {
       errorResponse(req, res, error);
+    }
+  });
+
+  // Source aggregates stay separate from the private-projection snapshot.
+  app.get("/api/admin/retained-metrics", async (req, res) => {
+    try {
+      const actor = await actorFor(req);
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      await requireRecentMfa(req, actor);
+      const metrics = await readRetainedMetrics(
+        pool,
+        actor,
+        ENV.appId,
+        req.query,
+        {
+          source: async client =>
+            (await inspectSourceParityStatus(client, actor)).ready,
+          capability: async client =>
+            (await retainedMetricsCapabilityIssues(client)).length === 0,
+        }
+      );
+      noStore(res).set("Cache-Control", "private, no-store").json(metrics);
+    } catch (error) {
+      errorResponse(req, res, error, true);
     }
   });
 
@@ -614,15 +670,10 @@ export function registerAdminRoutes(app: Express): void {
       }
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
-      // Suspension always needs a fresh provider token on this request. Unlike
-      // configuration changes it never runs inside a step-up window.
+      // Sensitive native operations require a fresh presented token, not an
+      // administrative configuration step-up window.
       const nativeType = (req.body as { type?: unknown } | undefined)?.type;
-      if (
-        nativeType === "user.suspend" ||
-        nativeType === "user.unsuspend" ||
-        nativeType === "post.takedown" ||
-        nativeType === "post.restore"
-      ) {
+      if (typeof nativeType === "string" && requiresNativeStepUp(nativeType)) {
         const stepUpToken = presentedStepUpToken(req);
         if (!stepUpToken)
           throw new AdminServiceError(401, STEP_UP_REQUIRED_MESSAGE);

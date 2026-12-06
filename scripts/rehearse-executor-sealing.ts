@@ -1,20 +1,21 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { Pool } from "pg";
 
 const socket = process.env.REHEARSAL_SOCKET;
 const port = Number(process.env.REHEARSAL_PORT ?? "55469");
-const root = process.env.REHEARSAL_ROOT;
+const root = path.resolve(import.meta.dirname, "..");
 if (!socket?.startsWith("/tmp/circles-admin-executor-sealing.")) {
   throw new Error(
     "Only a disposable executor-sealing rehearsal socket is accepted."
   );
 }
-if (!root?.startsWith("/home/ubuntu/")) {
+if (process.env.REHEARSAL_ROOT && process.env.REHEARSAL_ROOT !== root) {
   throw new Error("Only the checked-out rehearsal root is accepted.");
 }
 
-const psql = `${process.env.POSTGRES_BIN ?? "/usr/lib/postgresql/16/bin"}/psql`;
+const psql = `${process.env.POSTGRES_BIN ?? "/usr/lib/postgresql/17/bin"}/psql`;
 const guard = `${root}/drizzle/migrations/0003_native_executor_sealing.sql`;
 const options = { host: socket, port, database: "postgres", max: 2 };
 const owner = new Pool({ ...options, user: "postgres" });
@@ -55,7 +56,7 @@ function guardStatus(): number {
       "-f",
       guard,
     ],
-    { encoding: "utf8" }
+    { encoding: "utf8", timeout: 90_000 }
   );
   if (result.error) throw result.error;
   return result.status ?? 1;

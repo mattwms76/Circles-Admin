@@ -1,6 +1,7 @@
 export const REVIEW_HANDOFFS_MAX_LIMIT = 50;
 
 export type ReviewHandoffAction = "claim" | "release" | "assign";
+export type ReviewHandoffOrigin = "legacy" | "self" | "assigned";
 
 /**
  * A deliberately narrow workset projection. It contains neither source-case
@@ -12,6 +13,8 @@ export interface ReviewHandoffItem {
   assigneeName: string | null;
   claimedByCurrentActor: boolean;
   claimedAt: string | null;
+  /** Server-derived only; legacy origin is explicitly not reconstructed. */
+  claimOrigin: ReviewHandoffOrigin | null;
 }
 
 export interface ReviewHandoffListInput {

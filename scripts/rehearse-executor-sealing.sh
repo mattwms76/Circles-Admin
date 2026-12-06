@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Offline executor-sealing rehearsal only. It creates disposable PostgreSQL 16
+# Offline legacy executor-sealing rehearsal only. It creates disposable PostgreSQL 17
 # clusters on private Unix sockets, strips ambient credentials, and uses only
 # synthetic fixture rows.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
+BIN="${POSTGRES_BIN:-/usr/lib/postgresql/17/bin}"
 BUNDLE="$ROOT/integration/circles-admin-security-install.sql"
 PORT="${EXECUTOR_SEALING_PORT:-55469}"
 
@@ -16,30 +16,31 @@ while IFS= read -r KEY; do
 done < <(compgen -e)
 export VITE_APP_ID="circles-admin-executor-sealing-rehearsal"
 
-if [[ ! -x "$BIN/initdb" || ! -x "$BIN/pg_ctl" || ! -x "$BIN/psql" ]]; then
-  echo "PostgreSQL 16 binaries are required under POSTGRES_BIN or $BIN" >&2
+if [[ ! -x "$BIN/postgres" || ! -x "$BIN/initdb" || ! -x "$BIN/pg_ctl" || ! -x "$BIN/psql" ]]; then
+  echo "PostgreSQL 17 binaries are required under POSTGRES_BIN or $BIN" >&2
   exit 2
 fi
-if ! grep -Fq -- '-- BEGIN SOURCE: drizzle/migrations/0003_native_executor_sealing.sql' "$BUNDLE"; then
-  echo "Regenerate integration/circles-admin-security-install.sql with 0003 before this rehearsal." >&2
+VERSION="$(timeout 10s "$BIN/postgres" --version)"
+[[ "$VERSION" =~ PostgreSQL\)\ 17\. ]] || { echo 'PostgreSQL17 is required' >&2; exit 64; }
+if [[ "$(sha256sum "$BUNDLE" | awk '{print $1}')" != '78bb368e9982ea408abd7e7410f26ec7d12353afacb5219585ff70b718d76f6a' ]]; then
+  echo "Pinned baseline source bundle changed; fresh synthetic review required, never regenerate history." >&2
   exit 2
 fi
 
 CLUSTER=""
 PSQL=()
+source "$ROOT/scripts/rehearsal-shell-cleanup.sh"
 
 cleanup_cluster() {
-  if [[ -n "$CLUSTER" ]]; then
-    "$BIN/pg_ctl" -D "$CLUSTER/data" -m immediate stop >/dev/null 2>&1 || true
-    rm -rf "$CLUSTER"
-    CLUSTER=""
-  fi
+  rehearsal_cleanup_cluster
 }
-trap cleanup_cluster EXIT
+rehearsal_install_cleanup_traps cleanup_cluster
 
 start_cluster() {
   CLUSTER="$(mktemp -d /tmp/circles-admin-executor-sealing.XXXXXX)"
+  rehearsal_register_cluster
   "$BIN/initdb" -D "$CLUSTER/data" -U fixture_superuser --auth=trust --no-locale --encoding=UTF8 >/dev/null
+  REHEARSAL_START_ATTEMPTED=1
   "$BIN/pg_ctl" -D "$CLUSTER/data" -l "$CLUSTER/server.log" -o "-k $CLUSTER -p $PORT -h ''" start >/dev/null
   "$BIN/psql" -X -h "$CLUSTER" -p "$PORT" -U fixture_superuser -d postgres -v ON_ERROR_STOP=1 -q \
     -c 'CREATE ROLE postgres LOGIN NOSUPERUSER CREATEROLE BYPASSRLS INHERIT; ALTER DATABASE postgres OWNER TO postgres;'

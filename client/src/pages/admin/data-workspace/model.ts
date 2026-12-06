@@ -94,7 +94,7 @@ export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
   activityPreferences: [],
   applicationSessions: [],
   bookmarks: [],
-  circles: ["circle.home", "circle.pin"],
+  circles: ["circle.home", "circle.pin", "circle.pause"],
   comments: [],
   conversationParticipants: [],
   conversations: [],
@@ -113,7 +113,7 @@ export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
   socialSeedMarkers: [],
   socialUploads: [],
   streams: ["stream.forceEnd"],
-  users: ["user.suspend", "user.unsuspend"],
+  users: ["user.suspend", "user.unsuspend", "user.verification"],
 };
 
 export function toneForClassification(
@@ -243,6 +243,8 @@ export function actionLabel(action: NativeActionType) {
     "user.unsuspend": "Lift suspension",
     "post.takedown": "Take down post",
     "post.restore": "Restore post",
+    "user.verification": "Set operator-approved badge",
+    "circle.pause": "Set circle activity",
   };
   return labels[action];
 }
@@ -283,6 +285,10 @@ export function actionDescription(action: NativeActionType, row?: Row | null) {
       "Take down this post across every read surface while preserving it as safety evidence. Open reports on it are closed as actioned. Needs a fresh re-verification.",
     "post.restore":
       "Lift a platform or circle-moderation takedown on this post. Posts deleted by their own author stay deleted. Needs a fresh re-verification.",
+    "user.verification":
+      "Set or remove this member’s public operator-approved badge. It is not KYC, authentication, age verification or a role grant. Only an owner or admin with current source-platform authority can act; self-approval is forbidden.",
+    "circle.pause":
+      "Pause or resume new circle posts, comments and live activity while preserving authorized reads and membership. Pausing ends current source streams; resuming does not resurrect them. Provider room cleanup is best effort after commit.",
   };
   return descriptions[action];
 }
@@ -303,6 +309,9 @@ export function actionAvailableForRow(action: NativeActionType, row: Row) {
   if (action === "user.unsuspend") return row.suspended === true;
   if (action === "post.takedown") return row.takenDown === false;
   if (action === "post.restore") return row.takenDown === true;
+  if (action === "user.verification")
+    return typeof row.operatorVerified === "boolean";
+  if (action === "circle.pause") return typeof row.paused === "boolean";
   return true;
 }
 

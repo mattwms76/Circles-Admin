@@ -11,6 +11,7 @@ import { Link, Route, Switch, useLocation } from "wouter";
 import {
   LayoutDashboard,
   Users,
+  UserRound,
   Circle,
   FileText,
   Flag,
@@ -50,10 +51,15 @@ const DataWorkspace = lazyWithReload(
   () => import("@/pages/admin/DataWorkspace")
 );
 import { useAdmin } from "@/admin/useAdmin";
+import { useRetainedMetrics } from "@/admin/useRetainedMetrics";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 import { GlobalSearch } from "@/admin/GlobalSearch";
 import { ThemeToggle } from "@/admin/ThemeToggle";
 import { WorkspaceDialogs } from "@/admin/WorkspaceDialogs";
+import {
+  NavigationGuard,
+  useGuardedNavigation,
+} from "@/admin/navigation-guard";
 export { GlobalSearch } from "@/admin/GlobalSearch";
 const SupabaseLogin = lazyWithReload(() => import("@/admin/SupabaseLogin"));
 import { startLogin } from "./const";
@@ -86,18 +92,44 @@ function Brand() {
   );
 }
 export function Console() {
-  const admin = useAdmin();
-  const nativeStepUpPending = useNativeStepUpPending();
-  const { data } = admin;
-  const [location, navigate] = useLocation();
-  const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
-  const page = navigation.some(([p]) => p === key) ? key : "overview";
-  const [query, setQuery] = useState("");
-  // Deep links such as /reports?record=123 (from audit and decision history)
-  // must filter the live workspace too, not only the demo pages.
+  // The initial URL is accepted on mount; subsequent filters change only at
+  // the guard's commit boundary, never from a pending browser history URL.
   const [recordSearch, setRecordSearch] = useState(
     () => new URLSearchParams(window.location.search).get("record") ?? ""
   );
+  return (
+    <NavigationGuard
+      onAccept={({ search }) =>
+        setRecordSearch(new URLSearchParams(search).get("record") ?? "")
+      }
+    >
+      <ConsoleWorkspace
+        recordSearch={recordSearch}
+        setRecordSearch={setRecordSearch}
+      />
+    </NavigationGuard>
+  );
+}
+function ConsoleWorkspace({
+  recordSearch,
+  setRecordSearch,
+}: {
+  recordSearch: string;
+  setRecordSearch: React.Dispatch<React.SetStateAction<string>>;
+}) {
+  const admin = useAdmin();
+  const nativeStepUpPending = useNativeStepUpPending();
+  const { data } = admin;
+  const retainedMetricsAccountKey = admin.retainedMetricsAccountKey;
+  const retainedMetricsLoader = useRetainedMetrics(
+    retainedMetricsAccountKey,
+    data.connection.mode === "live"
+  );
+  const [location] = useLocation();
+  const navigate = useGuardedNavigation();
+  const key = (location === "/" ? "overview" : location.slice(1)) as PageKey;
+  const page = navigation.some(([p]) => p === key) ? key : "overview";
+  const [query, setQuery] = useState("");
   const [mobile, setMobile] = useState(false);
   const [restoreNavFocus, setRestoreNavFocus] = useState(true);
   const [connection, setConnection] = useState(false);
@@ -142,6 +174,7 @@ export function Console() {
   );
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       const dialog = document.querySelector("[role='dialog']");
       const navigationOpen =
         dialog?.getAttribute("aria-label") === "Main navigation";
@@ -228,10 +261,25 @@ export function Console() {
               })),
           ]
         : [];
-  const go = (target: string) => {
-    setQuery("");
-    setRecordSearch("");
-    navigate(target);
+  const go = (target: string) =>
+    navigate(target, () => {
+      setQuery("");
+      setRecordSearch("");
+    });
+  const follow = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    target: string
+  ) => {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    go(target);
   };
   return (
     <div className="admin-app">
@@ -245,6 +293,8 @@ export function Console() {
           href="/"
           className="brand-link"
           aria-label="Circles Admin overview"
+          data-guarded-link
+          onClick={event => follow(event, "/")}
         >
           <Brand />
         </Link>
@@ -263,10 +313,8 @@ export function Console() {
         <nav aria-label="Main navigation">
           {navigation.slice(0, 7).map(([p, Icon]) => (
             <Link
-              onClick={() => {
-                setQuery("");
-                setRecordSearch("");
-              }}
+              data-guarded-link
+              onClick={event => follow(event, p === "overview" ? "/" : `/${p}`)}
               key={p}
               href={p === "overview" ? "/" : `/${p}`}
               className={`nav-item ${page === p ? "active" : ""}`}
@@ -286,10 +334,8 @@ export function Console() {
           {navigation.slice(7).map(([p, Icon]) => (
             <Link
               key={p}
-              onClick={() => {
-                setQuery("");
-                setRecordSearch("");
-              }}
+              data-guarded-link
+              onClick={event => follow(event, `/${p}`)}
               href={`/${p}`}
               className={`nav-item ${page === p ? "active" : ""}`}
               aria-current={page === p ? "page" : undefined}
@@ -324,7 +370,7 @@ export function Console() {
             className="operator-profile"
             onClick={() => openDrawerDialog("connection")}
           >
-            <span className="operator-avatar">
+            <span className="operator-avatar" aria-hidden="true">
               {data.actor.name
                 .split(" ")
                 .map(n => n[0])
@@ -373,9 +419,10 @@ export function Console() {
               setQuery={setQuery}
               results={results}
               onSelect={result => {
-                navigate(result.route);
-                setRecordSearch(result.term);
-                setQuery("");
+                navigate(result.route, () => {
+                  setRecordSearch(result.term);
+                  setQuery("");
+                });
               }}
             />
             <span className="topbar-divider" />
@@ -407,17 +454,20 @@ export function Console() {
             </button>
             <button
               className="topbar-avatar"
+              style={{
+                width: "auto",
+                paddingInline: 10,
+                gap: 8,
+                borderRadius: 8,
+              }}
               onClick={() => {
                 setMobile(false);
                 setConnection(true);
               }}
               aria-label="Account and workspace settings"
             >
-              {data.actor.name
-                .split(" ")
-                .map(n => n[0])
-                .slice(0, 2)
-                .join("")}
+              <UserRound size={16} aria-hidden="true" />
+              <span>Account</span>
             </button>
           </div>
         </header>
@@ -474,10 +524,19 @@ export function Console() {
           >
             <Switch>
               <Route path="/">
-                <Dashboard data={data} />
+                <Dashboard
+                  data={data}
+                  retainedMetricsLoader={retainedMetricsLoader}
+                  retainedMetricsAccountKey={retainedMetricsAccountKey}
+                />
               </Route>
               <Route path="/analytics">
-                <Dashboard data={data} analyticsOnly />
+                <Dashboard
+                  data={data}
+                  analyticsOnly
+                  retainedMetricsLoader={retainedMetricsLoader}
+                  retainedMetricsAccountKey={retainedMetricsAccountKey}
+                />
               </Route>
               <Route path="/data">
                 <DataWorkspace
@@ -748,9 +807,10 @@ export function Console() {
         pending={pending}
         onOpenReports={() => go("/reports")}
         onSelectReport={reportId => {
-          setRecordSearch(reportId);
-          setQuery("");
-          navigate("/reports");
+          navigate("/reports", () => {
+            setRecordSearch(reportId);
+            setQuery("");
+          });
         }}
         onResetDemo={() => admin.resetDemo()}
       />

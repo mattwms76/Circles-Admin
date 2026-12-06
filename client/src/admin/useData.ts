@@ -1,6 +1,13 @@
 import { stepUpHeaders } from "./step-up";
 import { awaitNativeStepUp } from "./native-step-up";
 import { STEP_UP_MESSAGES } from "@shared/const";
+import { requiresNativeStepUp } from "@shared/step-up-policy";
+import {
+  adminRequestErrorMessage,
+  adminSessionEpoch,
+  notifyAdminSessionLoss,
+  onAdminSessionExpired,
+} from "./session-loss";
 import type {
   DecoratedSourceParityStatus,
   SourceParityDiagnostics,
@@ -59,6 +66,7 @@ export async function adminDataFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const requestEpoch = adminSessionEpoch();
   const response = await fetch(path, {
     ...options,
     credentials: "include",
@@ -69,12 +77,8 @@ export async function adminDataFetch<T>(
     .catch(() => ({ error: "The server returned an unreadable response." }));
 
   if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "error" in payload
-        ? String(payload.error)
-        : payload && typeof payload === "object" && "message" in payload
-          ? String(payload.message)
-          : `Request failed (${response.status}).`;
+    const message = adminRequestErrorMessage(payload, response.status);
+    notifyAdminSessionLoss(path, response.status, message, requestEpoch);
     throw new AdminDataError(message, response.status);
   }
   return payload as T;
@@ -130,7 +134,10 @@ export interface UseDataWorkspaceOptions {
  */
 export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   const identity = `${mode}:${actorId}`;
+  const sessionEpoch = adminSessionEpoch();
   const identityRef = useRef(identity);
+  const mountedRef = useRef(true);
+  const lostSessionEpoch = useRef<number | null>(null);
   // Update during render as well as inside requests: a response that resolves
   // before the connection-change effect runs cannot populate the next view.
   identityRef.current = identity;
@@ -149,18 +156,46 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   const [pageState, setPageState] = useState<DataLoadState>("idle");
   const [pageError, setPageError] = useState("");
 
+  useEffect(() => {
+    mountedRef.current = true;
+    const unsubscribe = onAdminSessionExpired(() => {
+      lostSessionEpoch.current = adminSessionEpoch();
+      schemaController.current?.abort();
+      dataController.current?.abort();
+      schemaSequence.current++;
+      dataSequence.current++;
+      setSchema(capturedStatus());
+      setSchemaState("ready");
+      setSchemaError("");
+      setPage(null);
+      setLastCursor(null);
+      setPageState("idle");
+      setPageError("");
+    });
+    return () => {
+      mountedRef.current = false;
+      unsubscribe();
+    };
+  }, []);
+
   const refreshSchema = useCallback(async () => {
     const requestIdentity = `${mode}:${actorId}`;
-    identityRef.current = requestIdentity;
+    if (
+      !mountedRef.current ||
+      identityRef.current !== requestIdentity ||
+      sessionEpoch !== adminSessionEpoch()
+    )
+      return;
     const sequence = ++schemaSequence.current;
     schemaController.current?.abort();
     dataController.current?.abort();
     dataSequence.current++;
     setPage(null);
+    setLastCursor(null);
     setPageState("idle");
     setPageError("");
 
-    if (mode === "demo") {
+    if (mode === "demo" || lostSessionEpoch.current === sessionEpoch) {
       setSchema(capturedStatus());
       setSchemaError("");
       setSchemaState("ready");
@@ -180,7 +215,8 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       );
       if (
         schemaSequence.current === sequence &&
-        identityRef.current === requestIdentity
+        identityRef.current === requestIdentity &&
+        sessionEpoch === adminSessionEpoch()
       ) {
         setSchema({
           ...next,
@@ -192,7 +228,8 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       if (isAbortError(error)) return;
       if (
         schemaSequence.current === sequence &&
-        identityRef.current === requestIdentity
+        identityRef.current === requestIdentity &&
+        sessionEpoch === adminSessionEpoch()
       ) {
         // Preserve the captured contract for schema education while being explicit
         // that live status did not load.
@@ -203,7 +240,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         setSchemaState("error");
       }
     }
-  }, [actorId, mode]);
+  }, [actorId, mode, sessionEpoch]);
 
   useEffect(() => {
     void refreshSchema();
@@ -221,6 +258,15 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       { throwOnError = false }: DataRequestOptions = {}
     ): Promise<DataPage | undefined> => {
       const requestIdentity = `${mode}:${actorId}`;
+      if (
+        !mountedRef.current ||
+        identityRef.current !== requestIdentity ||
+        sessionEpoch !== adminSessionEpoch() ||
+        lostSessionEpoch.current === sessionEpoch
+      ) {
+        if (throwOnError) throw stalePageError();
+        return undefined;
+      }
       if (mode !== "live") {
         setPage(null);
         setPageState("idle");
@@ -247,7 +293,8 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         });
         if (
           dataSequence.current === sequence &&
-          identityRef.current === requestIdentity
+          identityRef.current === requestIdentity &&
+          sessionEpoch === adminSessionEpoch()
         ) {
           setPage(next);
           // Remember the continuation cursor so the next-page control can use
@@ -265,7 +312,8 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       } catch (error) {
         const current =
           dataSequence.current === sequence &&
-          identityRef.current === requestIdentity;
+          identityRef.current === requestIdentity &&
+          sessionEpoch === adminSessionEpoch();
         if (isAbortError(error)) {
           if (throwOnError && !current) throw stalePageError();
           return undefined;
@@ -284,13 +332,14 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         return undefined;
       }
     },
-    [actorId, mode]
+    [actorId, mode, sessionEpoch]
   );
 
   const clearPage = useCallback(() => {
     dataController.current?.abort();
     dataSequence.current++;
     setPage(null);
+    setLastCursor(null);
     setPageState("idle");
     setPageError("");
   }, []);
@@ -302,31 +351,46 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           "Native source actions are unavailable in the metadata-only demo."
         );
       }
-      // Only suspension carries the fresh provider token. Other native
-      // operations never send it.
-      const needsStepUp =
-        action.type === "user.suspend" || action.type === "user.unsuspend";
-      const send = (token?: string) =>
-        adminDataFetch<NativeResult>("/api/admin/native-action", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-circles-admin": "1",
-            "x-request-id": requestId,
-            ...(token
-              ? { "x-admin-step-up": token }
-              : needsStepUp
-                ? stepUpHeaders()
-                : {}),
-          },
-          body: JSON.stringify(action),
-        });
+      const requestIdentity = `${mode}:${actorId}`;
+      const isCurrent = () =>
+        mountedRef.current &&
+        identityRef.current === requestIdentity &&
+        sessionEpoch === adminSessionEpoch() &&
+        lostSessionEpoch.current !== sessionEpoch;
+      const needsStepUp = requiresNativeStepUp(action.type);
+      const send = async (token?: string) => {
+        // The dialog may complete after a mode/account switch or unmount. Do
+        // not replay the old operator's action under the new cookie/token.
+        if (!isCurrent()) throw stalePageError();
+        const result = await adminDataFetch<NativeResult>(
+          "/api/admin/native-action",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-circles-admin": "1",
+              "x-request-id": requestId,
+              ...(token
+                ? { "x-admin-step-up": token }
+                : needsStepUp
+                  ? stepUpHeaders()
+                  : {}),
+            },
+            body: JSON.stringify(action),
+          }
+        );
+        if (!isCurrent()) throw stalePageError();
+        return result;
+      };
       try {
         return await send();
       } catch (error) {
+        if (!isCurrent()) throw stalePageError();
         const message = error instanceof Error ? error.message : "";
         if (
           needsStepUp &&
+          error instanceof AdminDataError &&
+          error.status === 401 &&
           (STEP_UP_MESSAGES as readonly string[]).includes(message)
         ) {
           // Ask for fresh re-verification and retry this same request with the
@@ -337,7 +401,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         throw error;
       }
     },
-    [mode]
+    [actorId, mode, sessionEpoch]
   );
 
   return {

@@ -82,10 +82,11 @@ export const TABLE_POLICIES: Record<MobileTable, TablePolicy> = {
       "updatedAt",
       "memberCount",
       "postCount",
+      "paused",
     ],
     scope: "circleId",
     scopedFields: ["welcomeMessage", "rules", "pinnedPostId"],
-    nativeActions: ["circle.home", "circle.pin"],
+    nativeActions: ["circle.home", "circle.pin", "circle.pause"],
   },
   comments: {
     classification: "scoped",
@@ -197,6 +198,9 @@ export const TABLE_POLICIES: Record<MobileTable, TablePolicy> = {
       "sourcePostId",
       "status",
       "reportCount",
+      "currentOpenReportCount",
+      "reviewThreshold",
+      "reviewRequired",
       "reasons",
       "createdAt",
       "lastReportedAt",
@@ -256,7 +260,16 @@ export const TABLE_POLICIES: Record<MobileTable, TablePolicy> = {
     description:
       "Report reasons require a selected, authorized post scope and never include reporter identity.",
     readRoles: OPERATORS,
-    fields: ["id", "postId", "reason", "createdAt", "updatedAt"],
+    fields: [
+      "id",
+      "postId",
+      "reason",
+      "createdAt",
+      "updatedAt",
+      "currentOpenReportCount",
+      "reviewThreshold",
+      "reviewRequired",
+    ],
     scope: "postId",
     nativeActions: [],
   },
@@ -311,8 +324,9 @@ export const TABLE_POLICIES: Record<MobileTable, TablePolicy> = {
       "postCount",
       "circleCount",
       "suspended",
+      "operatorVerified",
     ],
-    nativeActions: ["user.suspend", "user.unsuspend"],
+    nativeActions: ["user.suspend", "user.unsuspend", "user.verification"],
   },
 };
 
@@ -331,6 +345,8 @@ const expectedNativeActions: NativeAction["type"][] = [
   "stream.forceEnd",
   "user.suspend",
   "user.unsuspend",
+  "user.verification",
+  "circle.pause",
 ];
 for (const action of expectedNativeActions) {
   if (!policyNativeActions.has(action)) {

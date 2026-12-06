@@ -1,4 +1,6 @@
 import { MOBILE_SCHEMA } from "./mobile-schema.generated";
+import sourceB22 from "./mobile-schema-source-b22afaf8.generated.json";
+import approvedProducts from "./mobile-schema-approved-products.generated.json";
 
 /** Explicit successor to the immutable October capture, derived from app
  * 390ac0f migrations 0016, 0024 and 0026. It grants no new data projections.
@@ -119,9 +121,59 @@ export const CURRENT_MOBILE_SCHEMA = {
 };
 
 export function schemaForSourceColumns(
-  columns: readonly Record<string, unknown>[]
+  columns: readonly Record<string, unknown>[],
+  enums: readonly Record<string, unknown>[] = []
 ) {
+  // Either product marker selects the entire actual0062 successor. A partial
+  // field rollout, altered default, missing old field or extra column still
+  // fails the caller's exact comparison; never append fields permissively.
+  if (
+    columns.some(
+      column =>
+        (column.table_name === "users" && column.name === "operatorVerified") ||
+        (column.table_name === "circles" && column.name === "paused")
+    )
+  )
+    return APPROVED_PRODUCTS_MOBILE_SCHEMA;
+  // These are metadata cohorts, never additions to MobileTable/data authority.
+  // Inbox and circles.space also exist in the retained older27 successor, so
+  // only unambiguous current49 markers select the whole new local cohort.
+  const historicalNames = new Set<string>(
+    MOBILE_SCHEMA.tables.map(table => table.table_name)
+  );
+  const currentMarker =
+    columns.some(
+      column =>
+        (typeof column.table_name === "string" &&
+          !historicalNames.has(column.table_name)) ||
+        ((column.table_name === "posts" ||
+          column.table_name === "socialUploads") &&
+          column.name === "space")
+    ) ||
+    enums.some(
+      item =>
+        item.schema_name === "circles_app" &&
+        item.type_name === "reaction_type" &&
+        Array.isArray(item.values) &&
+        item.values.some(value =>
+          ["love", "celebrate", "support"].includes(String(value))
+        )
+    );
+  if (currentMarker) return SOURCE_B22_MOBILE_SCHEMA;
   return columns.some(column => column.name === "inboxCreatedXid")
     ? CURRENT_MOBILE_SCHEMA
     : MOBILE_SCHEMA;
 }
+
+/** Actual59-file PostgreSQL local cohort; four external histories refused.
+ * It is not a production capture, candidate commit or full-platform receipt. */
+export const SOURCE_B22_MOBILE_SCHEMA = {
+  ...sourceB22,
+  projectRef: MOBILE_SCHEMA.projectRef,
+} as const;
+
+/** Actual owned PostgreSQL17 source+0062 catalog, never a live installation. */
+export const APPROVED_PRODUCTS_MOBILE_SCHEMA = {
+  ...approvedProducts,
+  projectRef: MOBILE_SCHEMA.projectRef,
+} as const;

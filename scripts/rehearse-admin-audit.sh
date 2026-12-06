@@ -21,14 +21,14 @@ done
 PG_VERSION="$(timeout 10s "$BIN/postgres" --version)"
 [[ "$PG_VERSION" =~ PostgreSQL\)\ 17\. ]] || { echo "Requires PostgreSQL 17, got: $PG_VERSION" >&2; exit 64; }
 
+source "$ROOT/scripts/rehearsal-shell-cleanup.sh"
+CLUSTER=""
+rehearsal_install_cleanup_traps rehearsal_cleanup_cluster
 CLUSTER="$(mktemp -d /tmp/circles-admin-rehearsal.XXXXXX)"
-cleanup() {
-  timeout 30s "$BIN/pg_ctl" -D "$CLUSTER/data" -m immediate stop >/dev/null 2>&1 || true
-  rm -rf "$CLUSTER"
-}
-trap cleanup EXIT
+rehearsal_register_cluster
 
 timeout 30s "$BIN/initdb" -D "$CLUSTER/data" -U fixture_superuser --auth=trust --no-locale --encoding=UTF8 >/dev/null
+REHEARSAL_START_ATTEMPTED=1
 timeout 30s "$BIN/pg_ctl" -D "$CLUSTER/data" -l "$CLUSTER/server.log" -o "-k $CLUSTER -p 55439 -c listen_addresses=" start >/dev/null
 # The bootstrap role creates the owner; every installer then runs as that owner,
 # which must be a non-superuser with CREATEROLE and BYPASSRLS.

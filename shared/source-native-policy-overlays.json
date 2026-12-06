@@ -1,0 +1,232 @@
+[
+  {
+    "cmd": "DELETE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "accountSuspensions",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g09_suspensions_delete",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "cmd": "INSERT",
+    "qual": null,
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "accountSuspensions",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g09_suspensions_insert",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "SELECT",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "accountSuspensions",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g09_suspensions_select",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "cmd": "INSERT",
+    "qual": null,
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "safetyAdminActions",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g09_safety_audit_append",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "SELECT",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "safetyReports",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g09_reports_select",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "cmd": "UPDATE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "safetyReports",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g09_reports_update",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "INSERT",
+    "qual": null,
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "contentTakedowns",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g10_takedowns_insert",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "SELECT",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "contentTakedowns",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g10_takedowns_select",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "cmd": "UPDATE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "contentTakedowns",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g10_takedowns_update",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "UPDATE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "moderationAppeals",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g10_appeals_lock_allow",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "UPDATE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "moderationAppeals",
+    "permissive": "RESTRICTIVE",
+    "policyname": "circles_admin_g10_appeals_lock_only",
+    "schemaname": "circles_app",
+    "with_check": "false"
+  },
+  {
+    "cmd": "SELECT",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "moderationAppeals",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g10_appeals_select",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "cmd": "UPDATE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "posts",
+    "permissive": "RESTRICTIVE",
+    "policyname": "circles_admin_g10_posts_lock",
+    "schemaname": "circles_app",
+    "with_check": "false"
+  },
+  {
+    "cmd": "DELETE",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "contentTakedowns",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_g11_hold_delete",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "cmd": "ALL",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "contentTakedowns",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_native_exec_contenttakedowns",
+    "schemaname": "circles_app",
+    "with_check": "true"
+  },
+  {
+    "cmd": "SELECT",
+    "qual": "true",
+    "roles": "{circles_admin_native_executor}",
+    "tablename": "moderationAppeals",
+    "permissive": "PERMISSIVE",
+    "policyname": "circles_admin_native_exec_moderationappeals",
+    "schemaname": "circles_app",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "userAgeRecords",
+    "policyname": "g08_retained_metrics_userAgeRecords_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "userBlocks",
+    "policyname": "g08_retained_metrics_userBlocks_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "accountSuspensions",
+    "policyname": "g08_retained_metrics_accountSuspensions_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "contentTakedowns",
+    "policyname": "g08_retained_metrics_contentTakedowns_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "follows",
+    "policyname": "g08_retained_metrics_follows_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "activityItems",
+    "policyname": "g08_retained_metrics_activityItems_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "circles_app",
+    "tablename": "socialUploads",
+    "policyname": "g08_retained_metrics_socialUploads_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{circles_admin_native_executor}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  }
+]

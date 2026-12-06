@@ -82,7 +82,7 @@ const CirclesPage = ({
   useResetPageOnChange(setPage, [query, search, privacy, category, standing]);
   useCloseStaleDetail(detailId, detail, setDetailId);
 
-  const canChange = can("circle.status");
+  const canChange = data.connection.mode === "demo" && can("circle.status");
   const queueStatus = (circle: AdminCircle) => setConfirmId(circle.id);
   return (
     <section className="panel operations-page">
@@ -93,6 +93,11 @@ const CirclesPage = ({
         count={filtered.length}
       />
       <WriteNotice data={data} canWrite={canChange} />
+      <p className="muted">
+        {data.connection.mode === "demo"
+          ? "Circle status controls here change demo data only."
+          : "For an approved source pause, use Data Workspace → circles → Pause circle. It requires fresh step-up and source platform-admin authority. Pausing blocks new posts, comments and live activity while preserving authorized reads and membership. Ended streams are not resurrected on reactivation; provider room closure is post-commit best effort."}
+      </p>
       <ActionError error={error} />
       <div className="toolbar">
         <label className="filter-group">
@@ -346,8 +351,8 @@ const CirclesPage = ({
         }
         description={`${confirmCircle?.name ?? "Circle"} · ID ${confirmCircle?.id ?? ""}. ${
           confirmCircle?.status === "active"
-            ? "Pausing a circle prevents new activity while preserving its owner and membership."
-            : "Reactivating a circle allows new community activity."
+            ? "This changes demo data only, not source activity or provider rooms."
+            : "This reactivates demo data only; no source stream is resurrected."
         }`}
         confirmLabel={
           confirmCircle?.status === "active"
@@ -356,7 +361,7 @@ const CirclesPage = ({
         }
         danger={confirmCircle?.status === "active"}
         onConfirm={async note => {
-          if (confirmCircle)
+          if (confirmCircle && data.connection.mode === "demo" && canChange)
             await runAction({
               type: "circle.status",
               id: confirmCircle.id,

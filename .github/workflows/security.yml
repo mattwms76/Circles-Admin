@@ -43,7 +43,7 @@ jobs:
         run: pnpm check:all
 
       - name: Run complete credential-free test suite
-        run: pnpm test:all
+        run: env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true pnpm test:all
 
       - name: Check formatting
         run: pnpm format:check
@@ -174,5 +174,59 @@ jobs:
           path: |
             pnpm-audit.json
             circles-admin.oci.tar
+          if-no-files-found: warn
+          retention-days: 14
+
+  postgres17:
+    name: PostgreSQL 17 synthetic contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.14.0
+
+      - name: Enable declared package manager and install locked dependencies
+        run: |
+          corepack enable && corepack prepare pnpm@12.25.1 --activate
+          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true pnpm install --frozen-lockfile
+
+      - name: Build checksum-verified official PostgreSQL 17.11 tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential bison flex curl ca-certificates bzip2
+          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true bash scripts/install-postgres17-ci.sh "$RUNNER_TEMP/pg17"
+
+      - name: Run focused runner safety regressions without database credentials
+        run: env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true pnpm test:db:safety
+
+      - name: Run actual private-socket PostgreSQL 17 lifecycle contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No remote DSN; only fresh synthetic clusters. Preserve both results.
+          hold_status=0
+          db_status=0
+          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true POSTGRES_BIN="$RUNNER_TEMP/pg17/bin" \
+            python3 scripts/rehearse-removal-hold.py --output "$RUNNER_TEMP/removal-hold-evidence" || hold_status=$?
+          env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true POSTGRES_BIN="$RUNNER_TEMP/pg17/bin" \
+            pnpm check:db > "$RUNNER_TEMP/admin-db.log" 2>&1 || db_status=$?
+          cat "$RUNNER_TEMP/admin-db.log"
+          test "$hold_status" -eq 0 && test "$db_status" -eq 0
+
+      - name: Upload synthetic PostgreSQL evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres17-synthetic-evidence
+          path: |
+            ${{ runner.temp }}/removal-hold-evidence/
+            ${{ runner.temp }}/admin-db.log
           if-no-files-found: warn
           retention-days: 14

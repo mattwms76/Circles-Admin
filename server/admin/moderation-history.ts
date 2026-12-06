@@ -193,8 +193,8 @@ export async function loadModerationHistory(
 
   const client: AdminTransactionClient = await pool.connect();
   try {
-    // Both windows are read in one statement, so the comparison is taken from a
-    // single snapshot rather than two reads that can straddle a new decision.
+    // Read the current buckets and previous-window totals in separate queries.
+    // These reads do not guarantee a shared snapshot.
     const result = await client.query(
       `SELECT to_char(date_trunc('${unit}', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day,
               count(*) FILTER (WHERE status = 'resolved')::int   AS resolved,

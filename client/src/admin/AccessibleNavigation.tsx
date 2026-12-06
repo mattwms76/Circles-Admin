@@ -91,6 +91,8 @@ export function AccessibleNavigation({
 
   const trapFocus = React.useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+        return;
       if (event.key === "Escape") {
         event.preventDefault();
         close();

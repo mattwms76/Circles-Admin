@@ -52,11 +52,7 @@ export function Avatar({
   React.useEffect(() => setImageFailed(false), [src]);
 
   return (
-    <span
-      className={`avatar avatar-${size}`}
-      aria-label={`${name} avatar`}
-      title={name}
-    >
+    <span className={`avatar avatar-${size}`} aria-hidden="true" title={name}>
       {src && !imageFailed ? (
         <img src={src} alt="" onError={() => setImageFailed(true)} />
       ) : initials(name) ? (

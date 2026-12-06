@@ -168,6 +168,75 @@ try {
       "1"
     );
   });
+  await check(
+    "AUD-11: concurrent identical settings deliveries create one audit and one replay",
+    async () => {
+      const id = randomUUID();
+      const action = {
+        type: "settings.update" as const,
+        value: { ...settings, appName: "Concurrent identical settings" },
+        note: "Synthetic concurrent delivery",
+      };
+      const outcomes = await Promise.all([
+        executeAdminAction(runtime, actor, action, id, false),
+        executeAdminAction(runtime, actor, action, id, false),
+      ]);
+      assert.deepEqual(outcomes.map(result => result.idempotent).sort(), [
+        false,
+        true,
+      ]);
+      const audits = await runtime.query(
+        "SELECT request_digest FROM circles_admin.audit WHERE actor_operator_id=$1::uuid AND request_id=$2::uuid LIMIT 2",
+        [ownerId, id]
+      );
+      assert.equal(audits.rows.length, 1);
+      assert.match(audits.rows[0].request_digest, /^[a-f0-9]{64}$/);
+    }
+  );
+  await check(
+    "AUD-11: concurrent mismatched settings reuse refuses the loser and preserves the winner",
+    async () => {
+      const id = randomUUID();
+      const first = {
+        type: "settings.update" as const,
+        value: { ...settings, appName: "Concurrent first payload" },
+        note: "Synthetic first delivery",
+      };
+      const second = {
+        ...first,
+        value: { ...settings, appName: "Concurrent second payload" },
+        note: "Synthetic second delivery",
+      };
+      const outcomes = await Promise.allSettled([
+        executeAdminAction(runtime, actor, first, id, false),
+        executeAdminAction(runtime, actor, second, id, false),
+      ]);
+      assert.equal(
+        outcomes.filter(result => result.status === "fulfilled").length,
+        1
+      );
+      const refused = outcomes.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected"
+      );
+      assert(refused?.reason instanceof AdminServiceError);
+      assert.equal(refused.reason.status, 409);
+      const winner = outcomes[0]?.status === "fulfilled" ? first : second;
+      assert.equal(
+        (await loadAdminSnapshot(runtime, actor)).settings.appName,
+        winner.value.appName
+      );
+      assert.equal(
+        (
+          await runtime.query(
+            "SELECT count(*)::int AS total FROM circles_admin.audit WHERE actor_operator_id=$1::uuid AND request_id=$2::uuid",
+            [ownerId, id]
+          )
+        ).rows[0]?.total,
+        1
+      );
+    }
+  );
   await check("audit immutable grants and trigger", async () => {
     await assert.rejects(
       runtime.query(`UPDATE circles_admin.audit SET note='Tampered'`)

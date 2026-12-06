@@ -8,8 +8,8 @@
   padding: 14px 16px;
   border: 1px solid #f1d3cb;
   border-radius: 8px;
-  background: #fff7f4;
-  color: #6b3b31;
+  background: var(--surface-accent);
+  color: var(--text-danger);
   font-size: 13px;
 }
 
@@ -18,16 +18,16 @@
  * dialog, so they stay quiet in a list; the solid red is kept for the confirm.
  */
 .btn-danger-quiet {
-  background: #fff;
-  border-color: #ecc9c1;
-  color: #a5362a;
+  background: var(--card);
+  border-color: var(--text-danger);
+  color: var(--text-danger);
 }
 .btn-danger-quiet:hover:not(:disabled) {
-  background: #fdf0ec;
-  border-color: #dfa596;
+  background: var(--surface-accent);
+  border-color: var(--text-danger);
 }
 .btn-danger-quiet:disabled {
-  color: #b9a39e;
+  color: var(--text-disabled);
   border-color: #eee3e0;
 }
 
@@ -36,25 +36,25 @@
 .select-cell input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: #c2452f;
+  accent-color: var(--control-active);
 }
 
 :root.dark .chunk-error {
   border-color: #5a2f27;
-  background: #2a1d1a;
-  color: #f1c9bf;
+  background: var(--surface-accent);
+  color: var(--text-danger);
 }
 :root.dark .btn-danger-quiet {
   background: transparent;
-  border-color: #6b3328;
-  color: #f19a88;
+  border-color: var(--text-danger);
+  color: var(--text-danger);
 }
 :root.dark .btn-danger-quiet:hover:not(:disabled) {
-  background: #2a1d1a;
-  border-color: #8c4535;
+  background: var(--surface-accent);
+  border-color: var(--text-danger);
 }
 :root.dark .btn-danger-quiet:disabled {
-  color: #6f625f;
+  color: var(--text-disabled);
   border-color: #3a302e;
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -97,6 +97,94 @@ describe("UsersPage", () => {
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes.every(box => box.hasAttribute("disabled"))).toBe(true);
   });
+
+  it.each(["request", "reload"] as const)(
+    "keeps confirmation retryable after a live %s failure and retains only uncommitted selections",
+    async failure => {
+      const user = userEvent.setup();
+      const data = createDemo();
+      data.connection.mode = "live";
+      const target = data.users.find(
+        member => member.role !== "admin" && member.status === "active"
+      )!;
+      data.users = [target];
+      const message = `Synthetic ${failure} failure`;
+      const fetchMock = vi.spyOn(globalThis, "fetch");
+      const refresh = vi.fn().mockResolvedValue(undefined);
+      if (failure === "request") {
+        fetchMock.mockRejectedValue(new Error(message));
+      } else {
+        fetchMock.mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            applied: 1,
+            skipped: 0,
+            failed: 0,
+            results: [{ id: target.id, status: "applied" }],
+          }),
+        } as Response);
+        refresh.mockRejectedValue(new Error(message));
+      }
+      const { runAction } = renderPage({ data, refresh });
+      const checkbox = screen.getByRole("checkbox", {
+        name: `Select ${target.name}`,
+      }) as HTMLInputElement;
+      await user.click(checkbox);
+      await user.click(
+        screen.getByRole("button", { name: "Suspend selected (1)" })
+      );
+      const dialog = await screen.findByRole("dialog", {
+        name: "Suspend account",
+      });
+      await user.type(
+        within(dialog).getByLabelText("Reason for this action"),
+        "  Synthetic moderation reason  "
+      );
+      const confirmButton = within(dialog).getByRole("button", {
+        name: "Confirm suspension",
+      });
+      await user.click(confirmButton);
+
+      await waitFor(() =>
+        expect(within(dialog).getByRole("alert").textContent).toBe(message)
+      );
+      expect(screen.getByRole("dialog", { name: "Suspend account" })).toBe(
+        dialog
+      );
+      expect(confirmButton.hasAttribute("disabled")).toBe(false);
+      expect(
+        within(dialog)
+          .getByRole("button", { name: "Cancel" })
+          .hasAttribute("disabled")
+      ).toBe(false);
+      expect(checkbox.checked).toBe(failure === "request");
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/bulk/users");
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "x-circles-admin": "1",
+        },
+      });
+      expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toEqual({
+        ids: [target.id],
+        value: "suspended",
+        note: "Synthetic moderation reason",
+        batchId: expect.any(String),
+      });
+      expect(runAction).not.toHaveBeenCalled();
+      if (failure === "request") {
+        expect(refresh).not.toHaveBeenCalled();
+        expect(screen.queryByText(/account(?:s)? updated/)).toBeNull();
+      } else {
+        expect(refresh).toHaveBeenCalledOnce();
+        expect(screen.getByText(/1 account updated/)).not.toBeNull();
+      }
+    }
+  );
 
   it("surfaces an action error the parent reports", () => {
     renderPage({

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Offline runtime-boundary rehearsal only. It starts disposable PostgreSQL 16
+# Offline runtime-boundary rehearsal only. It starts disposable PostgreSQL 17
 # clusters on private Unix sockets, uses reviewed fixtures, and strips ambient
 # deployment/provider credentials before every local assertion.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
+BIN="${POSTGRES_BIN:-/usr/lib/postgresql/17/bin}"
 PORT="${RUNTIME_BOUNDARY_PORT:-55479}"
 PRECHECK="$ROOT/integration/circles-admin-runtime-preflight.sql"
 
@@ -16,33 +16,39 @@ while IFS= read -r KEY; do
 done < <(compgen -e)
 export VITE_APP_ID="circles-admin-runtime-boundary-rehearsal"
 
-if [[ ! -x "$BIN/initdb" || ! -x "$BIN/pg_ctl" || ! -x "$BIN/psql" ]]; then
-  echo "PostgreSQL 16 binaries are required under POSTGRES_BIN or $BIN" >&2
+if [[ ! -x "$BIN/postgres" || ! -x "$BIN/initdb" || ! -x "$BIN/pg_ctl" || ! -x "$BIN/psql" ]]; then
+  echo "PostgreSQL 17 binaries are required under POSTGRES_BIN or $BIN" >&2
   exit 2
 fi
+VERSION="$(timeout 10s "$BIN/postgres" --version)"
+[[ "$VERSION" =~ PostgreSQL\)\ 17\. ]] || { echo 'PostgreSQL17 is required' >&2; exit 64; }
 
 CLUSTER=""
 BUNDLE=""
 PSQL=()
+source "$ROOT/scripts/rehearsal-shell-cleanup.sh"
 
 cleanup_cluster() {
-  if [[ -n "$CLUSTER" ]]; then
-    "$BIN/pg_ctl" -D "$CLUSTER/data" -m immediate stop >/dev/null 2>&1 || true
-    rm -rf "$CLUSTER"
-    CLUSTER=""
-  fi
+  rehearsal_cleanup_cluster
 }
 
 cleanup() {
-  cleanup_cluster
+  if cleanup_cluster; then
+    :
+  else
+    echo "CLEANUP retained runtime fixture bundle: $BUNDLE" >&2
+    return 1
+  fi
   [[ -z "$BUNDLE" ]] || rm -f "$BUNDLE"
 }
-trap cleanup EXIT
+rehearsal_install_cleanup_traps cleanup
 
 start_cluster() {
   cleanup_cluster
   CLUSTER="$(mktemp -d /tmp/circles-admin-runtime-boundary.XXXXXX)"
+  rehearsal_register_cluster
   "$BIN/initdb" -D "$CLUSTER/data" -U fixture_superuser --auth=trust --no-locale --encoding=UTF8 >/dev/null
+  REHEARSAL_START_ATTEMPTED=1
   "$BIN/pg_ctl" -D "$CLUSTER/data" -l "$CLUSTER/server.log" -o "-k $CLUSTER -p $PORT -h ''" start >/dev/null
   "$BIN/psql" -X -h "$CLUSTER" -p "$PORT" -U fixture_superuser -d postgres -v ON_ERROR_STOP=1 -q \
     -c 'CREATE ROLE postgres LOGIN NOSUPERUSER CREATEROLE BYPASSRLS INHERIT; ALTER DATABASE postgres OWNER TO postgres;'

@@ -438,29 +438,28 @@ describe("Supabase admin exchange HTTP surface", () => {
   });
 
   describe("step-up verification freshness", () => {
-    it("accepts a fresh aal2 bearer and returns its issued-at", async () => {
-      const verified = await verifySupabaseStepUpToken(tokenFor(), {
-        env: providerEnvironment(),
-        fetchImplementation: providerFetch(),
-      });
+    it("accepts a fresh aal2 TOTP bearer and returns its MFA event time", async () => {
+      const timestamp = Math.floor(Date.now() / 1_000) - 30;
+      const verified = await verifySupabaseStepUpToken(
+        tokenFor({ amr: [{ method: "totp", timestamp }] }),
+        { env: providerEnvironment(), fetchImplementation: providerFetch() }
+      );
       expect(verified.authUserId).toBe(authUserId);
-      expect(verified.issuedAt.getTime()).toBeLessThanOrEqual(Date.now());
+      expect(verified.issuedAt.getTime()).toBe(timestamp * 1_000);
     });
 
-    // Supabase re-issues access tokens with a fresh `iat` on every refresh
-    // without re-running MFA, so `iat` alone cannot prove a recent
-    // re-verification. Freshness must come from `auth_time` or the latest
-    // MFA `amr` entry; `iat` is only a fallback when neither is present.
+    // Only documented TOTP AMR events prove MFA freshness. Token issuance and
+    // undocumented auth_time semantics cannot substitute for that evidence.
     const freshIat = Math.floor(Date.now() / 1_000) - 5;
-    const staleAuthTime = Math.floor(Date.now() / 1_000) - 600;
+    const staleMfaTime = Math.floor(Date.now() / 1_000) - 600;
 
-    it("accepts a freshly-refreshed token whose auth_time is recent", async () => {
+    it("rejects a freshly-refreshed token with only a recent auth_time", async () => {
       await expect(
         verifySupabaseStepUpToken(
           tokenFor({ iat: freshIat, auth_time: freshIat - 30 }),
           { env: providerEnvironment(), fetchImplementation: providerFetch() }
         )
-      ).resolves.toMatchObject({ authUserId });
+      ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
     });
 
     it("accepts a token with a recent amr MFA timestamp and no auth_time", async () => {
@@ -469,8 +468,8 @@ describe("Supabase admin exchange HTTP surface", () => {
           tokenFor({
             iat: freshIat,
             amr: [
-              { method: "password", timestamp: staleAuthTime },
-              { method: "mfa/_totp", timestamp: freshIat - 30 },
+              { method: "password", timestamp: staleMfaTime },
+              { method: "totp", timestamp: freshIat - 30 },
             ],
           }),
           { env: providerEnvironment(), fetchImplementation: providerFetch() }
@@ -478,10 +477,17 @@ describe("Supabase admin exchange HTTP surface", () => {
       ).resolves.toMatchObject({ authUserId });
     });
 
-    it("rejects a freshly-refreshed token whose auth_time predates the window", async () => {
+    it("rejects stale MFA despite fresh password and auth_time", async () => {
       await expect(
         verifySupabaseStepUpToken(
-          tokenFor({ iat: freshIat, auth_time: staleAuthTime }),
+          tokenFor({
+            iat: freshIat,
+            auth_time: freshIat,
+            amr: [
+              { method: "password", timestamp: freshIat },
+              { method: "totp", timestamp: staleMfaTime },
+            ],
+          }),
           { env: providerEnvironment(), fetchImplementation: providerFetch() }
         )
       ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
@@ -492,22 +498,20 @@ describe("Supabase admin exchange HTTP surface", () => {
         verifySupabaseStepUpToken(
           tokenFor({
             iat: freshIat,
-            amr: [{ method: "mfa/totp", timestamp: staleAuthTime }],
+            amr: [{ method: "totp", timestamp: staleMfaTime }],
           }),
           { env: providerEnvironment(), fetchImplementation: providerFetch() }
         )
       ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
     });
 
-    it("falls back to iat when a token carries neither auth_time nor amr", async () => {
-      // This is the documented weaker fallback, not a freshness guarantee:
-      // the token proves nothing beyond its issue time.
+    it("rejects iat-only freshness when MFA evidence is absent", async () => {
       await expect(
         verifySupabaseStepUpToken(tokenFor({ iat: freshIat }), {
           env: providerEnvironment(),
           fetchImplementation: providerFetch(),
         })
-      ).resolves.toMatchObject({ authUserId });
+      ).rejects.toBeInstanceOf(SupabaseAdminAuthenticationError);
     });
 
     it.each([

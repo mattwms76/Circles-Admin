@@ -21,12 +21,17 @@ pnpm check:all      # Run every TypeScript check above
 pnpm test           # Unit, HTTP, and DOM regression coverage
 pnpm test:python    # Credential-free Python contract suites
 pnpm test:all       # Run both JavaScript/TypeScript and Python test suites
+pnpm test:db:safety # Runner regressions; no PostgreSQL or services
+pnpm check:db       # All synthetic PostgreSQL17 gates; POSTGRES_BIN required
+pnpm check:db:removal-hold # Exact prepared install/rollback lifecycle, private socket
 pnpm format:check   # Supported Git-tracked and non-ignored new files
 pnpm format         # Format that same safe file set
 pnpm build          # Production frontend and server build
 ```
 
 Formatting excludes dependencies/build output, environment files, symlinks, platform-generated files and immutable SQL/captured schema evidence. The [cleanup receipt](docs/codebase-cleanup-20261027.md) records the removed unreachable starters and unused packages; intentional platform/auth compatibility helpers and all meaningful regression tests remain.
+
+Use the [documentation guide](docs/README.md) to find current contracts and runbooks separately from historical verification and installation receipts.
 
 ## Current app and database contracts
 
@@ -50,7 +55,7 @@ Live Overview/Analytics are source-free admin-local summaries. Users, Circles, C
 
 Eight named operations cover public profile correction, circle welcome/rules, pin/clear, pending member approval, member/moderator transition, protected membership removal, exact keep/remove moderation and source-platform-authorized force-end. They preserve current authority, numeric targets, parent containment, lock order, text semantics and immutable auditing. Operators are not automatically source moderators or platform administrators. Retired fabricated live statuses/report overlays return 410 without database writes.
 
-Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. The five live feature settings stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, and the app reads the installed reader only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is unimplemented.
+Team/Audit use bounded pagination. Team provisions existing source identities, not invitations or consumer creation. Current source rejects changes to all five externally unenforced feature settings regardless of `CIRCLES_ADMIN_ENFORCEMENT_READY` or `CIRCLES_PLATFORM_SETTINGS_ENABLED`. Installing a reader or setting legacy flags never unlocks edits. Only branding/contact/description edits are supported; `reportThreshold` changes are unimplemented. See the authoritative [supported-settings table](docs/admin-deployment-runbook.md#supported-settings-contract).
 
 ## Enhancements and roadmap
 
@@ -64,12 +69,14 @@ The [cleanup receipt](docs/codebase-cleanup-20261027.md) records **347 tests acr
 
 GitHub Security validation runs for pull requests targeting `main`, pushes to `main`, manual dispatch, and `v*-rc.*` release-candidate tags. The tag convention produces validation evidence only; it does not publish an image, deploy the service, receive a runtime secret, or approve production activation.
 
+The distinct `PostgreSQL 17 synthetic contracts` CI job builds checksum-pinned official PostgreSQL 17.11 tools and runs `pnpm check:db` plus the exact prepared hold lifecycle drill without deployment secrets. This is configured validation, not a claim that external CI or branch protection has run. The [database rehearsal contract](docs/database-removal-hold-rehearsal.md) inventories its assertions, cleanup and unresolved schema/API activation gate.
+
 ```bash
 node scripts/generate-app-parity-manifest.mjs --app <clean-pinned-app-checkout> --verify
 python3 scripts/verify-app-parity.py --app <clean-pinned-app-checkout> --output <private-results-dir>
 ```
 
-The owner-approved exact security bundle SHA256 **`db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`** was installed once on 27 October. See the [installation receipt](docs/approved-admin-installation-20261027.md), [production runbook](docs/production-activation.md) and [Supabase security guide](docs/supabase-admin-security.md). The bundle remains byte-identical after cleanup.
+The historical installation receipt records owner-approved SHA256 **`db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5`** once on 27 October. Baseline `87a2ac8` instead checks in installer bytes with SHA256 **`78bb368e9982ea408abd7e7410f26ec7d12353afacb5219585ff70b718d76f6a`**; those bytes remain unchanged by this remediation. The historical approval does not approve current bytes or authorize replay. Resolve that discrepancy with the owner before any release. See the [installation receipt](docs/approved-admin-installation-20261027.md) and [production runbook](docs/production-activation.md).
 
 **The console is not operationally certified.** The incoming historical records report a password for `circles_admin_runtime` and installation of `circles_identity.provider_links`, `circles_admin.review_handoffs`, and the [mobile feature reader](docs/mobile-feature-reader-contract.md), with no first owner, MFA session, or deployment. This merge did not verify or activate those conditions. `CIRCLES_ADMIN_DATABASE_URL` belongs outside this repository. Feature toggles stay locked, and `reportThreshold` is not enforced. Source coverage is not a live operational 100% claim.
 
@@ -101,11 +108,11 @@ The [29-issue remediation receipt](docs/security-remediation-20261027.md) distin
 The [new prepared security artifacts](integration/prepared-security-20261027/) include the application-bound native successor, one additional home-pin index candidate, guarded historical-constraint validation and a read-only publish-key preflight. They are outside automatic migrations and **not installed**. Current source requires the app-bound native signatures and deliberately reports native writes unready against the installed legacy signatures; no unsafe fallback is provided. Activating successor004 requires a controlled source/SQL release window and exact owner approval. The original four-index proposal is70→74; together with the optional home-pin index it is70→75, pending app/admin/backup contract coordination. Three admin FK candidates and the private transaction FK candidate remain owner/workload decisions, not automatic DDL. The98 unused-index notices do not authorize index deletion.
 
 ```bash
-# POSTGRES_BIN must point to PostgreSQL17 binaries. Matching private libpq, if
-# necessary, may be supplied through LD_LIBRARY_PATH for this subprocess only.
-POSTGRES_BIN=/usr/lib/postgresql/17/bin python3 scripts/verify-enhancements.py /tmp/circles-security-verification
+# Toolchain must be a reviewed self-contained PostgreSQL17 install; output NEW.
+env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true POSTGRES_BIN=/usr/lib/postgresql/17/bin \
+  python3 scripts/verify-enhancements.py /tmp/circles-security-verification
 python3 scripts/verify-production-runtime.py --output /tmp/circles-production-smoke
 node scripts/check-release-security.mjs
 ```
 
-The full verifier requires the app-bound successor only inside its disposable fixture, strips provider/database credentials and rejects missing PostgreSQL17 instead of reporting skipped native checks as passed. The production smoke test starts a copied build with production-only dependencies and no database configuration; it is not Docker/UID or browser certification. Digest-pinned non-root Docker and a validation-only least-privileged GitHub workflow do not deploy or publish anything. HSTS requires separately reviewed `CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN`; no gateway, certificate, domain or runtime settings were changed by this task.
+The finite verifier runs `check:all`, `test:all` (including Python safety regressions), formatting, release policy, build, production-only smoke, and the complete `check:db` inventory. Its children use an allowlisted environment; missing PostgreSQL17 fails rather than skips. App-bound SQL is installed only in disposable fixtures. The production smoke test starts a copied build with production-only dependencies and no database configuration; it is not Docker/UID or browser certification. Digest-pinned non-root Docker and a validation-only least-privileged GitHub workflow do not deploy or publish anything. HSTS requires separately reviewed `CIRCLES_ADMIN_PUBLIC_HTTPS_ORIGIN`; no gateway, certificate, domain or runtime settings were changed by this task.

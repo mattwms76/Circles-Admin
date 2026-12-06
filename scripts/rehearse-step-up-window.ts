@@ -16,9 +16,20 @@ if (!socket?.startsWith("/tmp/circles-admin-rehearsal.")) {
   throw new Error("Only a disposable step-up rehearsal socket is accepted.");
 }
 
+const portText = process.env.REHEARSAL_PORT ?? "55439";
+const port = Number(portText);
+if (
+  !Number.isInteger(port) ||
+  port < 1 ||
+  port > 65535 ||
+  String(port) !== portText
+) {
+  throw new Error("Only a canonical disposable rehearsal port is accepted.");
+}
+
 const options = {
   host: socket,
-  port: 55439,
+  port,
   database: "postgres",
   connectionTimeoutMillis: 8_000,
 };

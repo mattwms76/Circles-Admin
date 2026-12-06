@@ -157,12 +157,27 @@ beforeEach(() => {
     requireMfa: true,
   });
   window.history.replaceState({}, "", "/missing");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValue(
+        new Error("Network forbidden in G17 accessibility tests")
+      )
+  );
 });
 
 afterEach(() => {
   cleanup();
+  // The existing live logout seam mounts SessionControls, which makes this
+  // read through the rejecting stub. No request is forwarded to a transport.
+  for (const [url, init] of vi.mocked(fetch).mock.calls) {
+    expect(url).toBe("/api/admin/sessions");
+    expect(init?.method ?? "GET").toBe("GET");
+  }
   vi.clearAllMocks();
   adminState.current = null;
+  vi.unstubAllGlobals();
 });
 
 describe("accessibility enhancement DOM seams", () => {
@@ -294,88 +309,120 @@ describe("accessibility enhancement DOM seams", () => {
     expect(navigation.getAttribute("inert")).not.toBeNull();
   });
 
-  it("keeps compact navigation focus when the global search shortcut is pressed", async () => {
-    const user = userEvent.setup();
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes("max-width"),
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent() {
-        return false;
-      },
-    })) as typeof window.matchMedia;
-    setAdmin();
-    render(React.createElement(App));
-    await user.click(screen.getByRole("button", { name: "Open navigation" }));
-    const dialog = screen.getByRole("dialog", { name: "Main navigation" });
-    const search = document.querySelector("[data-global-search-input]");
-    window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })
-    );
-    expect(document.activeElement).not.toBe(search);
-    expect(dialog.isConnected).toBe(true);
+  it.each(["metaKey", "ctrlKey"] as const)(
+    "keeps compact navigation focus when the global search shortcut uses %s",
+    async modifier => {
+      const user = userEvent.setup();
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("max-width"),
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() {
+          return false;
+        },
+      }));
+      setAdmin();
+      render(React.createElement(App));
+      const trigger = screen.getByRole("button", { name: "Open navigation" });
+      await user.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: "Main navigation" });
+      const search = document.querySelector("[data-global-search-input]");
+      const focused = document.activeElement;
+      expect(dialog.contains(focused)).toBe(true);
+      fireEvent.keyDown(focused!, { key: "k", [modifier]: true });
+      expect(document.activeElement).toBe(focused);
+      expect(document.activeElement).not.toBe(search);
+      expect(dialog.isConnected).toBe(true);
 
-    await user.click(screen.getByRole("button", { name: "Close navigation" }));
-    expect(
-      screen.queryByRole("dialog", { name: "Main navigation" })
-    ).toBeNull();
-    window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })
-    );
-    expect(document.activeElement).toBe(search);
-  });
-
-  it("closes the compact drawer before Help or Connection takes focus", async () => {
-    const user = userEvent.setup();
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes("max-width"),
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent() {
-        return false;
-      },
-    })) as typeof window.matchMedia;
-    setAdmin();
-    render(React.createElement(App));
-    await user.click(screen.getByRole("button", { name: "Open navigation" }));
-    await user.click(screen.getByRole("button", { name: "Help & resources" }));
-
-    const guide = await screen.findByRole("dialog", {
-      name: "Thoughtful care, clear controls.",
-    });
-    await waitFor(() => {
+      await user.keyboard("{Escape}");
       expect(
         screen.queryByRole("dialog", { name: "Main navigation" })
       ).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      fireEvent.keyDown(trigger, { key: "k", [modifier]: true });
+      expect(document.activeElement).toBe(search);
+    }
+  );
+
+  it.each([
+    ["Help & resources", "Thoughtful care, clear controls."],
+    ["Demo workspace Platform owner · sample access", "Your Circles workspace"],
+  ])(
+    "hands off compact drawer focus to %s and returns to a connected landmark",
+    async (openerName, dialogName) => {
+      const user = userEvent.setup();
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("max-width"),
+        media: query,
+        onchange: null,
+        addListener() {},
+        removeListener() {},
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() {
+          return false;
+        },
+      }));
+      setAdmin();
+      render(React.createElement(App));
+      const trigger = screen.getByRole("button", { name: "Open navigation" });
+      await user.click(trigger);
+      const navigation = screen.getByRole("dialog", {
+        name: "Main navigation",
+      });
+      const opener = within(navigation).getByRole("button", {
+        name: openerName,
+      });
+      await user.click(opener);
+
+      const workspaceDialog = await screen.findByRole("dialog", {
+        name: dialogName,
+      });
+      await waitFor(() => {
+        expect(
+          screen.queryByRole("dialog", { name: "Main navigation" })
+        ).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "Close navigation" })
+        ).toBeNull();
+        expect(workspaceDialog.contains(document.activeElement)).toBe(true);
+      });
+      expect(document.querySelectorAll("[role='dialog']")).toHaveLength(1);
+      expect(opener.closest("[inert]")).not.toBeNull();
+      const focused = document.activeElement;
+      const composing = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+      });
+      fireEvent(focused!, composing);
+      expect(composing.defaultPrevented).toBe(true);
+      expect(workspaceDialog.isConnected).toBe(true);
+      expect(document.activeElement).toBe(focused);
+
+      await user.keyboard("{Escape}");
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog", { name: dialogName })).toBeNull();
+        expect(document.activeElement).toBe(
+          document.getElementById("main-content")
+        );
+      });
+      expect(document.activeElement).not.toBe(opener);
+      await user.click(trigger);
       expect(
-        screen.queryByRole("button", { name: "Close navigation" })
-      ).toBeNull();
-      expect(guide.contains(document.activeElement)).toBe(true);
-    });
-    expect(document.querySelectorAll("[role='dialog']")).toHaveLength(1);
-    expect(
-      screen.getByText("A quick guide to the Circles admin workspace.")
-    ).toBeTruthy();
-    const composing = new KeyboardEvent("keydown", {
-      key: "Escape",
-      bubbles: true,
-      cancelable: true,
-    });
-    Object.defineProperty(composing, "isComposing", { value: true });
-    guide.dispatchEvent(composing);
-    expect(guide.isConnected).toBe(true);
-    expect(document.activeElement).not.toBe(
-      document.querySelector("[aria-label='Open navigation']")
-    );
-  });
+        screen
+          .getByRole("dialog", { name: "Main navigation" })
+          .contains(document.activeElement)
+      ).toBe(true);
+      await user.keyboard("{Escape}");
+      expect(document.activeElement).toBe(trigger);
+    }
+  );
 
   it("closes compact navigation after a route selection", async () => {
     const user = userEvent.setup();
