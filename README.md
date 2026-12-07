@@ -2,6 +2,8 @@
 
 A standalone React/TypeScript console for the Circles mobile app, with a separate web origin, server, provisioned operator identity and MFA. It retains the coral/porcelain brand and never impersonates consumers or changes the mobile application.
 
+**Author:** Grok.
+
 ## Setup and maintenance
 
 Use Node.js 22 and pinned pnpm 12.26.0:
