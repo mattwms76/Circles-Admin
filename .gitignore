@@ -25,18 +25,9 @@ build/
 *.swo
 *~
 
-# Other assistant instruction files
-CLAUDE.md
-.claude/
-AGENTS.md
-GEMINI.md
-.github/copilot-instructions.md
-.windsurfrules
-.aider*
-.clinerules
-.lovable/
-.bolt/
-.replit-agent
+# Grok instruction files
+GROK.md
+.grok/
 
 # OS generated files
 .DS_Store

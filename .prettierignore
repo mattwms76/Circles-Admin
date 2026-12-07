@@ -29,9 +29,7 @@ pnpm-lock.yaml
 # Editor metadata
 .vscode/
 .idea/
-.claude/
-.lovable/
-.bolt/
+.grok/
 
 # OS files
 .DS_Store
