@@ -42,6 +42,17 @@ The role rules live in `canAct` in `shared/admin.ts`; the server enforces them a
 3. Reporter identities are never loaded.
 4. A report with no readable date is counted separately and never treated as new.
 
+## Working faster
+
+- **Notes** on a user, circle, post or report are shared with every operator and cannot be edited or deleted.
+- **Saved reasons** appear above the reason box in decision dialogs. They only fill the box; you can edit the text before confirming.
+- **Watchlist** flags are a prompt to look closer. Nothing is removed automatically.
+- **Command palette**: press Ctrl or Cmd + / (or use the Command button) to go to a page. Typing `circle 42` jumps to that record.
+- **My preferences** (sidebar) sets density, the default safety-queue status and the page the console opens on.
+- Appeal and strike information is advisory: it informs a decision but does not change an appeal or an account.
+
+See [Workflow extensions](workflow-extensions.md) for the full list and limits.
+
 ## Sessions
 
 - Live sessions expire server-side; a Supabase-authenticated session lasts at most 30 minutes.
