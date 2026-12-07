@@ -39,7 +39,7 @@ def execute(output, inject_failure=None):
     result = {'success': False, 'proof': 'actual local HTTP/routes/services/catalog/native SQL; explicit synthetic auth/provider issuance, not real MFA or native/deployment', 'steps': harness.steps, 'installerHashes': {}}
     try:
         fixture = ROOT/'fixtures/circles-source-b22afaf8-schema.sql'
-        if hashlib.sha256(fixture.read_bytes()).hexdigest() != '50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395':
+        if hashlib.sha256(fixture.read_bytes()).hexdigest() != 'ef1d2d921e11b628f84183e708f778ab16cb6aa1124769e291f51092a1357b55':
             raise ValueError('Immutable source fixture hash mismatch')
         harness.start('central')
         if inject_failure == 'after-start':

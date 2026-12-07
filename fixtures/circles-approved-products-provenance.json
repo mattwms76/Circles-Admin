@@ -19,7 +19,7 @@
     },
     "capturedAt": "source-b22afaf8-actual-sql-local-cohort-v1",
     "catalogSha256": "bbc4328f8e1ed3291160fa2746ab05ce7b6b63d4a1443816d220a7c2e3c638f0",
-    "fixtureSha256": "50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395",
+    "fixtureSha256": "ef1d2d921e11b628f84183e708f778ab16cb6aa1124769e291f51092a1357b55",
     "syntheticPreludeSha256": "30888dd6e9a898c332970c4b65b851619d2e11dd65f6607cdcfdf6c09f3f2c5f",
     "executionOrder": [
       {
@@ -424,7 +424,7 @@
     "dataReadAllowlistExpanded": false,
     "nativeOrDeploymentEvidence": false
   },
-  "baseFixtureSha256": "50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395",
+  "baseFixtureSha256": "ef1d2d921e11b628f84183e708f778ab16cb6aa1124769e291f51092a1357b55",
   "additionPath": "/home/ubuntu/Circles/operations/migrations/0062_circles_approved_product_fields.sql",
   "additionSha256": "3bdb166d18efec6a65b69f4f074060d3c86a066d7e54f7d4ea8400af1daee42c",
   "catalogSha256": "09197251438a92f9e9fe0c95d7b29effe3f06842676f4a2a02babd1de10e393e",

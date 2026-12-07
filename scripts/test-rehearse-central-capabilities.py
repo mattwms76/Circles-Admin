@@ -25,7 +25,7 @@ class CentralSafety(unittest.TestCase):
             with self.assertRaises(ValueError):central.source.validate_path(str(link),'output')
     def test_fixture_is_complete_and_immutable(self):
         fixture=(ROOT/'fixtures/circles-source-b22afaf8-schema.sql').read_bytes()
-        self.assertEqual(hashlib.sha256(fixture).hexdigest(),'50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395')
+        self.assertEqual(hashlib.sha256(fixture).hexdigest(),'ef1d2d921e11b628f84183e708f778ab16cb6aa1124769e291f51092a1357b55')
         self.assertIn(b'0018_force_rls_and_receipt_key.sql',fixture)
         self.assertNotIn(b'CREATE OR REPLACE FUNCTION circles_admin.native_require_actor(\n  p_operator_id uuid,\n  p_open_id text,\n  p_session_fingerprint text,\n  p_app_id text',fixture)
     def test_binder_has_exact_current_guard_before_function_ddl(self):

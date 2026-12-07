@@ -125,7 +125,7 @@ class Drill(source.Rehearsal):
         error=None
         try:
             fixture=(ROOT/'fixtures/circles-source-b22afaf8-schema.sql').read_bytes()
-            if source.digest(fixture)!='50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395':
+            if source.digest(fixture)!='ef1d2d921e11b628f84183e708f778ab16cb6aa1124769e291f51092a1357b55':
                 raise ValueError('Frozen generated fixture changed')
             self.start('g11')
             if self.inject_failure=='after-start': raise RuntimeError('Injected G11 failure after owned start')

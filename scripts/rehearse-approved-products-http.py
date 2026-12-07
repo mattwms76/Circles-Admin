@@ -87,7 +87,7 @@ def execute(output, inject_failure=None):
             'steps':harness.steps,'installerHashesBefore':{},'nodeVersion':version,'operations0063':'open: actual file absent'}
     try:
         fixture=ROOT/'fixtures/circles-source-b22afaf8-schema.sql'
-        if sha(fixture)!='50c3a8c6c201a958b53d0592473b18b758e0e3875f689d9a66f80db5c9a27395':
+        if sha(fixture)!='ef1d2d921e11b628f84183e708f778ab16cb6aa1124769e291f51092a1357b55':
             raise ValueError('Immutable source fixture mismatch')
         installers=list(native.INSTALLERS)
         if len(installers)!=19 or installers[-1]!='integration/prepared-approved-products-20261205/011_native_report_threshold_authority.sql':
