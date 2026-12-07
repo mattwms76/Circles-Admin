@@ -6,6 +6,7 @@ Start with the repository [README](../README.md) for setup, commands and the sou
 
 | Topic                                                            | Primary document                                                                          |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Day-to-day use: roles, pages, safety queue and sessions          | [Operator guide](operator-guide.md)                                                       |
 | Audit findings, implemented fixes and remaining activation gates | [Audit remediation plan](audit-remediation-plan.md)                                       |
 | Remaining G01–G29 implementation and acceptance boundaries       | [Remaining feature implementation plan](remaining-features-implementation-plan.md)        |
 | Deployment configuration and supported settings                  | [Administrator deployment runbook](admin-deployment-runbook.md)                           |

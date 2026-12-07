@@ -10,17 +10,15 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  Database,
   Eye,
   LoaderCircle,
   LockKeyhole,
   RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
 } from "lucide-react";
 import type { AdminSnapshot } from "@shared/admin";
 import { type MobileTable, type NativeAction } from "@shared/parity";
-import { Badge, EmptyState, ExportCsvButton } from "@/admin/ui";
+import { Badge, EmptyState } from "@/admin/ui";
 import {
   AdminDataError,
   useDataWorkspace,
@@ -32,6 +30,7 @@ import { NativeActionEditor } from "./data-workspace/native-action-editor";
 import { TableSelector } from "./data-workspace/table-selector";
 import { FullSchemaCatalog } from "./data-workspace/full-schema-catalog";
 import { WorkspaceDiagnosticsTabs } from "./data-workspace/diagnostics-tabs";
+import { WorkspaceFilterToolbar } from "./data-workspace/filter-toolbar";
 import SavedViewsPanel from "@/admin/SavedViewsPanel";
 import {
   Dialog,
@@ -1027,89 +1026,27 @@ export function DataWorkspace({
                 context={scopeContext}
               />
             ) : null}
-            <div className="toolbar parity-query-toolbar workspace-filter-toolbar">
-              <div className="toolbar-group workspace-filter-controls">
-                <label className="search-field workspace-query-field">
-                  <span
-                    className={domain ? "workspace-filter-label" : "sr-only"}
-                  >
-                    {domain?.searchLabel ?? `Query ${selectedTable}`}
-                  </span>
-                  <SlidersHorizontal size={16} aria-hidden="true" />
-                  <input
-                    className="input"
-                    type="search"
-                    value={isAggregate ? "" : query}
-                    onChange={event => setQuery(event.target.value)}
-                    placeholder={
-                      isAggregate
-                        ? "Aggregates do not support query"
-                        : (domain?.placeholder ?? "Server-side query")
-                    }
-                    disabled={isAggregate}
-                  />
-                </label>
-                <label className="parity-limit-field">
-                  <span>Rows</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={MAX_PAGE_SIZE}
-                    value={limit}
-                    onChange={event =>
-                      setLimit(
-                        Math.min(
-                          MAX_PAGE_SIZE,
-                          Math.max(
-                            1,
-                            Number(event.target.value) || DEFAULT_PAGE_SIZE
-                          )
-                        )
-                      )
-                    }
-                  />
-                </label>
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  onClick={() => browse(0)}
-                  disabled={Boolean(readDisabledReason)}
-                  aria-describedby={
-                    readDisabledReason ? "workspace-read-reason" : undefined
-                  }
-                >
-                  {pageState === "loading" ? (
-                    <LoaderCircle className="spin" size={16} />
-                  ) : (
-                    <Database size={16} />
-                  )}
-                  {isAggregate
-                    ? "Load aggregates"
-                    : domain
-                      ? `Load ${domain.title.toLowerCase()}`
-                      : "Browse source"}
-                </button>
-                <button
-                  className="btn btn-secondary"
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setScope("");
-                    setLimit(DEFAULT_PAGE_SIZE);
-                    clearPage();
-                  }}
-                  disabled={!query && !scope && limit === DEFAULT_PAGE_SIZE}
-                >
-                  Reset filters
-                </button>
-              </div>
-              <ExportCsvButton
-                filename={`${selectedTable}-page`}
-                rows={exportRows}
-                disabled={!canBrowse || !page || page.rows.length === 0}
-              />
-            </div>
+            <WorkspaceFilterToolbar
+              domain={domain}
+              selectedTable={selectedTable}
+              isAggregate={isAggregate}
+              query={query}
+              onQueryChange={setQuery}
+              limit={limit}
+              onLimitChange={setLimit}
+              scope={scope}
+              loading={pageState === "loading"}
+              readDisabledReason={readDisabledReason}
+              onBrowse={() => browse(0)}
+              onReset={() => {
+                setQuery("");
+                setScope("");
+                setLimit(DEFAULT_PAGE_SIZE);
+                clearPage();
+              }}
+              exportRows={exportRows}
+              exportDisabled={!canBrowse || !page || page.rows.length === 0}
+            />
             {readDisabledReason ? (
               <p className="page-note" id="workspace-read-reason">
                 {domain
