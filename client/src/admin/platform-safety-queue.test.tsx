@@ -58,4 +58,34 @@ describe("platform safety queue", () => {
     expect(screen.getByText(/not an empty queue/)).not.toBeNull();
     expect(view.queryByRole("cell", { name: "Ada" })).toBeNull();
   });
+
+  it("shows how long open reports have waited, scoped to the loaded page", async () => {
+    vi.mocked(api).mockResolvedValueOnce({
+      ...page,
+      items: [
+        { ...page.items[0], id: 13, createdAt: "2026-12-06T23:00:00.000Z" },
+        { ...page.items[0], id: 12, createdAt: "2026-12-01T00:00:00.000Z" },
+      ],
+      total: 2,
+    });
+    render(
+      <PlatformSafetyQueue now={Date.parse("2026-12-07T00:00:00.000Z")} />
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(
+      /1 report on this page has waited 3 days/
+    );
+    expect(
+      screen.getByText(/Waiting time on this page only/).textContent
+    ).toMatch(/Oldest here: 6 days/);
+    expect(screen.getByText("Under 1 day: 1")).not.toBeNull();
+    expect(screen.getByText("3 to 7 days: 1")).not.toBeNull();
+  });
+
+  it("does not show waiting time for settled reports", async () => {
+    vi.mocked(api).mockResolvedValueOnce({ ...page, status: "actioned" });
+    render(<PlatformSafetyQueue />);
+    await screen.findByRole("cell", { name: "Ada" });
+    expect(screen.queryByText(/Waiting time on this page/)).toBeNull();
+  });
 });

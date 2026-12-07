@@ -16,6 +16,15 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # The pnpm version is pinned in package.json (twice), the lockfile, the
+    # Dockerfile, the workflow and the README. A bump to only one of them breaks
+    # every nested pnpm call, so it is changed by hand, together.
+    ignore:
+      - dependency-name: "pnpm"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     open-pull-requests-limit: 5
     reviewers:
       - "mattwms76"

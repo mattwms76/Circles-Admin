@@ -1,5 +1,6 @@
 import * as React from "react";
 import { api, AdminApiError } from "@/admin/useAdmin";
+import { formatQueueAge, summariseQueueAge } from "@/admin/queue-age";
 
 export type PlatformSafetyReport = {
   id: number;
@@ -97,7 +98,38 @@ export function parsePlatformSafetyPage(
   };
 }
 
-export function PlatformSafetyQueue() {
+function QueueAge({ createdAt, now }: { createdAt: string[]; now: number }) {
+  const summary = summariseQueueAge(createdAt, now);
+  return (
+    <div className="queue-age" aria-label="Waiting time on this page">
+      {summary.attention > 0 ? (
+        <p className="page-note" role="alert">
+          {summary.attention} report{summary.attention === 1 ? "" : "s"} on this
+          page {summary.attention === 1 ? "has" : "have"} waited 3 days or
+          longer.
+        </p>
+      ) : null}
+      <p className="page-note">
+        Waiting time on this page only; other pages are not counted.
+        {summary.oldestMs !== null
+          ? ` Oldest here: ${formatQueueAge(summary.oldestMs)}.`
+          : ""}
+        {summary.unreadable > 0
+          ? ` ${summary.unreadable} report${summary.unreadable === 1 ? " has" : "s have"} no readable date.`
+          : ""}
+      </p>
+      <ul className="queue-age-buckets">
+        {summary.buckets.map(bucket => (
+          <li key={bucket.key}>
+            {bucket.label}: {bucket.count}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function PlatformSafetyQueue({ now }: { now?: number } = {}) {
   const [status, setStatus] =
     React.useState<PlatformSafetyReport["status"]>("open");
   const [cursor, setCursor] = React.useState<number | null>(null);
@@ -194,6 +226,12 @@ export function PlatformSafetyQueue() {
             {page.total.toLocaleString("en")} {page.status} platform safety
             report{page.total === 1 ? "" : "s"}. {page.notice}
           </p>
+          {page.status === "open" && page.items.length > 0 ? (
+            <QueueAge
+              createdAt={page.items.map(item => item.createdAt)}
+              now={now ?? Date.now()}
+            />
+          ) : null}
           {page.items.length === 0 ? (
             <p className="page-note">
               No {page.status} platform safety reports in this page.

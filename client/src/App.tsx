@@ -34,6 +34,7 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
+import { useIdleSignOut } from "@/admin/useIdleSignOut";
 import {
   Dialog,
   DialogContent,
@@ -133,6 +134,14 @@ function ConsoleWorkspace({
   const [mobile, setMobile] = useState(false);
   const [restoreNavFocus, setRestoreNavFocus] = useState(true);
   const [connection, setConnection] = useState(false);
+  useIdleSignOut({
+    enabled: data.connection.mode === "live",
+    onWarn: seconds =>
+      toast.warning(
+        `Signing out in ${seconds} seconds because of inactivity. Press a key or move the pointer to stay signed in.`
+      ),
+    onIdle: () => void admin.logout().then(() => setConnection(false)),
+  });
   const [help, setHelp] = useState(false);
   const [notifications, setNotifications] = useState(false);
   const [connectionError, setConnectionError] = useState("");

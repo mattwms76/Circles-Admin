@@ -27,6 +27,34 @@ expect(
   Boolean(pnpmVersion),
   "package.json must pin packageManager to pnpm@<version>"
 );
+
+// One toolchain pin, many files: a dependency update that moves only some of
+// them breaks every nested `pnpm` call under corepack, so drift fails here.
+expect(
+  packageJson.devDependencies?.pnpm === pnpmVersion,
+  `package.json devDependencies.pnpm must equal the packageManager pin (${pnpmVersion})`
+);
+const lockfile = read("pnpm-lock.yaml");
+expectIncludes(
+  lockfile,
+  `packageManagerDependencies:\n      pnpm:\n        specifier: ${pnpmVersion}\n        version: ${pnpmVersion}\n`,
+  `pnpm-lock.yaml must record pnpm ${pnpmVersion} as the package manager`
+);
+expectIncludes(
+  read("README.md"),
+  `pinned pnpm ${pnpmVersion}`,
+  `README.md must state the pinned pnpm ${pnpmVersion}`
+);
+for (const [name, text] of [
+  ["Dockerfile", dockerfile],
+  ["Workflow", workflow],
+]) {
+  for (const [, version] of text.matchAll(/corepack prepare pnpm@(\S+)/g))
+    expect(
+      version === pnpmVersion,
+      `${name} corepack prepare pnpm@${version} must match the packageManager pin (${pnpmVersion})`
+    );
+}
 const fromLines = dockerfile
   .split("\n")
   .filter(line => line.trimStart().toLowerCase().startsWith("from "));
