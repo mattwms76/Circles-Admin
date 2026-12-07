@@ -25,9 +25,9 @@ Twelve additions that make day-to-day review faster and more consistent. None of
 
 Features 1, 3, 4, 6, 9 and 11 store data in `circles_admin` through the prepared migration `drizzle/migrations/0014_admin_workflow_extensions.sql`.
 
-- The migration is **prepared, not applied.** The app never runs it. The database owner applies it, and no database has had it applied.
+- The app never runs the migration; the database owner applies it. It was applied to the Circles Supabase project (`vvclcsqletcxzoaayqzq`) on 7 December 2026 as `circles_admin_workflow_extensions_20261207`, followed by `circles_admin_workflow_trigger_search_path_20261207`, which pins the append-only trigger function's `search_path` (the same pin is now in the file). Checked afterwards in that database: all six tables have row-level security enabled and forced, runtime grants are limited to what the services use (announcements allow only `UPDATE (withdrawn_at)`), the announcements reader is executable by `circles_app_runtime` and not by `PUBLIC`, `anon` or `authenticated`, it returns `[]`, and the security advisor reports nothing from these objects.
 - Every table has row-level security forced, grants limited to the operations the services use, and policies keyed to the signed-in operator and role. Notes and appeal reviews are append-only by trigger, even for the owner.
-- Until it is applied, the live console shows these panels as unavailable rather than empty. The demo workspace keeps everything in the browser.
+- Where the tables are missing, the live console shows these panels as unavailable rather than empty. The demo workspace keeps everything in the browser.
 - To rehearse it against a disposable local PostgreSQL cluster (no configured database is touched): `pnpm check:db:workflow`. It applies the real base migration, applies 0014 twice, and asserts role gates, spoofing, append-only behaviour, uniqueness, grants and the announcements reader.
 
 ### Note identities
@@ -44,7 +44,7 @@ The response says whether a webhook was configured and returns the text that was
 
 ## Not done here
 
-- The migration is not applied to any real database.
+- The migration is applied only to the Circles project above. Any other database still needs it applied by its owner, and the live console has not yet been exercised end to end against it (the project has no provisioned operators).
 - The mobile app does not yet read announcements.
 - Digests need an external scheduler to run on a timetable.
 - Appeal reviews are advisory and do not change the appeal.

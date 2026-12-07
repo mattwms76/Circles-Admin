@@ -40,4 +40,4 @@ Only announcements that have started, have not ended and have not been withdrawn
 
 ## Status
 
-Source only. Migration 0014 has not been applied to any database, and the mobile app has not been changed. Until both happen, announcements published in a live console are stored but reach no one.
+Migration 0014 is applied to the Circles Supabase project, and `read_active_announcements()` is present there and currently returns `[]`. The mobile app has not been changed, so announcements published in a live console are stored but reach no one until the app makes this call.

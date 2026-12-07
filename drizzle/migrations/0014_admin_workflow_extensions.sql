@@ -54,7 +54,8 @@ GRANT EXECUTE ON FUNCTION circles_admin.workflow_operator_has_role(text[])
   TO circles_admin_runtime;
 
 CREATE OR REPLACE FUNCTION circles_admin.reject_workflow_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
 END;

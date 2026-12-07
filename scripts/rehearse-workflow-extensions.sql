@@ -215,6 +215,12 @@ BEGIN
       AND c.relname IN ('operator_notes','reason_templates','appeal_reviews','watchlist_terms','announcements','operator_preferences')
       AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
   ) THEN RAISE EXCEPTION 'FAIL a workflow table lacks FORCE ROW LEVEL SECURITY'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='circles_admin'
+      AND p.proname IN ('workflow_operator_has_role','reject_workflow_mutation','read_active_announcements')
+      AND p.proconfig IS NULL
+  ) THEN RAISE EXCEPTION 'FAIL a workflow function has a mutable search_path'; END IF;
 END $$;
 
 \echo WORKFLOW-REHEARSAL-ASSERTIONS-PASSED
