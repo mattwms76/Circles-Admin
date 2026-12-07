@@ -298,7 +298,12 @@ describe("wired saved-view source availability", { timeout: 15000 }, () => {
       { ...localView, table: "profiles" },
       { ...identity, role: "analyst" }
     );
-    await tryBothDisabled(user, "Unavailable with the current role");
+    await screen.findByText("Local readiness circles");
+    expect(screen.queryByText(sharedView.name)).toBeNull();
+    const local = loadButton("local");
+    expect(local.disabled).toBe(true);
+    expect(description(local)).toContain("Unavailable with the current role");
+    await user.click(local);
     expect(dataRequests).toHaveLength(0);
   });
 
@@ -318,7 +323,7 @@ describe("wired saved-view source availability", { timeout: 15000 }, () => {
     expect(
       (
         screen.getByRole("searchbox", {
-          name: "Query users",
+          name: "Search users",
         }) as HTMLInputElement
       ).value
     ).toBe("");

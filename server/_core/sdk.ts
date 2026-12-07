@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { AXIOS_TIMEOUT_MS, COOKIE_NAME } from "@shared/const";
 import axios, { type AxiosInstance } from "axios";
-import { parse as parseCookieHeader } from "cookie";
+import { parseCookie as parseCookieHeader } from "cookie";
 import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import type { LegacyUser } from "../legacy-user";

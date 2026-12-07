@@ -180,8 +180,8 @@ describe("report queue staleness", () => {
       // The queue itself carries the age, and the panel summary calls it out so
       // a rotting queue cannot hide behind a healthy-looking count.
       expect(html).toContain("6 days");
-      expect(html).toContain("needs attention");
-      expect(html).toContain("been waiting three days or more");
+      expect(html).toContain("Needs attention");
+      expect(html).toContain("1 waiting three days or more");
     } finally {
       vi.unstubAllGlobals();
     }

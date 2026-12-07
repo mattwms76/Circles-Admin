@@ -236,7 +236,28 @@ describe("Browser-local demo workflows", () => {
     ).toBe(true);
   });
 
-  it.each(["users", "reports"] as const)(
+  it("keeps live reports on the source workspace instead of the local runner", () => {
+    const data = createDemo();
+    data.connection.mode = "live";
+    const runAction = vi.fn();
+    render(
+      <ReportsPage
+        data={data}
+        search=""
+        can={() => true}
+        runAction={runAction}
+        refresh={vi.fn()}
+        busy={false}
+        error=""
+      />
+    );
+    expect(screen.getByText(/Source reports are unavailable/)).not.toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(runAction).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["users"] as const)(
     "retains the independent authorized live %s bulk path, not the local runner",
     async page => {
       const user = userEvent.setup();

@@ -1,0 +1,15 @@
+{
+  "routes": [
+    { "path": "/", "title": "Overview" },
+    { "path": "/users", "title": "Users" },
+    { "path": "/circles", "title": "Circles" },
+    { "path": "/content", "title": "Content" },
+    { "path": "/reports", "title": "Reports" },
+    { "path": "/live", "title": "Live streams" },
+    { "path": "/analytics", "title": "Analytics" },
+    { "path": "/team", "title": "Admin team" },
+    { "path": "/audit", "title": "Audit log" },
+    { "path": "/settings", "title": "Settings" },
+    { "path": "/data", "title": "Data & schema" }
+  ]
+}

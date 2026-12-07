@@ -2,6 +2,7 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -206,10 +207,10 @@ describe("accessibility enhancement DOM seams", () => {
     render(React.createElement(Dashboard, { data }));
     expect(
       document.querySelector("[data-chart-measurement-stub='true']")
-    ).not.toBeNull();
+    ).toBeNull();
 
     const summary = screen.getByText(
-      "View member records chart data as a table"
+      "View community activity chart data as a table"
     );
     await user.click(summary);
     const table = summary.closest("details")?.querySelector("table");
@@ -222,10 +223,12 @@ describe("accessibility enhancement DOM seams", () => {
       within(table as HTMLTableElement).getByText(/selected 30-day period/)
     ).not.toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Post records" }));
     expect(
-      screen.getByText("View post records chart data as a table")
+      within(table as HTMLTableElement).getByRole("columnheader", {
+        name: "Post records",
+      })
     ).not.toBeNull();
+    expect(within(table as HTMLTableElement).getByText("11")).not.toBeNull();
   });
 
   it("renders the analytics report-chart disclosure from the same selected points", async () => {
@@ -344,7 +347,9 @@ describe("accessibility enhancement DOM seams", () => {
       ).toBeNull();
       expect(document.activeElement).toBe(trigger);
       fireEvent.keyDown(trigger, { key: "k", [modifier]: true });
-      expect(document.activeElement).toBe(search);
+      expect(document.activeElement).toBe(
+        document.querySelector("[data-global-search-input]")
+      );
     }
   );
 

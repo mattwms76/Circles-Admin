@@ -112,13 +112,14 @@ function dataPath({ table, q, offset, limit, scope, cursor }: DataRequest) {
   const params = new URLSearchParams({
     table,
     q,
-    offset: String(offset),
+    // Cursor reads require offset zero, including the empty first-page cursor.
+    offset: String(cursor !== undefined ? 0 : offset),
     limit: String(Math.min(50, Math.max(1, limit))),
     scope,
   });
   // Cursor paging (users/posts) is preferred when a continuation cursor is
   // available: keyset reads stay O(limit) regardless of page depth.
-  if (cursor) params.set("cursor", cursor);
+  if (cursor !== undefined) params.set("cursor", cursor);
   return `/api/admin/data?${params.toString()}`;
 }
 
@@ -145,10 +146,34 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   const dataController = useRef<AbortController | null>(null);
   const schemaSequence = useRef(0);
   const dataSequence = useRef(0);
+  const nativeContextRef = useRef({ identity });
+  const nativeMountedRef = useRef(true);
+  const nativeMountGeneration = useRef(0);
+  const nativeControllers = useRef(new Set<AbortController>());
+  if (nativeContextRef.current.identity !== identity) {
+    // Replace the context, not just its identity string: A -> B -> A must not
+    // revive a callback or waiter created for the first A generation.
+    nativeContextRef.current = { identity };
+    for (const controller of nativeControllers.current) controller.abort();
+    nativeControllers.current.clear();
+  }
+  const nativeContext = nativeContextRef.current;
+
+  useEffect(() => {
+    nativeMountedRef.current = true;
+    return () => {
+      nativeMountedRef.current = false;
+      nativeMountGeneration.current++;
+      for (const controller of nativeControllers.current) controller.abort();
+      nativeControllers.current.clear();
+    };
+  }, []);
 
   const [schema, setSchema] = useState<
     SourceParityStatus & { diagnostics?: SourceParityDiagnostics }
   >(() => capturedStatus());
+  const [schemaIdentity, setSchemaIdentity] = useState(identity);
+  const [pageIdentity, setPageIdentity] = useState(identity);
   const [schemaState, setSchemaState] = useState<DataLoadState>("idle");
   const [schemaError, setSchemaError] = useState("");
   const [page, setPage] = useState<DataPage | null>(null);
@@ -197,6 +222,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
 
     if (mode === "demo" || lostSessionEpoch.current === sessionEpoch) {
       setSchema(capturedStatus());
+      setSchemaIdentity(requestIdentity);
       setSchemaError("");
       setSchemaState("ready");
       return;
@@ -222,6 +248,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           ...next,
           issues: next.diagnostics?.issues.map(issue => issue.summary) ?? [],
         });
+        setSchemaIdentity(requestIdentity);
         setSchemaState("ready");
       }
     } catch (error) {
@@ -234,6 +261,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         // Preserve the captured contract for schema education while being explicit
         // that live status did not load.
         setSchema(capturedStatus());
+        setSchemaIdentity(requestIdentity);
         setSchemaError(
           errorMessage(error, "The request could not be completed.")
         );
@@ -269,6 +297,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       }
       if (mode !== "live") {
         setPage(null);
+        setLastCursor(null);
         setPageState("idle");
         setPageError(
           "Demo is metadata-only. Current mobile source rows are available only in an authorized live source connection."
@@ -285,7 +314,10 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
       dataController.current?.abort();
       const controller = new AbortController();
       dataController.current = controller;
+      setPage(null);
+      setPageIdentity(requestIdentity);
       setPageState("loading");
+      setLastCursor(null);
       setPageError("");
       try {
         const next = await adminDataFetch<DataPage>(dataPath(request), {
@@ -297,6 +329,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
           sessionEpoch === adminSessionEpoch()
         ) {
           setPage(next);
+          setPageIdentity(requestIdentity);
           // Remember the continuation cursor so the next-page control can use
           // keyset paging instead of deep OFFSET scans on users/posts.
           setLastCursor(
@@ -320,6 +353,7 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
         }
         if (current) {
           setPage(null);
+          setLastCursor(null);
           setPageError(
             errorMessage(error, "The request could not be completed.")
           );
@@ -345,77 +379,114 @@ export function useDataWorkspace({ mode, actorId }: UseDataWorkspaceOptions) {
   }, []);
 
   const runNativeAction = useCallback(
-    async (action: NativeAction, requestId: string): Promise<NativeResult> => {
+    async (
+      action: NativeAction,
+      requestId: string,
+      signal?: AbortSignal
+    ): Promise<NativeResult> => {
+      const generation = nativeMountGeneration.current;
+      const controller = new AbortController();
+      const requestIdentity = `${mode}:${actorId}`;
+      const assertCurrent = () => {
+        if (
+          !nativeMountedRef.current ||
+          !mountedRef.current ||
+          nativeMountGeneration.current !== generation ||
+          nativeContextRef.current !== nativeContext ||
+          identityRef.current !== requestIdentity ||
+          sessionEpoch !== adminSessionEpoch() ||
+          lostSessionEpoch.current === sessionEpoch ||
+          signal?.aborted ||
+          controller.signal.aborted
+        ) {
+          const error = new Error(
+            "The native source action is no longer current for this operator or connection. Cancellation does not undo an already accepted source action."
+          );
+          error.name = "AbortError";
+          throw error;
+        }
+      };
+      assertCurrent();
       if (mode !== "live") {
         throw new AdminDataError(
           "Native source actions are unavailable in the metadata-only demo."
         );
       }
-      const requestIdentity = `${mode}:${actorId}`;
-      const isCurrent = () =>
-        mountedRef.current &&
-        identityRef.current === requestIdentity &&
-        sessionEpoch === adminSessionEpoch() &&
-        lostSessionEpoch.current !== sessionEpoch;
+      const onAbort = () => controller.abort();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      nativeControllers.current.add(controller);
       const needsStepUp = requiresNativeStepUp(action.type);
-      const send = async (token?: string) => {
-        // The dialog may complete after a mode/account switch or unmount. Do
-        // not replay the old operator's action under the new cookie/token.
-        if (!isCurrent()) throw stalePageError();
-        const result = await adminDataFetch<NativeResult>(
-          "/api/admin/native-action",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-circles-admin": "1",
-              "x-request-id": requestId,
-              ...(token
-                ? { "x-admin-step-up": token }
-                : needsStepUp
-                  ? stepUpHeaders()
-                  : {}),
-            },
-            body: JSON.stringify(action),
-          }
-        );
-        if (!isCurrent()) throw stalePageError();
-        return result;
-      };
       try {
-        return await send();
-      } catch (error) {
-        if (!isCurrent()) throw stalePageError();
-        const message = error instanceof Error ? error.message : "";
-        if (
-          needsStepUp &&
-          error instanceof AdminDataError &&
-          error.status === 401 &&
-          (STEP_UP_MESSAGES as readonly string[]).includes(message)
-        ) {
-          // Ask for fresh re-verification and retry this same request with the
-          // token it returns. The same request id is reused, so a retry can
-          // never apply the change twice.
-          return awaitNativeStepUp(token => send(token));
+        // Capture the exact DTO once, preserving payload/request-id idempotency
+        // even if the caller later changes its draft object.
+        const body = JSON.stringify(action);
+        const send = async (token?: string) => {
+          // The dialog may complete after a mode/account switch or unmount. Do
+          // not replay the old operator's action under the new cookie/token.
+          assertCurrent();
+          const result = await adminDataFetch<NativeResult>(
+            "/api/admin/native-action",
+            {
+              method: "POST",
+              signal: controller.signal,
+              headers: {
+                "Content-Type": "application/json",
+                "x-circles-admin": "1",
+                "x-request-id": requestId,
+                ...(token
+                  ? { "x-admin-step-up": token }
+                  : needsStepUp
+                    ? stepUpHeaders()
+                    : {}),
+              },
+              body,
+            }
+          );
+          assertCurrent();
+          return result;
+        };
+        try {
+          return await send();
+        } catch (error) {
+          assertCurrent();
+          const message = error instanceof Error ? error.message : "";
+          if (
+            needsStepUp &&
+            error instanceof AdminDataError &&
+            error.status === 401 &&
+            (STEP_UP_MESSAGES as readonly string[]).includes(message)
+          ) {
+            // Ask for fresh re-verification and retry this same request with the
+            // token it returns. The same request id is reused, so a retry can
+            // never apply the change twice.
+            return await awaitNativeStepUp(
+              token => send(token),
+              controller.signal
+            );
+          }
+          throw error;
         }
-        throw error;
+      } finally {
+        signal?.removeEventListener("abort", onAbort);
+        nativeControllers.current.delete(controller);
       }
     },
-    [actorId, mode, sessionEpoch]
+    [actorId, mode, nativeContext, sessionEpoch]
   );
 
   return {
-    schema,
-    schemaState,
-    schemaError,
-    page,
-    pageState,
-    pageError,
+    schema: schemaIdentity === identity ? schema : capturedStatus(),
+    schemaState:
+      schemaIdentity === identity ? schemaState : ("loading" as const),
+    schemaError: schemaIdentity === identity ? schemaError : "",
+    page: pageIdentity === identity ? page : null,
+    pageState: pageIdentity === identity ? pageState : ("idle" as const),
+    pageError: pageIdentity === identity ? pageError : "",
     refreshSchema,
     requestPage,
     clearPage,
     runNativeAction,
     /** Continuation cursor from the last users/posts page, for keyset paging. */
-    lastCursor,
+    lastCursor: pageIdentity === identity && page ? lastCursor : null,
   };
 }

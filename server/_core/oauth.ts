@@ -3,7 +3,7 @@ import {
   OAUTH_STATE_COOKIE,
   decodeOAuthState,
 } from "@shared/const";
-import { parse as parseCookieHeader } from "cookie";
+import { parseCookie as parseCookieHeader } from "cookie";
 import type { Express, Request, Response } from "express";
 import { ADMIN_SESSION_TTL_MS, isAllowedAdminOrigin } from "../admin/config";
 import { AdminAuthenticationError, sdk } from "./sdk";

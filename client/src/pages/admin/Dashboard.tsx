@@ -1,4 +1,3 @@
-import { isPrivateLiveSourceSnapshot } from "./operations/shared";
 import * as React from "react";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
@@ -32,13 +31,19 @@ import { SystemPostureStrip } from "./SystemPostureStrip";
 import { ModerationTrend } from "./ModerationTrend";
 import { api, AdminApiError } from "@/admin/useAdmin";
 import type { SystemPosture } from "@shared/posture";
-import type { AdminReport, AdminSnapshot, AnalyticsPoint } from "@shared/admin";
+import type { AdminSnapshot, AnalyticsPoint } from "@shared/admin";
 import { downloadCsv } from "@/admin/demo";
 import { ChartDataDisclosure } from "@/admin/ChartDataDisclosure";
 import {
   RetainedMetricsPanel,
   type RetainedMetricsLoader,
 } from "./RetainedMetricsPanel";
+import {
+  overviewAttention,
+  overviewReportAgeDays,
+  overviewReportLink,
+  type OverviewAttention,
+} from "./overview-attention";
 const num = (n: number) =>
   new Intl.NumberFormat("en", {
     notation: n >= 100000 ? "compact" : "standard",
@@ -115,13 +120,21 @@ export function TrendChart({
         >
           <defs>
             <linearGradient id={`coral-${metric}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ED604A" stopOpacity={0.18} />
-              <stop offset="95%" stopColor="#ED604A" stopOpacity={0.015} />
+              <stop
+                offset="0%"
+                stopColor="var(--chart-coral)"
+                stopOpacity={0.18}
+              />
+              <stop
+                offset="95%"
+                stopColor="var(--chart-coral)"
+                stopOpacity={0.015}
+              />
             </linearGradient>
           </defs>
           <CartesianGrid
             vertical={false}
-            stroke="#EDEEE8"
+            stroke="var(--chart-grid)"
             strokeDasharray="4 4"
           />
           <XAxis
@@ -130,7 +143,7 @@ export function TrendChart({
             tickLine={false}
             minTickGap={50}
             padding={{ left: 8, right: 18 }}
-            tick={{ fontSize: 12, fill: "#666b5e" }}
+            tick={{ fontSize: 12, fill: "var(--chart-text)" }}
             tickFormatter={d =>
               new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
                 month: "short",
@@ -142,14 +155,19 @@ export function TrendChart({
           <YAxis
             axisLine={false}
             tickLine={false}
-            tick={{ fontSize: 12, fill: "#666b5e" }}
+            tick={{ fontSize: 12, fill: "var(--chart-text)" }}
           />
           <Tooltip
             contentStyle={{
               borderRadius: 12,
-              border: "1px solid #E8E9E2",
+              border: "1px solid var(--border)",
+              backgroundColor: "var(--chart-tooltip-bg)",
+              color: "var(--chart-text)",
               fontSize: 12,
             }}
+            labelStyle={{ color: "var(--chart-text)" }}
+            itemStyle={{ color: "var(--chart-text)" }}
+            cursor={{ stroke: "var(--border)" }}
             labelFormatter={d =>
               new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", {
                 day: "numeric",
@@ -167,7 +185,7 @@ export function TrendChart({
             }
             type="monotone"
             dataKey={metric}
-            stroke="#ED604A"
+            stroke="var(--chart-coral)"
             strokeWidth={2.5}
             fill={`url(#coral-${metric})`}
             isAnimationActive={false}
@@ -175,6 +193,99 @@ export function TrendChart({
         </AreaChart>
       </ResponsiveContainer>
     </div>
+  );
+}
+export function AttentionPanel({
+  attention,
+  now,
+}: {
+  attention: OverviewAttention;
+  now: number;
+}) {
+  const hasQueue = "reports" in attention;
+  return (
+    <section className="panel attention-panel" aria-label="Needs attention">
+      <div className="panel-head">
+        <div>
+          <h2>
+            Needs attention{" "}
+            {hasQueue ? (
+              <span className="count-pill">{attention.total}</span>
+            ) : null}
+          </h2>
+          <p>
+            {hasQueue
+              ? `Unresolved demo reports, highest priority then oldest first. ${attention.agingCount} waiting three days or more.`
+              : attention.status === "unavailable"
+                ? "Source review requires an authorized circle scope."
+                : "Demo queue availability has not been confirmed."}
+          </p>
+        </div>
+        <Link className="text-link" href="/reports">
+          {attention.status === "unavailable"
+            ? "Open scoped Reports"
+            : "Open moderation queue"}{" "}
+          <ArrowRight size={14} />
+        </Link>
+      </div>
+      {attention.status === "available" || attention.status === "empty" ? (
+        attention.reports.length ? (
+          <ul className="attention-list">
+            {attention.reports.map(report => {
+              const age = overviewReportAgeDays(report, now);
+              return (
+                <li key={report.id}>
+                  <div>
+                    <strong>{report.reason}</strong>
+                    <p className="muted">
+                      {report.subject} · Report #{report.id} ·{" "}
+                      {report.status === "reviewing" ? "In review" : "Open"}
+                    </p>
+                  </div>
+                  <span
+                    className={`badge badge-${report.priority === "high" ? "coral" : report.priority === "medium" ? "amber" : "neutral"}`}
+                  >
+                    {report.priority} priority
+                  </span>
+                  <span
+                    className={
+                      age !== null && age >= 3 ? "coral-text" : "muted"
+                    }
+                  >
+                    {age === null
+                      ? "Age unavailable"
+                      : age === 0
+                        ? "Today"
+                        : `${age} day${age === 1 ? "" : "s"} open`}
+                    {age !== null && age >= 3 ? " · aging" : ""}
+                  </span>
+                  <Link
+                    href={overviewReportLink(report)}
+                    className="btn btn-secondary"
+                    aria-label={`Review report ${report.id}`}
+                  >
+                    Review <ArrowUpRight size={15} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="page-note" role="status">
+            No unresolved reports in this demo workspace.
+          </p>
+        )
+      ) : (
+        <p className="page-note" role="status">
+          <strong>
+            {attention.status === "unavailable"
+              ? "Queue unavailable. "
+              : "Queue not loaded. "}
+          </strong>
+          {"message" in attention ? attention.message : ""}
+        </p>
+      )}
+    </section>
   );
 }
 export default function Dashboard({
@@ -194,7 +305,10 @@ export default function Dashboard({
     "users"
   );
   const points = data.analytics.slice(-days);
-  const sourceSnapshotUnavailable = isPrivateLiveSourceSnapshot(data);
+  // A legacy live payload cannot authorize a cross-circle source queue.
+  const sourceSnapshotUnavailable = data.connection.mode === "live";
+  const now = Date.now();
+  const attention = overviewAttention(data, now);
   const sums = useMemo(
     () =>
       points.reduce(
@@ -211,17 +325,7 @@ export default function Dashboard({
   const openReports = data.reports.filter(r =>
     ["open", "reviewing"].includes(r.status)
   );
-  // Staleness is the signal a queue is rotting: an item nobody opened for days
-  // competes for attention with a fresh one, and the count alone hides that.
-  const reportAgeDays = (report: AdminReport) => {
-    const created = Date.parse(report.createdAt);
-    if (!Number.isFinite(created)) return null;
-    return Math.max(0, Math.floor((Date.now() - created) / 86_400_000));
-  };
-  const staleReportCount = openReports.filter(report => {
-    const age = reportAgeDays(report);
-    return age !== null && age >= 3;
-  }).length;
+  const staleReportCount = "agingCount" in attention ? attention.agingCount : 0;
   const [posture, setPosture] = React.useState<SystemPosture | null>(null);
   const [postureError, setPostureError] = React.useState("");
   const [postureLoading, setPostureLoading] = React.useState(false);
@@ -289,6 +393,9 @@ export default function Dashboard({
           </div>
           <span className="heading-date">{dateLabel}</span>
         </div>
+        {!analyticsOnly ? (
+          <AttentionPanel attention={attention} now={now} />
+        ) : null}
         <section className="panel">
           <div className="empty-state" role="status">
             <h2>Use the Mobile data workspace</h2>
@@ -314,7 +421,25 @@ export default function Dashboard({
       </>
     );
   }
-  if (!data.totals) return retainedPanel;
+  if (!data.totals) {
+    return (
+      <>
+        <div className="page-heading">
+          <div>
+            <h1>{analyticsOnly ? "Community analytics" : "Overview"}</h1>
+            <p>Demo summary totals are not loaded.</p>
+          </div>
+        </div>
+        {!analyticsOnly ? (
+          <AttentionPanel attention={attention} now={now} />
+        ) : null}
+        <p className="page-note" role="status">
+          Summary metrics are unavailable, not zero.
+        </p>
+        {retainedPanel}
+      </>
+    );
+  }
   const totals = data.totals;
   return (
     <>
@@ -348,6 +473,9 @@ export default function Dashboard({
           </button>
         </div>
       </div>
+      {!analyticsOnly ? (
+        <AttentionPanel attention={attention} now={now} />
+      ) : null}
       {isLiveWorkspace ? (
         <SystemPostureStrip
           posture={posture}
@@ -357,7 +485,7 @@ export default function Dashboard({
       ) : null}
       {isLiveWorkspace ? <ModerationTrend /> : null}
       {retainedPanel}
-      <div className="metric-grid">
+      <div className={`metric-grid${analyticsOnly ? "" : " overview-metrics"}`}>
         <Metric
           label={analyticsOnly ? "Member records" : "Total users"}
           value={analyticsOnly ? sums.users : totals.users}
@@ -415,48 +543,72 @@ export default function Dashboard({
             </div>
             <RangeSelect days={days} setDays={setDays} />
           </div>
-          <div className="chart-toolbar">
-            <div className="chart-tabs">
-              <button
-                className={metric === "users" ? "active" : ""}
-                onClick={() => setMetric("users")}
-              >
-                Member records
-              </button>
-              <button
-                className={metric === "posts" ? "active" : ""}
-                onClick={() => setMetric("posts")}
-              >
-                Post records
-              </button>
-              <button
-                className={metric === "engagement" ? "active" : ""}
-                onClick={() => setMetric("engagement")}
-              >
-                Likes recorded
-              </button>
+          {analyticsOnly ? (
+            <div className="chart-toolbar">
+              <div className="chart-tabs">
+                <button
+                  className={metric === "users" ? "active" : ""}
+                  onClick={() => setMetric("users")}
+                >
+                  Member records
+                </button>
+                <button
+                  className={metric === "posts" ? "active" : ""}
+                  onClick={() => setMetric("posts")}
+                >
+                  Post records
+                </button>
+                <button
+                  className={metric === "engagement" ? "active" : ""}
+                  onClick={() => setMetric("engagement")}
+                >
+                  Likes recorded
+                </button>
+              </div>
+              <span className="chart-legend">
+                <i />{" "}
+                {data.connection.mode === "demo"
+                  ? "Sample retained records"
+                  : "Retained-record counts"}
+              </span>
             </div>
-            <span className="chart-legend">
-              <i />{" "}
-              {data.connection.mode === "demo"
-                ? "Sample retained records"
-                : "Retained-record counts"}
-            </span>
-          </div>
+          ) : null}
           {points.length ? (
             <>
-              <TrendChart points={points} metric={metric} />
+              {analyticsOnly ? (
+                <TrendChart points={points} metric={metric} />
+              ) : (
+                <div className="overview-activity-summary">
+                  <div className="period-row">
+                    <span>Member records</span>
+                    <strong>{num(sums.users)}</strong>
+                  </div>
+                  <div className="period-row">
+                    <span>Post records</span>
+                    <strong>{num(sums.posts)}</strong>
+                  </div>
+                  <p className="page-note">
+                    Sample retained-record counts, not an event history or
+                    daily-active users.{" "}
+                    <Link href="/analytics" className="text-link">
+                      Open full analytics <ArrowUpRight size={14} />
+                    </Link>
+                  </p>
+                </div>
+              )}
               <ChartDataDisclosure
                 id="activity-chart-data"
                 title={
-                  metric === "users"
-                    ? "Member records"
-                    : metric === "posts"
-                      ? "Post records"
-                      : "Likes recorded"
+                  !analyticsOnly
+                    ? "Community activity"
+                    : metric === "users"
+                      ? "Member records"
+                      : metric === "posts"
+                        ? "Post records"
+                        : "Likes recorded"
                 }
                 points={points}
-                metrics={[metric]}
+                metrics={analyticsOnly ? [metric] : ["users", "posts"]}
                 periodLabel={`the selected ${days}-day period`}
               />
             </>
@@ -464,57 +616,59 @@ export default function Dashboard({
             <div className="empty-state">No activity in this date range.</div>
           )}
         </section>
-        <section className="panel health-panel">
-          <div className="panel-head">
-            <div>
-              <h2>Community health</h2>
-              <p>Open moderation work</p>
+        {"reports" in attention ? (
+          <section className="panel health-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Community health</h2>
+                <p>Open moderation work</p>
+              </div>
+              <ShieldCheck size={20} className="sage-text" />
             </div>
-            <ShieldCheck size={20} className="sage-text" />
-          </div>
-          <div className="health-summary">
-            <div className="health-ring">
-              <ShieldCheck size={30} />
+            <div className="health-summary">
+              <div className="health-ring">
+                <ShieldCheck size={30} />
+              </div>
+              <strong>
+                {openReports.length
+                  ? `${openReports.length} open ${openReports.length === 1 ? "report" : "reports"}`
+                  : "Your queue is clear."}
+              </strong>
+              <p>
+                {openReports.length
+                  ? staleReportCount > 0
+                    ? `${staleReportCount} waiting three days or more.`
+                    : "None waiting three days or more."
+                  : "No unresolved reports in this workspace."}
+              </p>
             </div>
-            <strong>
-              {openReports.length
-                ? `${openReports.length} open ${openReports.length === 1 ? "report" : "reports"}`
-                : "Your queue is clear."}
-            </strong>
-            <p>
-              {openReports.length
-                ? staleReportCount > 0
-                  ? `${staleReportCount} waiting three days or more.`
-                  : "None waiting three days or more."
-                : "No unresolved reports in this workspace."}
-            </p>
-          </div>
-          <div className="health-stat">
-            <span>
-              <Flag size={15} />
-              Pending reports
-            </span>
-            <strong className="coral-text">{openReports.length}</strong>
-          </div>
-          <div className="health-stat">
-            <span>
-              <Check size={15} />
-              Reviewed reports
-            </span>
-            <strong>{data.reports.length - openReports.length}</strong>
-          </div>
-          <div className="health-stat">
-            <span>
-              <Radio size={15} />
-              Live right now
-            </span>
-            <strong>{live.length}</strong>
-          </div>
-          <Link href="/reports" className="btn btn-secondary health-button">
-            Open moderation queue
-            <ArrowRight size={15} />
-          </Link>
-        </section>
+            <div className="health-stat">
+              <span>
+                <Flag size={15} />
+                Pending reports
+              </span>
+              <strong className="coral-text">{openReports.length}</strong>
+            </div>
+            <div className="health-stat">
+              <span>
+                <Check size={15} />
+                Reviewed reports
+              </span>
+              <strong>{data.reports.length - openReports.length}</strong>
+            </div>
+            <div className="health-stat">
+              <span>
+                <Radio size={15} />
+                Live right now
+              </span>
+              <strong>{live.length}</strong>
+            </div>
+            <Link href="/reports" className="btn btn-secondary health-button">
+              Open moderation queue
+              <ArrowRight size={15} />
+            </Link>
+          </section>
+        ) : null}
       </div>
       {analyticsOnly ? (
         <>
@@ -538,25 +692,37 @@ export default function Dashboard({
                     data={points}
                     margin={{ left: -25, right: 15, top: 10, bottom: 5 }}
                   >
-                    <CartesianGrid vertical={false} stroke="#EDEEE8" />
+                    <CartesianGrid
+                      vertical={false}
+                      stroke="var(--chart-grid)"
+                    />
                     <XAxis
                       dataKey="date"
                       minTickGap={45}
                       tickFormatter={d => d.slice(5)}
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: "var(--chart-text)" }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <YAxis
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 12 }}
+                      tick={{ fontSize: 12, fill: "var(--chart-text)" }}
                     />
-                    <Tooltip />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--chart-tooltip-bg)",
+                        border: "1px solid var(--border)",
+                        color: "var(--chart-text)",
+                      }}
+                      labelStyle={{ color: "var(--chart-text)" }}
+                      itemStyle={{ color: "var(--chart-text)" }}
+                      cursor={{ fill: "var(--surface-subtle)" }}
+                    />
                     <Bar
                       name="Report records"
                       dataKey="reports"
-                      fill="#B89952"
+                      fill="var(--chart-sand)"
                       radius={[3, 3, 0, 0]}
                       isAnimationActive={false}
                     />
@@ -600,107 +766,7 @@ export default function Dashboard({
         </>
       ) : (
         <>
-          <div className="dashboard-lower">
-            <section className="panel">
-              <div className="panel-head">
-                <div>
-                  <h2>
-                    Needs a closer look{" "}
-                    <span className="count-pill">{openReports.length}</span>
-                  </h2>
-                  <p>
-                    Unresolved reports awaiting a decision.
-                    {staleReportCount > 0
-                      ? ` ${staleReportCount} ${staleReportCount === 1 ? "report has" : "reports have"} been waiting three days or more.`
-                      : ""}
-                  </p>
-                </div>
-                <Link className="text-link" href="/reports">
-                  View all <ArrowUpRight size={14} />
-                </Link>
-              </div>
-              <div className="table-wrap">
-                <table className="data-table responsive-table compact">
-                  <thead>
-                    <tr>
-                      <th>Reported content</th>
-                      <th>Priority</th>
-                      <th>Status</th>
-                      <th>Open for</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {openReports.slice(0, 3).map(r => (
-                      <tr key={r.id}>
-                        <td className="primary-cell">
-                          <div className="person">
-                            <div className={`report-icon ${r.priority}`}>
-                              <Flag size={16} />
-                            </div>
-                            <div>
-                              <strong>{r.reason}</strong>
-                              <span>
-                                {r.subject} · Report #{r.id}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-                        <td data-label="Priority">
-                          <span
-                            className={`badge badge-${r.priority === "high" ? "coral" : r.priority === "medium" ? "amber" : "neutral"}`}
-                          >
-                            {r.priority}
-                          </span>
-                        </td>
-                        <td data-label="Status">
-                          <span className="status-inline">
-                            <i />
-                            {r.status === "reviewing" ? "In review" : "Pending"}
-                          </span>
-                        </td>
-                        <td data-label="Open for">
-                          {(() => {
-                            const age = reportAgeDays(r);
-                            if (age === null) return <span>—</span>;
-                            const stale = age >= 3;
-                            return (
-                              <span
-                                className={
-                                  stale ? "coral-text" : "status-inline"
-                                }
-                                title={
-                                  stale
-                                    ? "Open for three days or more"
-                                    : undefined
-                                }
-                              >
-                                {age === 0
-                                  ? "Today"
-                                  : `${age} day${age === 1 ? "" : "s"}`}
-                                {stale ? " · needs attention" : ""}
-                              </span>
-                            );
-                          })()}
-                        </td>
-                        <td className="action-cell">
-                          <Link
-                            href={`/reports?record=${encodeURIComponent(r.id)}`}
-                            className="row-arrow"
-                            aria-label={`Review report ${r.id}`}
-                          >
-                            <ArrowUpRight size={17} />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!openReports.length && (
-                  <div className="empty-state">Nothing waiting for review.</div>
-                )}
-              </div>
-            </section>
+          <div className="dashboard-lower overview-secondary">
             <section className="panel top-circles">
               <div className="panel-head">
                 <div>

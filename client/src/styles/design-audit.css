@@ -6,59 +6,63 @@
   gap: 10px;
   justify-items: start;
   padding: 14px 16px;
-  border: 1px solid #f1d3cb;
+  border: 1px solid var(--status-danger-border);
   border-radius: 8px;
-  background: var(--surface-accent);
-  color: var(--text-danger);
-  font-size: 13px;
-}
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: var(--text-14);}
 
 /*
  * Row- and card-level triggers for destructive actions. They open a confirm
  * dialog, so they stay quiet in a list; the solid red is kept for the confirm.
  */
 .btn-danger-quiet {
-  background: var(--card);
-  border-color: var(--text-danger);
-  color: var(--text-danger);
+  background: var(--surface-elevated);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger-text);
 }
 .btn-danger-quiet:hover:not(:disabled) {
-  background: var(--surface-accent);
-  border-color: var(--text-danger);
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
 }
 .btn-danger-quiet:disabled {
-  color: var(--text-disabled);
-  border-color: #eee3e0;
+  color: var(--disabled-text);
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
 }
+
+.mobile-search-trigger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+.mobile-search-trigger:hover {
+  background: var(--interaction-hover);}
 
 /* Row selection checkboxes were 12px; 18px reads and hits reliably. */
 .checkbox-cell input,
 .select-cell input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: var(--control-active);
-}
-
-:root.dark .chunk-error {
-  border-color: #5a2f27;
-  background: var(--surface-accent);
-  color: var(--text-danger);
-}
-:root.dark .btn-danger-quiet {
-  background: transparent;
-  border-color: var(--text-danger);
-  color: var(--text-danger);
-}
-:root.dark .btn-danger-quiet:hover:not(:disabled) {
-  background: var(--surface-accent);
-  border-color: var(--text-danger);
-}
-:root.dark .btn-danger-quiet:disabled {
-  color: var(--text-disabled);
-  border-color: #3a302e;
-}
+  accent-color: var(--primary);}
 
 @media (max-width: 760px) {
+  .mobile-search-trigger {
+    display: inline-flex;
+  }
+  [data-slot="dialog-content"].global-search-dialog {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 24px);
+    padding: 20px 16px;
+    scroll-padding-block: 16px;
+  }
   /* Touch targets: 44px for buttons, tabs and toolbar icons on touch widths. */
   .btn,
   .card-actions .btn,
@@ -67,7 +71,20 @@
   .topbar-avatar,
   .person-button,
   .report-link,
+  .pagination button,
+  .segmented button,
+  .chart-tabs button,
+  .attention-panel .text-link,
+  .search-results > button,
   [data-slot="dialog-close"] {
+    min-height: 44px;
+  }
+  .input,
+  .search-field,
+  .range-picker select,
+  .saved-views-form input,
+  .audit-export-form input,
+  .audit-export-form select {
     min-height: 44px;
   }
   [data-slot="dialog-close"] {
@@ -102,6 +119,90 @@
  * action cell sits beside it, and every other cell carries its column label.
  */
 @media (max-width: 640px) {
+  .mobile-search-trigger > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .topbar .global-search {
+    display: none;
+  }
+  .report-filter-toggle {
+    display: inline-flex;
+  }
+  .report-secondary-filters {
+    width: 100%;
+    align-items: stretch;
+  }
+  .report-secondary-filters[hidden],
+  .report-secondary-filters[data-open="false"] {
+    display: none;
+  }
+  .report-secondary-filters > * {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .tabs,
+  .toolbar .tabs {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    white-space: normal;
+    overflow: visible;
+  }
+  .report-summary {
+    gap: 6px 10px;
+    margin-block: 12px;
+  }
+  .reports-workspace .operations-header {
+    padding: 16px 16px 12px;
+  }
+  .reports-workspace .operations-header .eyebrow {
+    display: none;
+  }
+  .reports-workspace > .page-note {
+    margin: 0;
+    padding: 0 16px 12px;
+  }
+  .reports-workspace > .toolbar {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .report-review-actions {
+    gap: 8px;
+  }
+  .report-review-actions .btn {
+    flex-basis: 120px;
+  }
+  .report-post {
+    margin-block: 10px 14px;
+  }
+  .report-post > div:last-child {
+    padding: 12px;
+  }
+  .drawer .detail-grid {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .drawer .detail-grid dd {
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+  .attention-list {
+    padding-inline: 16px;
+  }
+  .attention-list > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .attention-list > li > div {
+    grid-column: 1 / -1;
+  }
+  .attention-list > li > .btn {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
   .table-wrap:has(> .responsive-table)::after {
     content: none;
   }
@@ -182,5 +283,9 @@
   .responsive-table td[data-label] > small {
     flex-basis: 100%;
     margin: 0 0 0 98px;
+  }
+  .responsive-table td.action-cell .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

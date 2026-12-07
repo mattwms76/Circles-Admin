@@ -155,7 +155,7 @@ describe("SavedViewsPanel", () => {
 
     expect(
       screen.getByText(
-        "Unavailable with the current role. A saved scope never grants source access."
+        /Unavailable with the current role\. Not loadable with your current role or table policy\. A saved scope never grants source access\./
       )
     ).toBeTruthy();
     expect(

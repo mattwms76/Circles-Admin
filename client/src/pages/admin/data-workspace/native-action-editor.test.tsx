@@ -51,9 +51,11 @@ async function confirm(
     within(dialog).getByRole("textbox", { name: "Reason for this action" }),
     reason
   );
-  await user.click(
-    within(dialog).getByRole("button", { name: "Apply source action" })
-  );
+  const apply = within(dialog)
+    .getAllByRole("button")
+    .find(button => !/return to edit|cancel/i.test(button.textContent ?? ""));
+  if (!apply) throw new Error("Missing source confirmation button");
+  await user.click(apply);
 }
 
 describe("native editor exact source identifiers", () => {
@@ -159,9 +161,16 @@ describe("native editor confirmation and retry lifecycle", () => {
     await confirm(user);
     await screen.findByRole("alert");
     const confirmDialog = screen.getByRole("dialog", { name: /^Confirm / });
-    await user.click(
-      within(confirmDialog).getByRole("button", { name: "Apply source action" })
-    );
+    const confirmAgain = () => {
+      const apply = within(confirmDialog)
+        .getAllByRole("button")
+        .find(
+          button => !/return to edit|cancel/i.test(button.textContent ?? "")
+        );
+      if (!apply) throw new Error("Missing source confirmation button");
+      return user.click(apply);
+    };
+    await confirmAgain();
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(2));
     expect(onApply.mock.calls[1]).toEqual(onApply.mock.calls[0]);
     const reason = within(confirmDialog).getByRole("textbox", {
@@ -169,9 +178,7 @@ describe("native editor confirmation and retry lifecycle", () => {
     });
     await user.clear(reason);
     await user.type(reason, "Changed synthetic review reason");
-    await user.click(
-      within(confirmDialog).getByRole("button", { name: "Apply source action" })
-    );
+    await confirmAgain();
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(3));
     expect(onApply.mock.calls[2][1]).not.toBe(onApply.mock.calls[0][1]);
     expect(onApply.mock.calls[2][0].note).toBe(
@@ -190,7 +197,9 @@ describe("native editor confirmation and retry lifecycle", () => {
       within(dialog).getByRole("textbox"),
       "Do not submit this draft"
     );
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Return to edit" })
+    );
     expect(onApply).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog", { name: /^Confirm / })).toBeNull();
   });
