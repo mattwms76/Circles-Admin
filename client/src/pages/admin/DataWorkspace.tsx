@@ -1,4 +1,5 @@
 import { ReviewHandoffsPanel } from "@/admin/ReviewHandoffsPanel";
+import { PlatformSafetyQueue } from "@/admin/platform-safety-queue";
 import {
   canLoadSavedView,
   validateSavedView,
@@ -953,6 +954,10 @@ export function DataWorkspace({
         </section>
       )}
 
+      {selectedTable === "moderationCases" &&
+      data.connection.mode === "live" ? (
+        <PlatformSafetyQueue />
+      ) : null}
       {selectedTable === "moderationCases" &&
       page &&
       canBrowse &&

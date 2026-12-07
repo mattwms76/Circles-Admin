@@ -38,6 +38,7 @@ import {
   RetainedMetricsPanel,
   type RetainedMetricsLoader,
 } from "./RetainedMetricsPanel";
+import { PlatformSafetyQueue } from "@/admin/platform-safety-queue";
 import {
   overviewAttention,
   overviewReportAgeDays,
@@ -383,27 +384,29 @@ export default function Dashboard({
       <>
         <div className="page-heading">
           <div>
-            <div className="eyebrow">LIVE SOURCE ACCESS</div>
-            <h1>
-              {analyticsOnly
-                ? "Source analytics are unavailable here"
-                : "Source overview unavailable"}
-            </h1>
-            <p>{source.message}</p>
+            <div className="eyebrow">LIVE SOURCE</div>
+            <h1>{analyticsOnly ? "Community analytics" : "Overview"}</h1>
+            <p>
+              Source figures are retained measurements
+              {analyticsOnly ? "" : " and platform safety reports"}. This
+              snapshot does not include event history or daily active users, and
+              an unavailable measurement is not zero. {source.message}
+            </p>
           </div>
           <span className="heading-date">{dateLabel}</span>
         </div>
         {!analyticsOnly ? (
           <AttentionPanel attention={attention} now={now} />
         ) : null}
+        {!analyticsOnly ? <PlatformSafetyQueue /> : null}
+        {retainedPanel}
         <section className="panel">
           <div className="empty-state" role="status">
-            <h2>Use the Mobile data workspace</h2>
+            <h2>Record-level source work</h2>
             <p>
-              This control-plane snapshot contains local operator, audit, and
-              settings information only. It does not mean that the source has
-              zero users, circles, posts, reports, streams, or analytics, and it
-              does not claim source readiness.
+              Named native writes, the 90-day removal hold, and review handoffs
+              run in the scoped source workspace. This summary does not invent
+              snapshot totals.
             </p>
             <Link href={source.workspacePath} className="btn btn-primary">
               Open Mobile data workspace
@@ -411,7 +414,6 @@ export default function Dashboard({
             </Link>
           </div>
         </section>
-        {retainedPanel}
         <div className="dashboard-foot">
           <span>
             <ShieldCheck size={11} /> Control-plane access and scoped source

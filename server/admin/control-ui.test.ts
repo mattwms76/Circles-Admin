@@ -112,8 +112,10 @@ describe("scoped control page behavior", () => {
         })
       );
 
-      expect(dashboard).toContain("Source analytics are unavailable here");
+      expect(dashboard).toContain("Community analytics");
+      expect(dashboard).toContain("retained measurements");
       expect(dashboard).toContain("Open Mobile data workspace");
+      expect(dashboard).not.toContain("Platform safety reports");
       expect(dashboard).not.toContain("Export report");
       expect(dashboard).not.toContain("No activity in this date range");
       expect(reports).toContain("Use the Mobile data workspace");
