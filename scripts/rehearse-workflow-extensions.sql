@@ -215,6 +215,27 @@ BEGIN
       AND c.relname IN ('operator_notes','reason_templates','appeal_reviews','watchlist_terms','announcements','operator_preferences')
       AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
   ) THEN RAISE EXCEPTION 'FAIL a workflow table lacks FORCE ROW LEVEL SECURITY'; END IF;
+  FOR r IN
+    SELECT policyname, coalesce(qual,'') || ' ' || coalesce(with_check,'') AS body FROM pg_policies
+    WHERE schemaname='circles_admin'
+      AND tablename IN ('operator_notes','reason_templates','appeal_reviews','watchlist_terms','announcements','operator_preferences')
+      AND (coalesce(qual,'') || ' ' || coalesce(with_check,'')) ~ 'current_setting'
+      AND (coalesce(qual,'') || ' ' || coalesce(with_check,'')) !~ '\(\s*SELECT\s+current_setting\('
+  LOOP
+    RAISE EXCEPTION 'FAIL policy % evaluates current_setting() per row: %', r.policyname, r.body;
+  END LOOP;
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint c
+    WHERE c.contype = 'f'
+      AND c.conrelid IN (
+        'circles_admin.operator_notes'::regclass, 'circles_admin.reason_templates'::regclass,
+        'circles_admin.appeal_reviews'::regclass, 'circles_admin.watchlist_terms'::regclass,
+        'circles_admin.announcements'::regclass, 'circles_admin.operator_preferences'::regclass)
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1]
+      )
+  ) THEN RAISE EXCEPTION 'FAIL a workflow foreign key has no covering index'; END IF;
   IF EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
     WHERE n.nspname='circles_admin'

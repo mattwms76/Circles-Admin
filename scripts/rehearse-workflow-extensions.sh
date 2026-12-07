@@ -31,9 +31,11 @@ sed -e 's/^BEGIN;$/BEGIN; SET LOCAL ROLE postgres;/' "$ROOT/drizzle/migrations/0
 psql_boot -d rehearsal -c "GRANT CREATE ON DATABASE rehearsal TO postgres" -f "$WORK/0001.sql" >/dev/null 2>"$WORK/0001.err" || { cat "$WORK/0001.err" >&2; exit 1; }
 psql_boot -d rehearsal -c "GRANT USAGE ON SCHEMA circles_admin TO circles_admin_runtime, circles_app_runtime"
 migrate() {
-  sed -e 's/^BEGIN;$/BEGIN; SET LOCAL ROLE postgres;/' "$ROOT/drizzle/migrations/0014_admin_workflow_extensions.sql" |
+  sed -e 's/^BEGIN;$/BEGIN; SET LOCAL ROLE postgres;/' "$ROOT/drizzle/migrations/$1" |
     psql_boot -d rehearsal >/dev/null
 }
-migrate
-migrate   # idempotent: a second application must succeed
+for file in 0014_admin_workflow_extensions.sql 0015_admin_workflow_advisor_followups.sql; do
+  migrate "$file"
+  migrate "$file"   # idempotent: a second application must succeed
+done
 psql_boot -d rehearsal -t -A -f "$ROOT/scripts/rehearse-workflow-extensions.sql" | grep -v "^$"
