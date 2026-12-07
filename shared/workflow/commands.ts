@@ -47,9 +47,9 @@ export function paletteCommands(role: AdminRole): PaletteCommand[] {
   }));
   const actions: PaletteCommand[] = [
     {
-      id: "action:oldest-report",
-      label: "Open the Reports queue, oldest first",
-      keywords: "triage waiting oldest report queue",
+      id: "action:open-reports",
+      label: "Open the Reports queue",
+      keywords: "triage waiting report queue",
       group: "Action",
       roles: ACTORS,
     },
@@ -57,6 +57,13 @@ export function paletteCommands(role: AdminRole): PaletteCommand[] {
       id: "action:toggle-theme",
       label: "Switch light or dark theme",
       keywords: "dark light appearance colour",
+      group: "Action",
+      roles: EVERYONE,
+    },
+    {
+      id: "action:preferences",
+      label: "Open my preferences",
+      keywords: "settings density landing default queue onboarding",
       group: "Action",
       roles: EVERYONE,
     },
