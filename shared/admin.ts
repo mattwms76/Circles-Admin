@@ -1,4 +1,19 @@
 export type AdminRole = "owner" | "admin" | "moderator" | "analyst";
+
+/** Every console role, in the order used by filters and policy lists. */
+export const ADMIN_ROLES = [
+  "owner",
+  "admin",
+  "moderator",
+  "analyst",
+] as const satisfies readonly AdminRole[];
+
+export function isAdminRole(value: unknown): value is AdminRole {
+  return (
+    typeof value === "string" &&
+    (ADMIN_ROLES as readonly string[]).includes(value)
+  );
+}
 export type PageKey =
   | "overview"
   | "users"

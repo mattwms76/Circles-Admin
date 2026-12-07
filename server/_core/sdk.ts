@@ -12,6 +12,7 @@ import {
   findActiveOperator,
   findDurableAdminSession,
   fingerprintSessionId,
+  operatorRecordFromRow,
   markOperatorActive,
   requireAdminPool,
   revokeDurableAdminSessions,
@@ -59,30 +60,6 @@ export type CreateAdminSessionOptions = {
    */
   supabase?: SupabaseSessionBinding;
 };
-
-function operatorFromSupabaseHelper(
-  row: Record<string, unknown>
-): AdminOperatorRecord | null {
-  if (
-    typeof row.id !== "string" ||
-    typeof row.name !== "string" ||
-    typeof row.email !== "string" ||
-    typeof row.open_id !== "string" ||
-    !["owner", "admin", "moderator", "analyst"].includes(String(row.role)) ||
-    row.status !== "active"
-  ) {
-    return null;
-  }
-  return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    openId: row.open_id,
-    role: row.role as AdminOperatorRecord["role"],
-    status: "active",
-    lastActiveAt: null,
-  };
-}
 
 class OAuthService {
   constructor(private readonly client: AxiosInstance) {}
@@ -347,7 +324,9 @@ class SDKServer {
        LIMIT 1`,
       [binding.authUserId, binding.providerSessionId, binding.tokenExpiresAt]
     );
-    return result.rows[0] ? operatorFromSupabaseHelper(result.rows[0]) : null;
+    return result.rows[0]
+      ? operatorRecordFromRow(result.rows[0], { activeOnly: true })
+      : null;
   }
 
   private async verifySignedSession(

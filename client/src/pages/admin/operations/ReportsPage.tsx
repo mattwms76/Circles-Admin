@@ -24,6 +24,7 @@ import type { AdminReport } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import {
   ActionError,
+  BulkOutcomeNote,
   DetailDialog,
   PageHeader,
   PageProps,
@@ -46,7 +47,11 @@ import {
 import { api } from "@/admin/useAdmin";
 import { toast } from "sonner";
 import { RecordHistory } from "@/admin/RecordHistory";
-import { runDemoBulk } from "@/admin/demo-bulk";
+import {
+  runDemoBulk,
+  summarizeBulkOutcome,
+  type BulkOutcomeSummary,
+} from "@/admin/demo-bulk";
 import {
   RemovalHoldNote,
   describeRemovalHold,
@@ -84,12 +89,8 @@ export function ReportsPage({
   const [bulkBusy, setBulkBusy] = React.useState(false);
   const [focusedIndex, setFocusedIndex] = React.useState(-1);
   const [showHotkeys, setShowHotkeys] = React.useState(false);
-  const [bulkOutcome, setBulkOutcome] = React.useState<{
-    applied: number;
-    skipped: number;
-    failed: number;
-    detail: string;
-  } | null>(null);
+  const [bulkOutcome, setBulkOutcome] =
+    React.useState<BulkOutcomeSummary | null>(null);
   const bulkEligible = (report: AdminReport) =>
     can("report.resolve") &&
     report.subjectUserId !== data.actor.id &&
@@ -148,15 +149,7 @@ export function ReportsPage({
                 batchId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
               }),
             });
-      const firstSkip = outcome.results.find(
-        row => row.status !== "applied" && row.reason
-      );
-      setBulkOutcome({
-        applied: outcome.applied,
-        skipped: outcome.skipped,
-        failed: outcome.failed,
-        detail: firstSkip?.reason ?? "",
-      });
+      setBulkOutcome(summarizeBulkOutcome(outcome));
       const completed = new Set(
         outcome.results
           .filter(row => row.status !== "failed")
@@ -427,17 +420,7 @@ export function ReportsPage({
               </button>
             </div>
           ) : null}
-          {bulkOutcome ? (
-            <p className="page-note" role="status">
-              {bulkOutcome.applied} report
-              {bulkOutcome.applied === 1 ? "" : "s"} updated
-              {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
-              {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
-              {(bulkOutcome.skipped || bulkOutcome.failed) && bulkOutcome.detail
-                ? ` First issue: ${bulkOutcome.detail}`
-                : ""}
-            </p>
-          ) : null}
+          <BulkOutcomeNote noun="report" outcome={bulkOutcome} />
           <div className="hotkey-hint-row">
             <button
               className="btn btn-ghost"

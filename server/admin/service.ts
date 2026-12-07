@@ -21,7 +21,7 @@ import type {
   AuditEntry,
   PlatformSettings,
 } from "@shared/admin";
-import { canAct } from "@shared/admin";
+import { canAct, isAdminRole } from "@shared/admin";
 import { ENV } from "../_core/env";
 import {
   getFeatureSettingsRequirements,
@@ -186,9 +186,7 @@ function snapshotApplicationId(): string {
 }
 
 function currentSnapshotRole(value: unknown): AdminActor["role"] | null {
-  return ["owner", "admin", "moderator", "analyst"].includes(String(value))
-    ? (value as AdminActor["role"])
-    : null;
+  return isAdminRole(value) ? value : null;
 }
 
 /**

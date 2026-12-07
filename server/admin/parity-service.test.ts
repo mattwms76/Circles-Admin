@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
+import { ADMIN_ROLES } from "../../shared/admin";
 import { MOBILE_SCHEMA, canNativeAct } from "../../shared/parity";
 import { TABLE_POLICIES } from "../../shared/parity-policy";
 import {
@@ -642,7 +643,7 @@ describe("safe source data pages", () => {
     expect(client.released).toBe(true);
   });
 
-  it.each(["owner", "admin", "moderator", "analyst"] as const)(
+  it.each(ADMIN_ROLES)(
     "keeps unscoped private circle metadata and counts hidden for %s even with source-platform authority",
     async role => {
       const publicCircle = { id: 70, name: "Public circle", privacy: "public" };

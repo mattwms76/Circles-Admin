@@ -13,7 +13,7 @@ import {
   type SessionPostureInput,
   type SessionTeamOperatorPosture,
 } from "@shared/enhancements/sessions";
-import type { AdminRole } from "@shared/admin";
+import { isAdminRole, type AdminRole } from "@shared/admin";
 import { ENV } from "../_core/env";
 import { enhancementTransaction } from "./enhancement-auth";
 import { AdminServiceError } from "./service";
@@ -207,8 +207,7 @@ function decodeCursor(
 }
 
 function validRole(value: unknown): AdminRole {
-  if (["owner", "admin", "moderator", "analyst"].includes(String(value)))
-    return value as AdminRole;
+  if (isAdminRole(value)) return value;
   throw new AdminServiceError(
     503,
     "Session posture is temporarily unavailable"
@@ -256,10 +255,7 @@ async function requireSessionControlActor(
     [actor.operatorId, actor.openId, actor.sessionFingerprint, appId]
   );
   const row = result.rows[0];
-  if (
-    !row ||
-    !["owner", "admin", "moderator", "analyst"].includes(String(row.role))
-  ) {
+  if (!row || !isAdminRole(row.role)) {
     throw new AdminServiceError(
       403,
       "Administrative session is no longer authorized"

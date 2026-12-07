@@ -3,9 +3,14 @@ import { CircleOff, Eye, RefreshCcw, ShieldCheck } from "lucide-react";
 import type { AdminUser } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import { api } from "@/admin/useAdmin";
-import { runDemoBulk } from "@/admin/demo-bulk";
+import {
+  runDemoBulk,
+  summarizeBulkOutcome,
+  type BulkOutcomeSummary,
+} from "@/admin/demo-bulk";
 import {
   ActionError,
+  BulkOutcomeNote,
   DetailDialog,
   PageHeader,
   PageProps,
@@ -117,12 +122,8 @@ export function UsersPage({
     );
   }
 
-  const [bulkOutcome, setBulkOutcome] = React.useState<{
-    applied: number;
-    skipped: number;
-    failed: number;
-    detail: string;
-  } | null>(null);
+  const [bulkOutcome, setBulkOutcome] =
+    React.useState<BulkOutcomeSummary | null>(null);
 
   /**
    * Demo delegates only to the local runner; live uses its independently
@@ -172,15 +173,7 @@ export function UsersPage({
                 .slice(2, 10)}`,
             }),
           });
-    const firstSkip = outcome.results.find(
-      row => row.status !== "applied" && row.reason
-    );
-    setBulkOutcome({
-      applied: outcome.applied,
-      skipped: outcome.skipped,
-      failed: outcome.failed,
-      detail: firstSkip?.reason ?? "",
-    });
+    setBulkOutcome(summarizeBulkOutcome(outcome));
     const completed = outcome.results
       .filter(row => row.status !== "failed")
       .map(row => row.id);
@@ -212,17 +205,7 @@ export function UsersPage({
         data workspace and require fresh authorization.
       </p>
       <ActionError error={error} />
-      {bulkOutcome ? (
-        <p className="page-note" role="status">
-          {bulkOutcome.applied} account
-          {bulkOutcome.applied === 1 ? "" : "s"} updated
-          {bulkOutcome.skipped ? `, ${bulkOutcome.skipped} skipped` : ""}
-          {bulkOutcome.failed ? `, ${bulkOutcome.failed} failed` : ""}.
-          {(bulkOutcome.skipped || bulkOutcome.failed) && bulkOutcome.detail
-            ? ` First issue: ${bulkOutcome.detail}`
-            : ""}
-        </p>
-      ) : null}
+      <BulkOutcomeNote noun="account" outcome={bulkOutcome} />
       <div className="toolbar">
         <SearchField
           value={query}

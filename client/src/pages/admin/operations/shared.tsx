@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/admin/ui";
 import { downloadCsv } from "@/admin/demo";
+import { formatBulkOutcome, type BulkOutcomeSummary } from "@/admin/demo-bulk";
 
 /**
  * Building blocks shared by the Operations workspaces. Each per-view module
@@ -195,6 +196,21 @@ export function WriteNotice({
     );
   }
   return null;
+}
+
+export function BulkOutcomeNote({
+  noun,
+  outcome,
+}: {
+  noun: string;
+  outcome: BulkOutcomeSummary | null;
+}) {
+  if (!outcome) return null;
+  return (
+    <p className="page-note" role="status">
+      {formatBulkOutcome(noun, outcome)}
+    </p>
+  );
 }
 
 export function ActionError({ error }: { error: string }) {

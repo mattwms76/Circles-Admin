@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isAdminRole } from "@shared/admin";
 import { getAdminPool, AdminDatabaseUnavailableError } from "../db";
 import type {
   AdminOperatorRecord,
@@ -10,26 +11,33 @@ export function fingerprintSessionId(sessionId: string): string {
   return createHash("sha256").update(sessionId, "utf8").digest("hex");
 }
 
-function operatorFromRow(
-  row: Record<string, unknown>
+export function operatorRecordFromRow(
+  row: Record<string, unknown>,
+  options: { activeOnly?: boolean } = {}
 ): AdminOperatorRecord | null {
+  const statuses = options.activeOnly ? ["active"] : ["active", "revoked"];
   if (
     typeof row.id !== "string" ||
     typeof row.name !== "string" ||
     typeof row.email !== "string" ||
     typeof row.open_id !== "string" ||
-    !["owner", "admin", "moderator", "analyst"].includes(String(row.role)) ||
-    !["active", "revoked"].includes(String(row.status))
-  )
+    !isAdminRole(row.role) ||
+    !statuses.includes(String(row.status))
+  ) {
     return null;
+  }
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     openId: row.open_id,
-    role: row.role as AdminOperatorRecord["role"],
-    status: row.status as AdminOperatorRecord["status"],
-    lastActiveAt: row.last_active_at as Date | string | null,
+    role: row.role,
+    status: options.activeOnly
+      ? "active"
+      : (row.status as AdminOperatorRecord["status"]),
+    lastActiveAt: options.activeOnly
+      ? null
+      : (row.last_active_at as Date | string | null),
   };
 }
 
@@ -44,7 +52,7 @@ export async function findActiveOperator(
      LIMIT 1`,
     [openId]
   );
-  return result.rows[0] ? operatorFromRow(result.rows[0]) : null;
+  return result.rows[0] ? operatorRecordFromRow(result.rows[0]) : null;
 }
 
 export async function createDurableAdminSession(
@@ -90,7 +98,7 @@ export async function findDurableAdminSession(
     [input.fingerprint, input.openId, input.appId, input.now]
   );
   const row = result.rows[0];
-  const operator = row ? operatorFromRow(row) : null;
+  const operator = row ? operatorRecordFromRow(row) : null;
   if (
     !operator ||
     !(row?.expires_at instanceof Date || typeof row?.expires_at === "string")

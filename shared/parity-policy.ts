@@ -1,7 +1,7 @@
-import type { AdminRole } from "./admin";
+import { ADMIN_ROLES, type AdminRole } from "./admin";
 import type { MobileTable, NativeAction, TablePolicy } from "./parity";
 
-const ALL_ROLES: AdminRole[] = ["owner", "admin", "moderator", "analyst"];
+const ALL_ROLES: AdminRole[] = [...ADMIN_ROLES];
 const OPERATORS: AdminRole[] = ["owner", "admin", "moderator"];
 const OWNERS_AND_ADMINS: AdminRole[] = ["owner", "admin"];
 

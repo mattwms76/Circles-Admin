@@ -32,7 +32,7 @@ import {
   type NativeResult,
   type SourceParityStatus,
 } from "@shared/parity";
-import type { AdminRole } from "@shared/admin";
+import { isAdminRole } from "@shared/admin";
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import {
   NATIVE_ACTION_SIGNATURES,
@@ -57,14 +57,6 @@ import type {
 
 type Row = Record<string, unknown>;
 
-function isAdminRole(value: unknown): value is AdminRole {
-  return (
-    value === "owner" ||
-    value === "admin" ||
-    value === "moderator" ||
-    value === "analyst"
-  );
-}
 type SourceRole = "user" | "admin" | null;
 type LiveReader = {
   operatorRole: AdminIdentity["role"];
@@ -339,7 +331,7 @@ async function requireLiveReader(
       "Administrative session is no longer authorized"
     );
   const operatorRole = String(row.operator_role);
-  if (!["owner", "admin", "moderator", "analyst"].includes(operatorRole)) {
+  if (!isAdminRole(operatorRole)) {
     throw new AdminServiceError(
       403,
       "Administrative session is no longer authorized"

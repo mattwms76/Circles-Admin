@@ -1,4 +1,9 @@
-import type { AdminAction, AdminRole, PlatformSettings } from "@shared/admin";
+import {
+  ADMIN_ROLES,
+  type AdminAction,
+  type AdminRole,
+  type PlatformSettings,
+} from "@shared/admin";
 import type { ParsedActionRequest } from "./types";
 
 export class AdminValidationError extends Error {
@@ -11,7 +16,7 @@ export class AdminValidationError extends Error {
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ENTITY_ID = /^[1-9][0-9]{0,9}$/;
-const ROLES: readonly AdminRole[] = ["owner", "admin", "moderator", "analyst"];
+const ROLES = ADMIN_ROLES;
 
 function record(
   value: unknown,
