@@ -43,7 +43,7 @@ All commands were run locally without a deployment database, real account, provi
 ```bash
 # Credential-stripped focused unit tests and TypeScript validation
 for key in $(compgen -e); do
-  [[ "$key" =~ DATABASE|SUPABASE|JWT|OPENAI|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]] && unset "$key"
+  [[ "$key" =~ DATABASE|SUPABASE|JWT|AI_|PROJECT_ID|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]] && unset "$key"
 done
 pnpm exec vitest run server/admin/runtime-boundary.test.ts server/admin/parity-capabilities.test.ts
 pnpm exec tsc --noEmit

@@ -8,12 +8,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="${POSTGRES_BIN:-/usr/lib/postgresql/17/bin}"
 
 while IFS= read -r KEY; do
-  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|OPENAI|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
+  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|AI_|PROJECT_ID|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
     unset "$KEY"
   fi
 done < <(compgen -e)
 export VITE_APP_ID="circles-admin-rehearsal"
-export MANUS_PROJECT_ID="circles-admin-rehearsal"
 
 for program in postgres initdb pg_ctl psql; do
   [[ -x "$BIN/$program" ]] || { echo "Missing PostgreSQL 17 $program at $BIN" >&2; exit 64; }

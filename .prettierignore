@@ -26,9 +26,12 @@ pnpm-lock.yaml
 # Environment files
 .env*
 
-# IDE files
+# Editor metadata
 .vscode/
 .idea/
+.claude/
+.lovable/
+.bolt/
 
 # OS files
 .DS_Store

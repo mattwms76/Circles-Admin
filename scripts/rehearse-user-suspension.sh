@@ -11,12 +11,11 @@ BIN="${POSTGRES_BIN:-/usr/lib/postgresql/17/bin}"
 APPROVED_BUNDLE_SHA256="db5ba7c69e8b4e403359c8721c2aa7791e0b79c21245d82d2fae37855c5a44e5"
 
 while IFS= read -r KEY; do
-  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|OPENAI|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
+  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|AI_|PROJECT_ID|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
     unset "$KEY"
   fi
 done < <(compgen -e)
 export VITE_APP_ID="circles-admin-rehearsal"
-export MANUS_PROJECT_ID="circles-admin-rehearsal"
 
 for program in postgres initdb pg_ctl psql; do
   [[ -x "$BIN/$program" ]] || { echo "Missing PostgreSQL 17 $program at $BIN" >&2; exit 64; }

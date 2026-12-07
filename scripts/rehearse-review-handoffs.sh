@@ -9,12 +9,11 @@ BIN="${POSTGRES_BIN:-/usr/lib/postgresql/17/bin}"
 
 [[ "$#" == "0" ]] || { echo "This runner creates its own synthetic cluster and accepts no target/DSN arguments" >&2; exit 64; }
 while IFS= read -r KEY; do
-  if [[ "$KEY" =~ ^PG|DATABASE|SUPABASE|JWT|OPENAI|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS|PASSWORD|CREDENTIAL|SIGNING|PROVIDER|SESSION|COOKIE|APP_ID|PROJECT_ID|^ADMIN_|^REHEARSAL_ ]]; then
+  if [[ "$KEY" =~ ^PG|DATABASE|SUPABASE|JWT|AI_|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS|PASSWORD|CREDENTIAL|SIGNING|PROVIDER|SESSION|COOKIE|APP_ID|PROJECT_ID|^ADMIN_|^REHEARSAL_ ]]; then
     unset "$KEY"
   fi
 done < <(compgen -e)
 export VITE_APP_ID="circles-admin-rehearsal"
-export MANUS_PROJECT_ID="circles-admin-rehearsal"
 
 for program in postgres initdb pg_ctl psql; do
   [[ -x "$BIN/$program" ]] || { echo "Missing PostgreSQL 17 $program at $BIN" >&2; exit 64; }

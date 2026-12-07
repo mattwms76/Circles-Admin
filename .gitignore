@@ -14,12 +14,29 @@ build/
 .env.test.local
 .env.production.local
 
-# IDE and editor files
+# Editor metadata
 .vscode/
 .idea/
+.fleet/
+.zed/
+.devcontainer/
+*.code-workspace
 *.swp
 *.swo
 *~
+
+# Other assistant instruction files
+CLAUDE.md
+.claude/
+AGENTS.md
+GEMINI.md
+.github/copilot-instructions.md
+.windsurfrules
+.aider*
+.clinerules
+.lovable/
+.bolt/
+.replit-agent
 
 # OS generated files
 .DS_Store

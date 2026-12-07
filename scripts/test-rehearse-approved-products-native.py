@@ -52,7 +52,7 @@ class ApprovedNativeSafety(unittest.TestCase):
 
     def test_environment_is_allowlisted(self):
         env = runner.source.clean_environment()
-        for key in ('CIRCLES_ADMIN_DATABASE_URL', 'DATABASE_URL', 'SUPABASE_MANAGEMENT_PAT', 'OPENAI_API_KEY'):
+        for key in ('CIRCLES_ADMIN_DATABASE_URL', 'DATABASE_URL', 'SUPABASE_MANAGEMENT_PAT', 'MODEL_AI_KEY'):
             self.assertNotIn(key, env)
         self.assertEqual(env['PGPASSFILE'], '/nonexistent/no-pgpass')
         self.assertEqual(env['PGSERVICEFILE'], '/dev/null')

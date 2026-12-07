@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parent.parent
 app = Path(args.app).resolve(strict=True)
 output = Path(args.output).resolve()
 output.mkdir(parents=True, exist_ok=True)
-env = {key: value for key, value in os.environ.items() if not re.search(r'DATABASE|DSN|SUPABASE|JWT|OAUTH|API_KEY|SECRET|TOKEN|STRIPE|AWS|OPENAI', key, re.I)}
+env = {key: value for key, value in os.environ.items() if not re.search(r'DATABASE|DSN|SUPABASE|JWT|OAUTH|API_KEY|SECRET|TOKEN|STRIPE|AWS|AI_|PROJECT_ID', key, re.I)}
 env['CI'] = '1'
 result_file = output / 'source-contract.log'
 with result_file.open('w') as stream:

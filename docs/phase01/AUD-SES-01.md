@@ -41,7 +41,7 @@ pnpm exec prettier --write server/admin/audit-export.ts server/admin/audit-expor
 git diff --check -- server/admin/audit-export.ts server/admin/audit-export.test.ts scripts/rehearse-audit-asof.ts
 env -u DATABASE_URL -u CIRCLES_ADMIN_DATABASE_URL -u SUPABASE_URL \
   -u SUPABASE_ANON_KEY -u SUPABASE_PUBLISHABLE_KEY -u CIRCLES_ADMIN_SESSION_SECRET \
-  -u OPENAI_API_KEY -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
+  -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
   pnpm exec vitest run server/admin/audit-export.test.ts
 ```
 

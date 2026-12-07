@@ -56,7 +56,7 @@ if args.stage == 'after':
     audit.write_text(content)
 
 clean_environment = {key: value for key, value in os.environ.items()
-                     if not re.search(r'DATABASE|DSN|SUPABASE|JWT|OAUTH|API_KEY|SECRET|TOKEN|STRIPE|AWS|OPENAI', key, re.I)}
+                     if not re.search(r'DATABASE|DSN|SUPABASE|JWT|OAUTH|API_KEY|SECRET|TOKEN|STRIPE|AWS|AI_|PROJECT_ID', key, re.I)}
 clean_environment['CI'] = '1'
 commands = [
     ('saved-readiness-and-whitespace', ['pnpm', 'exec', 'vitest', 'run', str(saved)]),

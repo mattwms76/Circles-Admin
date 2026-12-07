@@ -10,7 +10,7 @@ PORT="${RUNTIME_BOUNDARY_PORT:-55479}"
 PRECHECK="$ROOT/integration/circles-admin-runtime-preflight.sql"
 
 while IFS= read -r KEY; do
-  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|OPENAI|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
+  if [[ "$KEY" =~ DATABASE|SUPABASE|JWT|AI_|PROJECT_ID|API_KEY|OAUTH|SECRET|TOKEN|STRIPE|AWS ]]; then
     unset "$KEY"
   fi
 done < <(compgen -e)

@@ -16,7 +16,7 @@ class CentralHttpSafety(unittest.TestCase):
         env = runner.source.clean_environment()
         self.assertNotIn('CIRCLES_ADMIN_DATABASE_URL', env)
         self.assertNotIn('SUPABASE_MANAGEMENT_PAT', env)
-        self.assertNotIn('OPENAI_API_KEY', env)
+        self.assertNotIn('MODEL_AI_KEY', env)
         self.assertEqual(env['PGSERVICEFILE'], '/dev/null')
 
     def test_runner_has_no_remote_database_input(self):
