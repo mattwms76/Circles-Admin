@@ -4,6 +4,13 @@ A standalone React/TypeScript console for the Circles mobile app, with a separat
 
 **Author:** Grok.
 
+## How Grok is used
+
+The console does not call Grok. Sign-in, moderation, and native writes do not send operator or consumer data to a model. Grok appears only in captured source evidence and one unused public file:
+
+- The pinned schema fixture `fixtures/circles-source-b22afaf8-schema.sql` still records historical media paths under `/grok-storage/` and starter images on `files.grokcdn.com`. That same fixture rewrites those paths to `/media/` and sets any captured session with `auth_provider = 'grok'` to `email`. Live sessions use `email` or `supabase`.
+- `client/public/grok-routes.json` lists the same eleven page titles as the served manifest `client/public/circles-admin-routes.json`. Production checks request `/circles-admin-routes.json`. Nothing in the server or client reads the Grok-named copy.
+
 ## Setup and maintenance
 
 Use Node.js 22 and pinned pnpm 12.26.0:
