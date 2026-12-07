@@ -1,9 +1,11 @@
 // Author: Grok
+import { ATTENTION_HOURS } from "@shared/workflow/digest";
+
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
 
 /** A report older than this on the open queue is flagged for attention. */
-export const QUEUE_ATTENTION_MS = 72 * HOUR_MS;
+export const QUEUE_ATTENTION_MS = ATTENTION_HOURS * HOUR_MS;
 
 export const QUEUE_AGE_BUCKETS = [
   { key: "under-day", label: "Under 1 day", maxMs: DAY_MS },

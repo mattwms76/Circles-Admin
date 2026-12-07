@@ -97,6 +97,7 @@ import {
   presentedStepUpToken,
 } from "./step-up";
 import { verifySupabaseStepUpToken } from "./supabase-auth";
+import { registerWorkflowRoutes } from "./workflow/routes";
 
 function noStore(res: Response): Response {
   return res.set("Cache-Control", "no-store");
@@ -1088,6 +1089,25 @@ export function registerAdminRoutes(app: Express): void {
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
+  });
+
+  registerWorkflowRoutes(app, {
+    actorFor,
+    getPool: getAdminPool,
+    requestIsSafe: actionRequestIsSafe,
+    spendBudget: (req, res, actor) => {
+      const budget = actionLimiter.consume(actor.id);
+      if (budget.ok) return true;
+      emitBudgetRejectionAlert({
+        route: req.path,
+        actorOperatorId: actor.operatorId,
+        actorRole: actor.role,
+      });
+      rejectActionBudget(res, budget.retryAfterSeconds);
+      return false;
+    },
+    fail: (req, res, error) => errorResponse(req, noStore(res), error),
+    noStore,
   });
 
   app.get("/api/admin/readiness", async (req, res) => {

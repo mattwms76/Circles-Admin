@@ -270,6 +270,17 @@ export function buildPostureDigest(posture: SystemPosture): string {
   ].join("\n");
 }
 
+/**
+ * Sends already-built, aggregate-only text to the digest route. Returns whether a
+ * route was configured to receive it.
+ */
+export function sendDigestText(text: string): boolean {
+  const url = digestWebhookUrl();
+  if (!url) return false;
+  post(url, text);
+  return true;
+}
+
 /** Sends the digest now. Returns whether a route was configured to receive it. */
 export function sendPostureDigest(posture: SystemPosture): boolean {
   const url = digestWebhookUrl();
