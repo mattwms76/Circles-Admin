@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminAction } from "@shared/admin";
 
 /**

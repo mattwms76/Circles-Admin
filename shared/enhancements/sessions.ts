@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminRole } from "@shared/admin";
 
 /** Maximum number of provisioned operators returned by one team posture page. */

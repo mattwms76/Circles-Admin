@@ -1,3 +1,4 @@
+// Author: Grok
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import {

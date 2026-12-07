@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import type { AdminSnapshot } from "@shared/admin";
 import {

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Grok
 # Offline legacy executor-sealing rehearsal only. It creates disposable PostgreSQL 17
 # clusters on private Unix sockets, strips ambient credentials, and uses only
 # synthetic fixture rows.

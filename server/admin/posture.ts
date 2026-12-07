@@ -1,3 +1,4 @@
+// Author: Grok
 import type { Pool } from "pg";
 import { readFile } from "node:fs/promises";
 import { adminDatabaseStatus } from "../db";

@@ -1,3 +1,4 @@
+// Author: Grok
 import express, { type Express } from "express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";

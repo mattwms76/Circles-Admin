@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminSnapshot } from "@shared/admin";
 import type { MobileTable, NativeAction } from "@shared/parity";
 import type { ActionReviewSummary } from "@/admin/ui";

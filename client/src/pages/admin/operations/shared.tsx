@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import { ChevronLeft, ChevronRight, FileText, Search } from "lucide-react";
 import type { AdminAction, AdminReport, AdminSnapshot } from "@shared/admin";

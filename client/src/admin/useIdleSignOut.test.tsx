@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// Author: Grok
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useIdleSignOut } from "./useIdleSignOut";

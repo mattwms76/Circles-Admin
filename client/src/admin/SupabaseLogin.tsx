@@ -1,3 +1,4 @@
+// Author: Grok
 import React, { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { LockKeyhole, Loader2, ShieldCheck } from "lucide-react";

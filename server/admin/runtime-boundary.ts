@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminQueryClient } from "./types";
 
 type Row = Record<string, unknown>;

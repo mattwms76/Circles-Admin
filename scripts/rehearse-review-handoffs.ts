@@ -1,3 +1,4 @@
+// Author: Grok
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";

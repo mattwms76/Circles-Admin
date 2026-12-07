@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Pure owned-path safety checks; actual failure cleanup is a separate rehearsal."""
 import importlib.util
 from pathlib import Path

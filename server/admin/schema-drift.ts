@@ -1,3 +1,4 @@
+// Author: Grok
 import {
   MAX_SCHEMA_DRIFT_DIAGNOSTICS,
   type DecoratedSourceParityStatus,

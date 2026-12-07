@@ -1,3 +1,4 @@
+// Author: Grok
 import { changesToday, summariseChanges } from "./today-changes";
 import * as React from "react";
 import { EmptyState } from "@/admin/ui";

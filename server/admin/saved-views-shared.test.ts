@@ -1,3 +1,4 @@
+// Author: Grok
 import { describe, expect, it } from "vitest";
 import {
   SAVED_VIEW_OPERATOR_SETTING,

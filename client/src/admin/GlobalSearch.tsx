@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight, Search } from "lucide-react";

@@ -1,3 +1,4 @@
+// Author: Grok
 import type { NativeAction } from "./parity";
 
 /** These native operations always require a fresh, same-operator MFA token. */

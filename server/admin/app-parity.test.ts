@@ -1,3 +1,4 @@
+// Author: Grok
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import inventory from "../../shared/app-capabilities.generated.json";

@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AuditEntry } from "@shared/admin";
 
 /**

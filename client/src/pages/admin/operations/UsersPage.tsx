@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import { CircleOff, Eye, RefreshCcw, ShieldCheck } from "lucide-react";
 import type { AdminUser } from "@shared/admin";

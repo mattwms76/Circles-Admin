@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Compare selected catalog definitions only. No SQL, network or application rows."""
 import argparse
 from collections import Counter

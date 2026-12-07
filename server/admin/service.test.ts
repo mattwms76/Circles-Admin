@@ -1,3 +1,4 @@
+// Author: Grok
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlatformSettings } from "@shared/admin";

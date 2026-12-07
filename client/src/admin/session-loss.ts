@@ -1,3 +1,4 @@
+// Author: Grok
 import { STEP_UP_MESSAGES } from "@shared/const";
 
 const sessionExpiredListeners = new Set<() => void>();

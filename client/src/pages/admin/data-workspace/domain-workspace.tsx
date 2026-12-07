@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import type { AdminRole } from "@shared/admin";
 import type { DataPage, MobileTable, TablePolicy } from "@shared/parity";

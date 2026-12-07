@@ -1,3 +1,4 @@
+// Author: Grok
 import { describe, expect, it } from "vitest";
 import { applyDemoAction, createDemo } from "../client/src/admin/demo";
 import { canAct } from "../shared/admin";

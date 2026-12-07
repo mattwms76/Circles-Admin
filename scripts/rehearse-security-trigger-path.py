@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Rehearse the prepared trigger search-path hardening on isolated PostgreSQL 17 only.
 
 This wrapper never accepts a DSN or connects to a live service. It verifies the approved

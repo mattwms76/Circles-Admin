@@ -1,3 +1,4 @@
+// Author: Grok
 import type { MobileTable, SourceParityStatus } from "../parity";
 import type { AppParitySummary } from "../app-parity";
 

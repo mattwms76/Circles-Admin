@@ -1,3 +1,4 @@
+// Author: Grok
 import type { Pool } from "pg";
 
 type Row = Record<string, unknown>;

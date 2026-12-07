@@ -1,3 +1,4 @@
+// Author: Grok
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Finite all-scope source checks; never contacts a production database or provider."""
 import json
 import os

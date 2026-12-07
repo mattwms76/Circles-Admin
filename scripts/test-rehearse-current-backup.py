@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Focused runner safety tests; fake tools/owned temp paths, no credentials or DB."""
 import importlib.util
 import json

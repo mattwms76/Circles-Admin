@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminOperator, AdminRole, AuditEntry } from "@shared/admin";
 import { ENV } from "../_core/env";
 import { AdminServiceError } from "./service";

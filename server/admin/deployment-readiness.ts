@@ -1,3 +1,4 @@
+// Author: Grok
 import type { Express } from "express";
 import { getAdminPool } from "../db";
 import { getAdminConfigurationStatus } from "./config";

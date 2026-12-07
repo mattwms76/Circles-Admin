@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminRole } from "../admin";
 import { MOBILE_SCHEMA, type MobileTable, type TablePolicy } from "../parity";
 import { TABLE_POLICIES } from "../parity-policy";

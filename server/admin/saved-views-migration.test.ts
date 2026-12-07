@@ -1,3 +1,4 @@
+// Author: Grok
 // Drift guard, not the proof. The behaviour of this migration is executed by
 // scripts/rehearse-admin-audit.ts (run by `pnpm check:db`). This file stays only so that main's
 // unit gate notices if the SQL text changes before the database gate runs in CI. Delete it once

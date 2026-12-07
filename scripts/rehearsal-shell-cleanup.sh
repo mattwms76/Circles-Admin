@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Grok
 # Shared only by disposable, local shell DB rehearsals. Never accepts an existing
 # cluster: callers register their own mktemp directory before running initdb.
 

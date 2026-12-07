@@ -1,3 +1,4 @@
+// Author: Grok
 import {
   normalizedBoolean as enabled,
   normalizedWhitespace as normalized,

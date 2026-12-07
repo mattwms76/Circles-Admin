@@ -1,3 +1,4 @@
+// Author: Grok
 import type { CookieOptions, Request } from "express";
 
 export function getSessionCookieOptions(_req: Request): CookieOptions {

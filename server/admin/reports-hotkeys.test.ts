@@ -1,3 +1,4 @@
+// Author: Grok
 import { describe, expect, it } from "vitest";
 import {
   REPORT_HOTKEY_HELP,

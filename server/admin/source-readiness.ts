@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminTransactionalPool } from "./types";
 
 /** Structural readiness is intentionally short-lived and per pool. It never

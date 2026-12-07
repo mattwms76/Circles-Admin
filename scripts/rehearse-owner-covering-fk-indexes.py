@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Rehearse prepared 008/009 only in a disposable local PostgreSQL 17 fixture.
 
 This accepts no DSN and forwards no database, provider, token, or deployment environment. It

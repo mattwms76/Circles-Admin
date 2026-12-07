@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """G09 finite owned PG17.11 drill. No DSN, credential or remote inputs."""
 import argparse
 import importlib.util

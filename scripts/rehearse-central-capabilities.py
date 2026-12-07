@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Finite current-FORCE49 binding and central capability integration, no DSN input."""
 import argparse, importlib.util, json, os, re, signal, subprocess
 from pathlib import Path

@@ -1,3 +1,4 @@
+// Author: Grok
 export interface ShutdownServer {
   close(callback: (error?: Error) => void): void;
 }

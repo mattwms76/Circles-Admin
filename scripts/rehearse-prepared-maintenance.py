@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Isolated synthetic PostgreSQL rehearsal. Never accepts a deployment DSN."""
 import argparse
 import hashlib

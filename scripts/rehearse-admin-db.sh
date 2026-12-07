@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Grok
 # Single finite PostgreSQL17 inventory; every item owns its private synthetic cluster.
 # Separate from check:all/test:all because it needs PG17 binaries. Never accepts a DSN.
 set -euo pipefail

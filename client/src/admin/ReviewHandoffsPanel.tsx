@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { AdminSnapshot } from "@shared/admin";

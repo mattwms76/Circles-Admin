@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminOperator, AdminSnapshot } from "@shared/admin";
 
 /** Explanatory UI only; existing can() and server checks remain authoritative. */

@@ -1,3 +1,4 @@
+// Author: Grok
 import { randomUUID, createHash } from "node:crypto";
 
 function stableJson(value: unknown): string {

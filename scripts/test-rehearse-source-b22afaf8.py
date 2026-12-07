@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Focused runner tests. Cleanup mocks are NOT SQL/native proof.
 
 Actual PG SQL/fixture replay and injected finite failure drills are separate CLI

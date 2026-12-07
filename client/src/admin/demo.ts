@@ -1,3 +1,4 @@
+// Author: Grok
 import {
   canAct,
   type AdminAction,

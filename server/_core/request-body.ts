@@ -1,3 +1,4 @@
+// Author: Grok
 import express, { type Express, type ErrorRequestHandler } from "express";
 
 /** Never log parser errors or echo a rejected attacker-controlled body. */

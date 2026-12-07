@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Fail-closed offline triage for saved PostgreSQL index metadata.
 
 This program accepts only a bounded JSON export already saved to disk.  It has

@@ -1,3 +1,4 @@
+// Author: Grok
 export type AdminRole = "owner" | "admin" | "moderator" | "analyst";
 
 /** Every console role, in the order used by filters and policy lists. */

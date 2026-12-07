@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminRole } from "./admin";
 
 export const RETAINED_METRICS_VERSION = 1 as const;

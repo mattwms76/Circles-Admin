@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AdminReport, AdminSnapshot } from "@shared/admin";
 
 export type OverviewAttention =

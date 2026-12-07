@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Grok
 # CI toolchain setup ONLY, never a database/service installer. Uses official source bytes.
 set -euo pipefail
 VERSION=17.11

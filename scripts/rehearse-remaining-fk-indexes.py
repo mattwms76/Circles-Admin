@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Rehearse prepared 005 only in a disposable local PostgreSQL fixture.
 
 This script rejects deployment DSNs by accepting no DSN argument and running with a

@@ -1,3 +1,4 @@
+// Author: Grok
 import { describe, expect, it } from "vitest";
 import { findDurableAdminSession, fingerprintSessionId } from "./store";
 import type { AdminQueryClient, QueryResult } from "./types";

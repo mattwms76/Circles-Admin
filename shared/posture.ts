@@ -1,3 +1,4 @@
+// Author: Grok
 /**
  * System posture: four binary signals answering "is anything wrong right now".
  *

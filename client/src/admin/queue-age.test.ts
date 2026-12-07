@@ -1,3 +1,4 @@
+// Author: Grok
 import { describe, expect, it } from "vitest";
 import {
   QUEUE_ATTENTION_MS,

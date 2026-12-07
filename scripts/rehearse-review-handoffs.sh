@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Author: Grok
 set -euo pipefail
 # Runs only the review-handoff rehearsal against a disposable PostgreSQL 17
 # cluster with no TCP listener. It applies the same installers, in the same

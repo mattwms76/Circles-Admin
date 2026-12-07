@@ -1,3 +1,4 @@
+// Author: Grok
 import assert from "node:assert/strict";
 import { Pool } from "pg";
 const socket = process.env.REHEARSAL_SOCKET;

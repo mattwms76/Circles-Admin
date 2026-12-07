@@ -1,3 +1,4 @@
+// Author: Grok
 import { Pool } from "pg";
 import type { LegacyUser } from "./legacy-user";
 import {

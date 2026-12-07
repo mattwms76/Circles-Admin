@@ -1,3 +1,4 @@
+// Author: Grok
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { ADMIN_ROLES } from "../../shared/admin";

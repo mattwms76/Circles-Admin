@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Focused pure safety tests; does not create any PostgreSQL cluster."""
 import importlib.util
 from pathlib import Path

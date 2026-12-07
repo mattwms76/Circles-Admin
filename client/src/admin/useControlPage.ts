@@ -1,3 +1,4 @@
+// Author: Grok
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAdminRole, type AdminActor, type AdminRole } from "@shared/admin";
 import { errorMessage, isAbortError } from "./request-errors";

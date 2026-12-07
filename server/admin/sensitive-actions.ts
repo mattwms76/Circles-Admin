@@ -1,3 +1,4 @@
+// Author: Grok
 /**
  * Alerting on sensitive administrative actions.
  *

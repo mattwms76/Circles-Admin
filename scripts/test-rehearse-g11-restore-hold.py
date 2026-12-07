@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """G11 harness safety tests; cleanup failure injections are explicitly mocks."""
 import importlib.util
 import io

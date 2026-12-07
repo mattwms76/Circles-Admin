@@ -1,3 +1,4 @@
+// Author: Grok
 import { describe, expect, it } from "vitest";
 import type { DataPage } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";

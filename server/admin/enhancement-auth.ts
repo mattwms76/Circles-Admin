@@ -1,3 +1,4 @@
+// Author: Grok
 import { isAdminRole, type AdminRole } from "@shared/admin";
 import type {
   AdminIdentity,

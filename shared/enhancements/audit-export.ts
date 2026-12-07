@@ -1,3 +1,4 @@
+// Author: Grok
 import type { AuditEntry } from "@shared/admin";
 
 /** A review interval is always UTC, start-inclusive and end-exclusive. */

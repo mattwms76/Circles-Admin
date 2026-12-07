@@ -134,7 +134,7 @@ These are different roles, commands or restrictive defenses—not duplicates to 
 
 ### Dependencies and expected benefit
 
-The source review found no literal target-name dependency requiring an application classifier/fixture/manifest change for these exact twelve removals. The app policy comparator preserves captured ordinary policies and permits dedicated admin additions (`server/admin/parity-service.ts:1512–1545`). Do not alter unrelated source-denial or optional handoff assertions.
+The source review found no literal target-name dependency requiring an application classifier/fixture/manifest change for these exact twelve removals. The app policy comparator preserves captured ordinary policies and permits dedicated admin additions (`server/admin/parity-service.ts:1513–1545`). Do not alter unrelated source-denial or optional handoff assertions.
 
 The **historical audit expectation** is still 69 approved additions and 96 source policies. A future approved ten-source-policy removal would produce 86 source policies; an explicit successor expectation/receipt must recognize that delta rather than silently modifying the original approval history. Removing the two audit duplicates would change the observed admin policy count from 28 to 26. These are proposed post-change counts only, not current database state.
 

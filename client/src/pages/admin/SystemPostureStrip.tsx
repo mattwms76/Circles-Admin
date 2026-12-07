@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import { Link } from "wouter";
 import type { SystemPosture } from "@shared/posture";

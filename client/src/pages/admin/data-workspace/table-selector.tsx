@@ -1,3 +1,4 @@
+// Author: Grok
 import * as React from "react";
 import type { MobileTable, SourceParityStatus } from "@shared/parity";
 import { Badge } from "@/admin/ui";
