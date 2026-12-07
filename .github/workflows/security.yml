@@ -31,7 +31,7 @@ jobs:
           node-version: 22.14.0
 
       - name: Enable the package-manager version declared by the repository
-        run: corepack enable && corepack prepare pnpm@12.25.1 --activate
+        run: corepack enable && corepack prepare pnpm@12.26.0 --activate
 
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
@@ -194,7 +194,7 @@ jobs:
 
       - name: Enable declared package manager and install locked dependencies
         run: |
-          corepack enable && corepack prepare pnpm@12.25.1 --activate
+          corepack enable && corepack prepare pnpm@12.26.0 --activate
           env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 CI=true pnpm install --frozen-lockfile
 
       - name: Build checksum-verified official PostgreSQL 17.11 tools

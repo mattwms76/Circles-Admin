@@ -4,7 +4,7 @@ A standalone React/TypeScript console for the Circles mobile app, with a separat
 
 ## Setup and maintenance
 
-Use Node.js 22 and pinned pnpm 12.25.1:
+Use Node.js 22 and pinned pnpm 12.26.0:
 
 ```bash
 pnpm install --frozen-lockfile
