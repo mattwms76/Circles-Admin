@@ -23,6 +23,6 @@ Use current source checks (`pnpm check:all`, `pnpm test:all`, `pnpm format:check
 
 ## Historical evidence and prepared SQL
 
-Dated cleanup, merge, release, audit and installation reports describe the source and boundaries of their original runs. They are retained as evidence, not refreshed certification. In particular, the [27 October cleanup](codebase-cleanup-20261027.md), [Cursor merge](cursor-admin-merge-20261027.md) and [installation receipt](approved-admin-installation-20261027.md) must not be read as acceptance of the current worktree or installer bytes.
+Dated cleanup, merge, release, audit and installation reports describe the source and boundaries of their original runs. They are retained as evidence, not refreshed certification. In particular, the [27 October cleanup](codebase-cleanup-20261027.md) and [installation receipt](approved-admin-installation-20261027.md) must not be read as acceptance of the current worktree or installer bytes.
 
 Captured JSON/schema inventories and files under [`integration/`](../integration/) retain their provenance and exact bytes. Prepared SQL is not an automatic migration; imported applied statements are not instructions to replay them. Keep the historical installer-hash discrepancy and the removal-hold schema/restoration-replay gates explicit. Follow the current production runbooks and obtain the required owner approval before any live operation.

@@ -1,6 +1,6 @@
 # Circles database migration drafts — prepared only
 
-**Status: generated and locally rehearsed; these three files were not executed.** They are successor artifacts, not registered app/ORM migration numbers or deployment instructions. **Branch-reported historical installation record:** the incoming Cursor branch reports later migrations under different names covering related search-path, policy, and child-index outcomes, and a current 74-index source model. This merge did not query a provider, verify that record, or install anything. Do not run these drafts or use them as a runner input.
+**Status: generated and locally rehearsed; these three files were not executed.** They are successor artifacts, not registered app/ORM migration numbers or deployment instructions. **Branch-reported historical installation record:** an incoming external branch reports later migrations under different names covering related search-path, policy, and child-index outcomes, and a current 74-index source model. This merge did not query a provider, verify that record, or install anything. Do not run these drafts or use them as a runner input.
 
 ## Files and intended changes
 

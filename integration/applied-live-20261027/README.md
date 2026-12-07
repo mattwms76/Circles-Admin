@@ -2,7 +2,7 @@
 
 Historical copies of statements already recorded in `supabase_migrations.schema_migrations` for project `vvclcsqletcxzoaayqzq`. They are not a runner input. Do not execute them again.
 
-**Provenance:** these statements and installation claims were imported from `cursor/admin-panel-fixes-df17` at `909a0cf7f7534e9646d0ea320d17045efa2ea671`. The admin source merge did not query the live catalog, independently verify that history, execute these files, or authorize future execution. Preserve them as branch-reported historical evidence, not a current operational attestation.
+**Provenance:** these statements and installation claims were imported from an external branch at `909a0cf7f7534e9646d0ea320d17045efa2ea671`. The admin source merge did not query the live catalog, independently verify that history, execute these files, or authorize future execution. Preserve them as branch-reported historical evidence, not a current operational attestation.
 
 Files in this directory are the saved copies. These later live names are recorded in history and are not copied here:
 

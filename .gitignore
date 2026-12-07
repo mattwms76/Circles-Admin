@@ -17,9 +17,29 @@ build/
 # IDE and editor files
 .vscode/
 .idea/
+.cursor/
+.cursorrules
+.cursorignore
+.fleet/
+.zed/
+.devcontainer/
+*.code-workspace
 *.swp
 *.swo
 *~
+
+# AI assistant files
+CLAUDE.md
+.claude/
+AGENTS.md
+GEMINI.md
+.github/copilot-instructions.md
+.windsurfrules
+.aider*
+.clinerules
+.lovable/
+.bolt/
+.replit-agent
 
 # OS generated files
 .DS_Store
