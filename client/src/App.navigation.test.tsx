@@ -36,6 +36,13 @@ vi.mock("@/admin/SupabaseLogin", () => ({
   default: () => <div>Synthetic sign-in unavailable</div>,
 }));
 
+const dataFetches = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(
+      ([url]) => !String(url).startsWith("/api/admin/workflow/")
+    );
+
 beforeEach(() => {
   const data = createDemo();
   data.connection.mode = "live";
@@ -64,7 +71,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  expect(fetch).not.toHaveBeenCalled();
+  expect(dataFetches()).toEqual([]);
   expect(admin.onAction).not.toHaveBeenCalled();
   cleanup();
   document

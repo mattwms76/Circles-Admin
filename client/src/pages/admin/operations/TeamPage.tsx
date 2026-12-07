@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import SessionControls from "@/admin/SessionControls";
+import { WorkflowTeamPanels } from "@/admin/workflow/WithWorkflow";
 import { useControlPage } from "@/admin/useControlPage";
 import { teamActionUnavailable } from "./team-action-availability";
 import {
@@ -678,6 +679,7 @@ export function TeamPage({
         data={data}
         team
       />
+      <WorkflowTeamPanels />
       <ConfirmDialog
         key={`${data.connection.mode}:${data.actor.operatorId ?? data.actor.id}:${data.actor.role}:${revokeId ?? "none"}`}
         open={Boolean(revokeOperator) && canRevoke}

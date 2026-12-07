@@ -40,6 +40,7 @@ import {
   type RetainedMetricsLoader,
 } from "./RetainedMetricsPanel";
 import { PlatformSafetyQueue } from "@/admin/platform-safety-queue";
+import { OnboardingChecklist } from "@/admin/workflow/OnboardingChecklist";
 import {
   overviewAttention,
   overviewReportAgeDays,
@@ -396,6 +397,7 @@ export default function Dashboard({
           </div>
           <span className="heading-date">{dateLabel}</span>
         </div>
+        {!analyticsOnly ? <OnboardingChecklist /> : null}
         {!analyticsOnly ? (
           <AttentionPanel attention={attention} now={now} />
         ) : null}
@@ -433,6 +435,7 @@ export default function Dashboard({
             <p>Demo summary totals are not loaded.</p>
           </div>
         </div>
+        {!analyticsOnly ? <OnboardingChecklist /> : null}
         {!analyticsOnly ? (
           <AttentionPanel attention={attention} now={now} />
         ) : null}
@@ -476,6 +479,7 @@ export default function Dashboard({
           </button>
         </div>
       </div>
+      {!analyticsOnly ? <OnboardingChecklist /> : null}
       {!analyticsOnly ? (
         <AttentionPanel attention={attention} now={now} />
       ) : null}

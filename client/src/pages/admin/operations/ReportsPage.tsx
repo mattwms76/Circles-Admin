@@ -12,6 +12,8 @@ import {
   type ReportSort,
 } from "./report-sort";
 import * as React from "react";
+import { ReportGroupsPanel } from "@/admin/workflow/ReportGroupsPanel";
+import { RecordWorkflow } from "@/admin/workflow/RecordWorkflow";
 import { Link } from "wouter";
 import {
   Check,
@@ -566,6 +568,15 @@ export function ReportsPage({
       ) : null}
       {filtered.length ? (
         <>
+          <ReportGroupsPanel
+            reports={filtered.map(report => ({
+              id: report.id,
+              targetType: "post",
+              targetId: report.postId,
+              createdAt: report.createdAt,
+              reason: report.reason,
+            }))}
+          />
           {selected.size > 0 ? (
             <div
               className="bulk-bar"
@@ -1008,6 +1019,7 @@ export function ReportsPage({
                 targetId={detail.id}
                 live={false}
               />
+              <RecordWorkflow kind="report" id={detail.id} />
               <DialogFooter>
                 <button
                   className="btn btn-secondary"
@@ -1028,6 +1040,13 @@ export function ReportsPage({
             onOpenChange={open => {
               if (!open && isCurrentDraft()) setDecision(null);
             }}
+            reasonKind={
+              decision === "remove"
+                ? "removal"
+                : decision === "dismissed"
+                  ? "dismissal"
+                  : undefined
+            }
             title={decisionCopy.title}
             description={`${reviewTarget}. Selected decision: ${decisionCopy.label}. ${decisionCopy.description}`}
             confirmLabel={decisionCopy.label}
@@ -1073,6 +1092,7 @@ export function ReportsPage({
             onOpenChange={open => {
               if (!open && isCurrentDraft()) setRestoreOpen(false);
             }}
+            reasonKind="restoration"
             title="Restore post"
             description={`Post ${currentPost?.id ?? ""}: restoring ends the hold and makes this post visible again exactly as before. The report decision is not changed.`}
             confirmLabel="Restore post"

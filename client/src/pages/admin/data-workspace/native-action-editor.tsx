@@ -7,6 +7,8 @@ import {
   type NativeAction,
 } from "@shared/parity";
 import { ConfirmDialog } from "@/admin/ui";
+import { ReasonPicker } from "@/admin/workflow/ReasonPicker";
+import type { ReasonKind } from "@shared/workflow/reasons";
 import { useNativeStepUpPending } from "@/admin/native-step-up";
 import {
   Dialog,
@@ -33,6 +35,13 @@ import {
   type NativeActionType,
   type Row,
 } from "./model";
+
+const REASON_FOR_ACTION: Partial<Record<string, ReasonKind>> = {
+  "post.takedown": "removal",
+  "post.restore": "restoration",
+  "user.suspend": "suspension",
+  "user.unsuspend": "restoration",
+};
 
 export interface NativeActionEditorProps {
   open: boolean;
@@ -589,6 +598,10 @@ function NativeActionDraft({
                       open, kept, and removed.
                     </span>
                   </label>
+                  <ReasonPicker
+                    kind={resolution === "remove" ? "removal" : "dismissal"}
+                    onPick={setModerationNote}
+                  />
                   <label className="field">
                     <span className="field-label">
                       Resolution note (optional)
@@ -671,6 +684,7 @@ function NativeActionDraft({
             title={`Confirm ${actionLabel(action).toLowerCase()}?`}
             description="Review the exact source target and proposed change below before recording the required audit reason."
             summary={review}
+            reasonKind={REASON_FOR_ACTION[action]}
             confirmLabel={nativeFinalLabel(proposedAction)}
             cancelLabel="Return to edit"
             reasonValue={auditReason}

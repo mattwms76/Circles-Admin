@@ -12,6 +12,7 @@
     "check:tests": "tsc --noEmit -p tsconfig.tests.json",
     "check:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "check:db": "bash scripts/rehearse-admin-db.sh",
+    "check:db:workflow": "bash scripts/rehearse-workflow-extensions.sh",
     "check:db:removal-hold": "python3 scripts/rehearse-removal-hold.py",
     "check:db:backup": "python3 scripts/rehearse-current-backup.py",
     "check:all": "pnpm check && pnpm check:tests && pnpm check:scripts",

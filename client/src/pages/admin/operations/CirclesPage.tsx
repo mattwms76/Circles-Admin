@@ -1,5 +1,6 @@
 // Author: Grok
 import * as React from "react";
+import { RecordWorkflow } from "@/admin/workflow/RecordWorkflow";
 import { Eye, Globe2, Lock, Pause, Play } from "lucide-react";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
 import type { AdminCircle } from "@shared/admin";
@@ -66,6 +67,7 @@ const CirclesPage = ({
           (category === "all" || circle.category === category) &&
           matches(
             `${search} ${query}`,
+            circle.id,
             circle.name,
             circle.description,
             circle.owner,
@@ -339,6 +341,7 @@ const CirclesPage = ({
               targetId={detail.id}
               live={data.connection.mode === "live"}
             />
+            <RecordWorkflow kind="circle" id={detail.id} />
           </>
         ) : null}
       </DetailDialog>

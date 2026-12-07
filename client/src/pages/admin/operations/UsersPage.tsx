@@ -1,5 +1,6 @@
 // Author: Grok
 import * as React from "react";
+import { RecordWorkflow } from "@/admin/workflow/RecordWorkflow";
 import { CircleOff, Eye, RefreshCcw, ShieldCheck } from "lucide-react";
 import type { AdminUser } from "@shared/admin";
 import { Avatar, Badge, ConfirmDialog, EmptyState } from "@/admin/ui";
@@ -87,6 +88,7 @@ export function UsersPage({
           (status === "all" || user.status === status) &&
           matches(
             `${search} ${query}`,
+            user.id,
             user.name,
             user.handle,
             user.email,
@@ -398,6 +400,7 @@ export function UsersPage({
               targetId={detail.id}
               live={data.connection.mode === "live"}
             />
+            <RecordWorkflow kind="user" id={detail.id} />
             {selfDetail ? (
               <p className="page-note">
                 You cannot change your own account from the administrator
@@ -457,6 +460,7 @@ export function UsersPage({
         ) : null}
       </DetailDialog>
       <ConfirmDialog
+        reasonKind={confirm?.activate ? "restoration" : "suspension"}
         open={Boolean(confirm)}
         onOpenChange={open => !open && setConfirm(null)}
         title={

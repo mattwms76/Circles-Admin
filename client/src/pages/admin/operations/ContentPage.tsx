@@ -1,5 +1,6 @@
 // Author: Grok
 import * as React from "react";
+import { RecordWorkflow } from "@/admin/workflow/RecordWorkflow";
 import {
   Eye,
   FileText,
@@ -335,6 +336,13 @@ const ContentPage = ({
               ) : null}
             </div>
             <div className="divider" />
+            <RecordWorkflow
+              kind="post"
+              id={detail.id}
+              text={detailHold?.state === "purged" ? "" : detail.text}
+              appealReviewable={detail.status === "removed"}
+            />
+            <div className="divider" />
             {detail.status === "published" || detailHold?.canRestore ? (
               <button
                 className={`btn ${detail.status === "published" ? "btn-danger" : "btn-primary"}`}
@@ -362,6 +370,9 @@ const ContentPage = ({
         ) : null}
       </DetailDialog>
       <ConfirmDialog
+        reasonKind={
+          confirmPost?.status === "published" ? "removal" : "restoration"
+        }
         open={Boolean(confirmPost)}
         onOpenChange={open => !open && setConfirmId(null)}
         title={

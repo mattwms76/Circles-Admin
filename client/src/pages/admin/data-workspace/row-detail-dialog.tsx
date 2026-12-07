@@ -16,6 +16,22 @@ import {
   type CapturedTable,
   type Row,
 } from "./model";
+import { RecordWorkflow } from "@/admin/workflow/RecordWorkflow";
+import { WatchlistFlags } from "@/admin/workflow/WatchlistFlags";
+
+/**
+ * Source tables whose records carry operator notes. A note is addressed by the
+ * record's own id, so each id space may appear only once: the reports page reads
+ * moderation cases, so those are the "report" a note attaches to.
+ */
+const NOTE_SUBJECTS: Partial<
+  Record<MobileTable, "user" | "circle" | "post" | "report">
+> = {
+  users: "user",
+  circles: "circle",
+  posts: "post",
+  moderationCases: "report",
+};
 
 /**
  * One source record, showing only the fields the source actually returned and
@@ -85,7 +101,45 @@ export function RowDetailDialog({
               })}
           </dl>
         ) : null}
+        {row ? (
+          <SourceRecordWorkflow
+            table={mobileTable}
+            row={row}
+            text={table.columns
+              .filter(
+                column =>
+                  fields.includes(column.name) &&
+                  !isPrivateColumn(mobileTable, column.name, policy)
+              )
+              .map(column => row[column.name])
+              .filter((value): value is string => typeof value === "string")
+              .join("\n")
+              .slice(0, 20_000)}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function SourceRecordWorkflow({
+  table,
+  row,
+  text,
+}: {
+  table: MobileTable;
+  row: Row;
+  text: string;
+}) {
+  const kind = NOTE_SUBJECTS[table];
+  const id = row.id === undefined || row.id === null ? "" : String(row.id);
+  if (!kind) return text ? <WatchlistFlags text={text} /> : null;
+  return (
+    <RecordWorkflow
+      kind={kind}
+      id={id}
+      text={text}
+      appealReviewable={table === "posts" && row.takenDown === true}
+    />
   );
 }

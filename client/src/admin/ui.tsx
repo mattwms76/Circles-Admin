@@ -9,6 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { ReasonKind } from "@shared/workflow/reasons";
+import { ReasonPicker } from "./workflow/ReasonPicker";
 
 export type BadgeTone = "green" | "coral" | "amber" | "neutral";
 
@@ -211,6 +213,8 @@ export interface ConfirmDialogProps {
   pending?: boolean;
   errorValue?: string;
   onErrorChange?: (error: string) => void;
+  /** Offers the saved reasons for this kind of decision; they only fill the box. */
+  reasonKind?: ReasonKind;
 }
 
 /** A modal confirmation that records a concise, auditable reason for high-impact operations. */
@@ -232,6 +236,7 @@ export function ConfirmDialog({
   pending = false,
   errorValue,
   onErrorChange,
+  reasonKind,
 }: ConfirmDialogProps) {
   const [localReason, setReason] = React.useState(initialReason);
   const reason = reasonValue ?? localReason;
@@ -296,6 +301,15 @@ export function ConfirmDialog({
         <DialogDescription id={reasonId}>{description}</DialogDescription>
       </DialogHeader>
       {summary ? <ActionReview summary={summary} /> : null}
+      {reasonKind && !blocked ? (
+        <ReasonPicker
+          kind={reasonKind}
+          onPick={body => {
+            setReason(body);
+            onReasonChange?.(body);
+          }}
+        />
+      ) : null}
       <div className="field">
         <label className="field-label" htmlFor={errorId}>
           Reason for this action

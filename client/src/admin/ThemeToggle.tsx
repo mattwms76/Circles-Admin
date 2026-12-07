@@ -2,6 +2,7 @@
 import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 
+export const THEME_TOGGLE_EVENT_NAME = "circles-admin:toggle-theme";
 export const ADMIN_THEME_STORAGE_KEY = "circles-admin-theme-v1";
 
 function readInitialDark(): boolean {
@@ -39,6 +40,12 @@ export function ThemeToggle() {
       // Ignore storage quota errors.
     }
   }, [dark]);
+
+  React.useEffect(() => {
+    const toggle = () => setDark(current => !current);
+    window.addEventListener(THEME_TOGGLE_EVENT_NAME, toggle);
+    return () => window.removeEventListener(THEME_TOGGLE_EVENT_NAME, toggle);
+  }, []);
 
   return (
     <button

@@ -4,6 +4,7 @@ import { Mail, Save } from "lucide-react";
 import type { PlatformSettings } from "@shared/admin";
 import { useNavigationBlocker } from "@/admin/navigation-guard";
 import { ActionError, PageHeader, PageProps, WriteNotice } from "./shared";
+import { WorkflowSettingsPanels } from "@/admin/workflow/WithWorkflow";
 
 const SettingsPage = ({
   data,
@@ -347,6 +348,7 @@ const SettingsPage = ({
           </div>
         </form>
       </section>
+      <WorkflowSettingsPanels />
     </>
   );
 };

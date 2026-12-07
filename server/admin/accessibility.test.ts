@@ -173,6 +173,8 @@ afterEach(() => {
   // The existing live logout seam mounts SessionControls, which makes this
   // read through the rejecting stub. No request is forwarded to a transport.
   for (const [url, init] of vi.mocked(fetch).mock.calls) {
+    // The operator workflow provider reads its own preferences and watchlist.
+    if (String(url).startsWith("/api/admin/workflow/")) continue;
     expect(url).toBe("/api/admin/sessions");
     expect(init?.method ?? "GET").toBe("GET");
   }

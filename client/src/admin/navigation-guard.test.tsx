@@ -26,6 +26,13 @@ vi.mock("@/pages/admin/DataWorkspace", () => ({
   default: () => <h2>Synthetic source workspace</h2>,
 }));
 
+const dataFetches = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(
+      ([url]) => !String(url).startsWith("/api/admin/workflow/")
+    );
+
 beforeEach(() => {
   window.history.replaceState({}, "", "/settings");
   admin = {
@@ -119,7 +126,7 @@ describe("Console guarded navigation", () => {
         `Record filter: ${target.name}`
       );
       expect(admin.onAction).not.toHaveBeenCalled();
-      expect(fetch).not.toHaveBeenCalled();
+      expect(dataFetches()).toEqual([]);
     }
   );
 
@@ -308,7 +315,7 @@ describe("Console guarded navigation", () => {
     await screen.findByRole("heading", { name: "Users" });
     expect(window.location.search).toBe("?record=42");
     expect(screen.getByText(/Record filter: 42/)).toBeTruthy();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(dataFetches()).toEqual([]);
   });
 
   it("cancels an old draft's pending navigation when the account owner changes", async () => {
@@ -375,7 +382,7 @@ describe("Console guarded navigation", () => {
     await screen.findByRole("heading", { name: "Synthetic source workspace" });
     expect(window.location.pathname).toBe("/users");
     expect(screen.queryByText(/Record filter:/)).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(dataFetches()).toEqual([]);
   });
 
   it("names the visible Account control descriptively, uses a decorative icon instead of initials, and retains connection dialog focus restoration", async () => {

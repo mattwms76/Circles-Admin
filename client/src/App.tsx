@@ -33,6 +33,8 @@ import {
   FlaskConical,
   Loader2,
   LockKeyhole,
+  Command,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import { useIdleSignOut } from "@/admin/useIdleSignOut";
@@ -57,6 +59,12 @@ import { useRetainedMetrics } from "@/admin/useRetainedMetrics";
 import { AccessibleNavigation } from "@/admin/AccessibleNavigation";
 import { GlobalSearch } from "@/admin/GlobalSearch";
 import { ThemeToggle } from "@/admin/ThemeToggle";
+import { WorkflowProvider } from "@/admin/workflow/WorkflowProvider";
+import {
+  OPEN_PALETTE_EVENT,
+  OPEN_PREFERENCES_EVENT,
+  WorkflowEffects,
+} from "@/admin/workflow/WorkflowEffects";
 import { WorkspaceDialogs } from "@/admin/WorkspaceDialogs";
 import {
   NavigationGuard,
@@ -305,7 +313,12 @@ function ConsoleWorkspace({
     event.preventDefault();
     go(target);
   };
-  return (
+  const goToPage = (target: PageKey, search?: string) =>
+    navigate(target === "overview" ? "/" : `/${target}`, () => {
+      setQuery("");
+      setRecordSearch(search ?? "");
+    });
+  const workspace = (
     <div className="admin-app">
       <AccessibleNavigation
         open={mobile}
@@ -382,6 +395,16 @@ function ConsoleWorkspace({
               <ArrowUpRight size={14} />
             </button>
           </div>
+          <button
+            type="button"
+            className="sidebar-help"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent(OPEN_PREFERENCES_EVENT))
+            }
+          >
+            <SlidersHorizontal size={17} />
+            My preferences
+          </button>
           <button
             className="sidebar-help"
             onClick={() => openDrawerDialog("help")}
@@ -465,6 +488,18 @@ function ConsoleWorkspace({
                 ? "Demo workspace"
                 : "Live workspace"}
               <ChevronDown size={12} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Open command palette"
+              aria-keyshortcuts="Control+/ Meta+/"
+              title="Command palette (Ctrl or Cmd + /)"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT))
+              }
+            >
+              <Command size={18} aria-hidden="true" />
             </button>
             <ThemeToggle />
             <button
@@ -849,6 +884,18 @@ function ConsoleWorkspace({
         onResetDemo={() => admin.resetDemo()}
       />
     </div>
+  );
+  return (
+    <WorkflowProvider data={data}>
+      <WorkflowEffects
+        page={page}
+        atRoot={location === "/"}
+        hasDeepLink={recordSearch !== "" || window.location.search !== ""}
+        onGo={goToPage}
+        onSignOut={() => void admin.logout().then(() => setConnection(false))}
+      />
+      {workspace}
+    </WorkflowProvider>
   );
 }
 export default function App() {

@@ -2,6 +2,8 @@
 import * as React from "react";
 import { api, AdminApiError } from "@/admin/useAdmin";
 import { formatQueueAge, summariseQueueAge } from "@/admin/queue-age";
+import { ReportGroupsPanel } from "@/admin/workflow/ReportGroupsPanel";
+import { useOptionalWorkflow } from "@/admin/workflow/WorkflowProvider";
 
 export type PlatformSafetyReport = {
   id: number;
@@ -133,6 +135,14 @@ function QueueAge({ createdAt, now }: { createdAt: string[]; now: number }) {
 export function PlatformSafetyQueue({ now }: { now?: number } = {}) {
   const [status, setStatus] =
     React.useState<PlatformSafetyReport["status"]>("open");
+  const workflow = useOptionalWorkflow();
+  const preferredQueue = workflow?.preferencesReady
+    ? workflow.preferences.defaultQueue
+    : null;
+  const choseStatus = React.useRef(false);
+  React.useEffect(() => {
+    if (preferredQueue && !choseStatus.current) setStatus(preferredQueue);
+  }, [preferredQueue]);
   const [cursor, setCursor] = React.useState<number | null>(null);
   const [cursors, setCursors] = React.useState<Array<number | null>>([null]);
   const [page, setPage] = React.useState<PlatformSafetyPage | null>(null);
@@ -176,6 +186,7 @@ export function PlatformSafetyQueue({ now }: { now?: number } = {}) {
   }, [status, cursor]);
 
   function selectStatus(next: PlatformSafetyReport["status"]) {
+    choseStatus.current = true;
     setStatus(next);
     setCursor(null);
     setCursors([null]);
@@ -231,6 +242,13 @@ export function PlatformSafetyQueue({ now }: { now?: number } = {}) {
             <QueueAge
               createdAt={page.items.map(item => item.createdAt)}
               now={now ?? Date.now()}
+            />
+          ) : null}
+          {page.items.length > 1 ? (
+            <ReportGroupsPanel
+              reports={page.items}
+              now={now}
+              noun="safety reports"
             />
           ) : null}
           {page.items.length === 0 ? (
