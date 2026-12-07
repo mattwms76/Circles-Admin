@@ -10,7 +10,8 @@
   border-radius: 8px;
   background: var(--status-danger-bg);
   color: var(--status-danger-text);
-  font-size: var(--text-14);}
+  font-size: var(--text-14);
+}
 
 /*
  * Row- and card-level triggers for destructive actions. They open a confirm
@@ -43,14 +44,16 @@
   color: var(--text-secondary);
 }
 .mobile-search-trigger:hover {
-  background: var(--interaction-hover);}
+  background: var(--interaction-hover);
+}
 
 /* Row selection checkboxes were 12px; 18px reads and hits reliably. */
 .checkbox-cell input,
 .select-cell input[type="checkbox"] {
   width: 18px;
   height: 18px;
-  accent-color: var(--primary);}
+  accent-color: var(--primary);
+}
 
 @media (max-width: 760px) {
   .mobile-search-trigger {

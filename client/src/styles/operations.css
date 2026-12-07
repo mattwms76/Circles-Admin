@@ -17,7 +17,8 @@
 .operations-header .eyebrow {
   margin-top: 0;
   font-size: var(--text-14);
-  color: var(--text-muted);}
+  color: var(--text-muted);
+}
 .operations-header h2 {
   font-size: var(--text-28);
   letter-spacing: -0.8px;
@@ -36,7 +37,8 @@
 }
 .summary-count {
   font-size: var(--text-14);
-  color: var(--text-secondary);}
+  color: var(--text-secondary);
+}
 .person-button {
   text-align: left;
   padding: 0;
@@ -52,7 +54,8 @@
 }
 .person > span:last-child small {
   font-size: var(--text-12);
-  color: var(--text-muted);}
+  color: var(--text-muted);
+}
 .person > span:last-child span {
   margin-top: 0;
 }
@@ -91,14 +94,16 @@
 .data-table td > small {
   display: block;
   font-size: var(--text-14);
-  color: var(--text-muted);  margin-top: 5px;
+  color: var(--text-muted);
+  margin-top: 5px;
 }
 .data-table .checkbox-cell {
   width: 35px;
   padding-right: 0;
 }
 .checkbox-cell input {
-  accent-color: var(--primary);  cursor: pointer;
+  accent-color: var(--primary);
+  cursor: pointer;
   width: 12px;
   height: 12px;
 }
@@ -108,7 +113,8 @@
 .verified {
   display: inline-flex;
   vertical-align: middle;
-  color: var(--status-success-text);  margin-left: 6px;
+  color: var(--status-success-text);
+  margin-left: 6px;
 }
 .circle-mark {
   width: 35px;
@@ -137,7 +143,8 @@
 .circle-hero p:nth-child(2) {
   font-size: var(--text-14);
   line-height: 1.8;
-  color: var(--text-secondary);  margin: 8px 0 12px;
+  color: var(--text-secondary);
+  margin: 8px 0 12px;
 }
 .circle-hero .badge {
   margin-right: 5px;
@@ -156,7 +163,8 @@
 }
 .detail-grid p {
   font-size: var(--text-14);
-  color: var(--text-secondary);  line-height: 1.8;
+  color: var(--text-secondary);
+  line-height: 1.8;
   margin-top: 6px;
 }
 .detail-grid {
@@ -164,7 +172,8 @@
 }
 .drawer h3 {
   font-size: var(--text-14);
-  color: var(--text-primary);}
+  color: var(--text-primary);
+}
 .card-grid.content-grid,
 .card-grid.live-grid {
   padding: 22px;
@@ -192,7 +201,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);}
+  color: var(--text-muted);
+}
 .content-card-body {
   padding: 17px;
   min-width: 0;
@@ -203,7 +213,8 @@
   align-items: center;
   justify-content: space-between;
   font-size: var(--text-14);
-  color: var(--text-secondary);  margin-bottom: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 13px;
   gap: 10px;
 }
 .content-meta > .person {
@@ -220,7 +231,8 @@
 .content-copy {
   font-size: var(--text-14);
   line-height: 1.9;
-  color: var(--text-secondary);  margin: 15px 0 18px;
+  color: var(--text-secondary);
+  margin: 15px 0 18px;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   line-clamp: 3;
@@ -245,7 +257,8 @@
 .content-card-body h3 {
   font-size: var(--text-16);
   margin: 18px 0 10px;
-  color: var(--text-primary);}
+  color: var(--text-primary);
+}
 .content-card-body > p.muted {
   font-size: var(--text-14);
   margin-top: 8px;
@@ -260,7 +273,8 @@
   align-items: center;
   background: var(--status-neutral-bg);
   color: var(--status-neutral-text);
-  font-size: var(--text-14);  padding: 4px 7px;
+  font-size: var(--text-14);
+  padding: 4px 7px;
   border-radius: 4px;
 }
 .report-link {
@@ -275,7 +289,8 @@
 }
 .report-link small {
   font-size: var(--text-14);
-  color: var(--text-muted);  margin-top: 5px;
+  color: var(--text-muted);
+  margin-top: 5px;
 }
 .report-summary {
   display: flex;
@@ -302,7 +317,8 @@
 .report-post > div > p {
   font-size: var(--text-14);
   line-height: 1.9;
-  color: var(--text-secondary);  margin-top: 15px;
+  color: var(--text-secondary);
+  margin-top: 15px;
   margin-bottom: 12px;
 }
 .report-post .person > span:last-child {
@@ -389,12 +405,14 @@
 }
 .permission-card {
   border: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);  border-radius: 7px;
+  background: var(--surface-subtle);
+  border-radius: 7px;
   padding: 14px;
 }
 .permission-card > p {
   font-size: var(--text-14);
-  color: var(--text-secondary);  margin-top: 10px;
+  color: var(--text-secondary);
+  margin-top: 10px;
   line-height: 1.8;
 }
 .form-grid {
@@ -414,7 +432,8 @@
   color: var(--status-danger-text);
   font-size: var(--text-14);
   margin: 10px 0;
-  background: var(--status-danger-bg);  border-radius: 6px;
+  background: var(--status-danger-bg);
+  border-radius: 6px;
   padding: 10px;
 }
 .settings-form {
@@ -441,7 +460,8 @@
 .input-with-icon > svg {
   position: absolute;
   left: 11px;
-  color: var(--text-secondary);}
+  color: var(--text-secondary);
+}
 .input-with-icon .input {
   padding-left: 35px;
 }
@@ -449,7 +469,8 @@
   position: absolute;
   right: 12px;
   font-size: var(--text-14);
-  color: var(--text-secondary);}
+  color: var(--text-secondary);
+}
 .toggle-list {
   display: flex;
   flex-direction: column;
@@ -475,7 +496,8 @@
 }
 .switch-field small {
   font-size: var(--text-14);
-  color: var(--text-muted);}
+  color: var(--text-muted);
+}
 .switch-field input {
   position: absolute;
   right: 0;
@@ -506,7 +528,8 @@
   transition: transform 0.18s;
 }
 .switch-field input:checked + span {
-  background: var(--primary);}
+  background: var(--primary);
+}
 .switch-field input:checked + span:before {
   transform: translateX(15px);
 }
@@ -527,7 +550,8 @@
 }
 .page-note-error {
   color: var(--status-danger-text);
-  background: var(--status-danger-bg);}
+  background: var(--status-danger-bg);
+}
 .content-card .page-note {
   padding: 0;
 }
@@ -660,7 +684,8 @@
   background: var(--surface-subtle);
   padding: 14px 18px;
   color: var(--text-secondary);
-  font-size: var(--text-14);}
+  font-size: var(--text-14);
+}
 .source-summary-note a {
   text-decoration: underline;
   font-weight: 700;
@@ -691,7 +716,8 @@
   font-size: var(--text-14);
   line-height: 1.5;
   font-weight: 600;
-  color: var(--status-danger-text);  white-space: normal;
+  color: var(--status-danger-text);
+  white-space: normal;
 }
 .removal-hold-note svg {
   flex: none;
@@ -701,7 +727,8 @@
   color: var(--status-warning-text);
 }
 .removal-hold-note.removal-hold-purged {
-  color: var(--status-neutral-text);}
+  color: var(--status-neutral-text);
+}
 .detail-grid .removal-hold-note,
 .report-post .removal-hold-note {
   margin: 6px 0 0;

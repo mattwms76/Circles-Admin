@@ -12,7 +12,8 @@
   border-radius: 8px;
   background: var(--status-warning-bg);
   color: var(--status-warning-text);
-  font-size: var(--text-14);}
+  font-size: var(--text-14);
+}
 .parity-workspace-grid {
   display: flex;
   align-items: flex-start;
@@ -46,7 +47,8 @@
   overflow-wrap: break-word;
 }
 .parity-table-option small {
-  color: var(--text-muted);  display: block;
+  color: var(--text-muted);
+  display: block;
   margin-top: 3px;
   font-size: var(--text-14);
 }
@@ -63,7 +65,8 @@
   color: var(--interaction-selected-text);
 }
 .parity-table-option:hover {
-  background: var(--interaction-hover);}
+  background: var(--interaction-hover);
+}
 .parity-main-column {
   min-width: 0;
   flex: 1;
@@ -101,7 +104,8 @@
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: var(--text-14);}
+  font-size: var(--text-14);
+}
 .parity-limit-field input {
   width: 60px;
 }
@@ -151,7 +155,8 @@
 .parity-schema-item > summary::before {
   content: "+";
   font-size: var(--text-16);
-  color: var(--text-secondary);}
+  color: var(--text-secondary);
+}
 .parity-schema-item[open] > summary::before {
   content: "−";
 }
@@ -161,7 +166,8 @@
 .parity-schema-item > summary small {
   display: block;
   color: var(--text-muted);
-  font-size: var(--text-14);  margin-top: 3px;
+  font-size: var(--text-14);
+  margin-top: 3px;
 }
 .parity-schema-body {
   padding: 0 24px 24px;
@@ -178,7 +184,8 @@
   padding: 12px 14px;
   border-radius: 7px;
   background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);}
+  border: 1px solid var(--border-subtle);
+}
 .parity-schema-field p {
   font-size: var(--text-14);
   margin-top: 5px;
@@ -227,7 +234,8 @@
 }
 .parity-row-detail dt {
   font-size: var(--text-14);
-  color: var(--text-secondary);}
+  color: var(--text-secondary);
+}
 .parity-row-detail dd {
   margin: 5px 0 0;
   overflow-wrap: anywhere;
@@ -285,7 +293,8 @@
   margin-top: 2px;
 }
 .parity-success {
-  color: var(--status-success-text);}
+  color: var(--status-success-text);
+}
 .parity-aggregate-cards {
   display: flex;
   flex-wrap: wrap;
@@ -296,7 +305,8 @@
   flex: 1 1 140px;
   padding: 14px;
   border-radius: 8px;
-  background: var(--surface-subtle);}
+  background: var(--surface-subtle);
+}
 @media (max-width: 1050px) {
   .parity-workspace-grid {
     gap: 16px;
@@ -352,7 +362,8 @@
   padding: 16px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);}
+  background: var(--surface-subtle);
+}
 .parity-aggregate-card strong {
   display: block;
   font-size: var(--text-28);
@@ -379,7 +390,8 @@
 .parity-aggregate-notice {
   margin: 12px 24px;
   color: var(--text-secondary);
-  font-size: var(--text-14);}
+  font-size: var(--text-14);
+}
 
 .supabase-login {
   margin-top: 22px;
@@ -415,7 +427,8 @@
 }
 .mfa-qr p {
   font-size: var(--text-14);
-  color: var(--text-secondary);}
+  color: var(--text-secondary);
+}
 
 /* Permission-safe operator enhancement surfaces. */
 .saved-views-panel,
@@ -443,7 +456,8 @@
   border: 1px solid var(--control-border);
   border-radius: 8px;
   padding: 9px 12px;
-  background: var(--surface-elevated);  color: var(--foreground);
+  background: var(--surface-elevated);
+  color: var(--foreground);
 }
 .saved-views-list {
   display: grid;
@@ -475,7 +489,8 @@
   border-radius: 10px;
   margin: 0 20px 20px;
   background: var(--surface-subtle);
-  color: var(--text-primary);}
+  color: var(--text-primary);
+}
 .chart-data-disclosure .table-wrap {
   overflow-x: auto;
 }
@@ -933,7 +948,8 @@
     display: block;
     padding: 10px 16px;
     color: var(--text-secondary);
-    font-size: var(--text-14);    position: sticky;
+    font-size: var(--text-14);
+    position: sticky;
     left: 0;
     width: 100%;
     white-space: normal;
@@ -985,7 +1001,8 @@
   padding: 13px 0 0 8px;
   letter-spacing: 1px;
   font-weight: 500;
-  color: var(--text-muted);}
+  color: var(--text-muted);
+}
 
 /* Read-only settings values are shown as values, not as editable fields. */
 .input.read-only-field {
@@ -1016,7 +1033,8 @@
 .verified-label {
   margin-left: 4px;
   font-size: var(--text-14);
-  color: var(--status-success-text);  font-weight: 600;
+  color: var(--status-success-text);
+  font-weight: 600;
 }
 
 /* Chart x-axis gets breathing room so the last label is never clipped. */
@@ -1027,7 +1045,8 @@
 /* The shortcut control is a bordered button, not a section heading. */
 .hotkey-hint-row .btn {
   border: 1px solid var(--border);
-  background: var(--surface-elevated);  color: var(--foreground);
+  background: var(--surface-elevated);
+  color: var(--foreground);
   font-weight: 500;
 }
 .hotkey-hint-row kbd {
@@ -1051,7 +1070,8 @@
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
   overflow: hidden;
-  background: var(--surface-elevated);}
+  background: var(--surface-elevated);
+}
 .segmented button {
   height: var(--control-h);
   padding: 0 12px;
@@ -1077,7 +1097,8 @@
 .segmented button:focus-visible,
 .trend-bar-button:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;}
+  outline-offset: -3px;
+}
 .trend-bar-button {
   display: flex;
   width: 100%;

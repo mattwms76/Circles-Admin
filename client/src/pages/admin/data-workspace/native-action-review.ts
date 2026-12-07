@@ -203,9 +203,7 @@ export function nativeActionReview({
             : row.operatorVerified === false
               ? "No badge"
               : "Unavailable",
-        after: action.value
-          ? "Operator-approved badge"
-          : "No badge",
+        after: action.value ? "Operator-approved badge" : "No badge",
       });
       consequence =
         "Change only the public operator-approved badge, not authentication, KYC, age, or roles. The source refuses self-approval. Fresh provider re-verification is required.";

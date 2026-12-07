@@ -101,11 +101,10 @@ function NativeActionDraft({
   );
   const [resolution, setResolution] = React.useState<"keep" | "remove">("keep");
   const [moderationNote, setModerationNote] = React.useState("");
-  const [productValue, setProductValue] = React.useState(
-    () =>
-      action === "user.verification"
-        ? row.operatorVerified === true
-        : row.paused === true
+  const [productValue, setProductValue] = React.useState(() =>
+    action === "user.verification"
+      ? row.operatorVerified === true
+      : row.paused === true
   );
   const [formError, setFormError] = React.useState("");
   const [confirmationError, setConfirmationError] = React.useState("");
