@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circles Admin · Project page</title>
+<meta name="description" content="Circles Admin: an operator console for moderation, safety and platform oversight of the Circles app. Built with Grok.">
+<meta property="og:title" content="Circles Admin">
+<meta property="og:description" content="An operator console for moderation, safety and platform oversight of the Circles app. Built with Grok.">
+<meta property="og:image" content="https://mattwms76.github.io/Circles-Admin/screenshots/overview.png">
+<style>
+  :root {
+    --coral: #f06a5a;
+    --coral-dark: #c94a3c;
+    --coral-soft: #fde6e1;
+    --porcelain: #faf7f3;
+    --ink: #2b2522;
+    --muted: #6b605b;
+    --card: #ffffff;
+    --line: #ece3dc;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: var(--porcelain);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--coral-dark); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.hero {
+    background:
+      radial-gradient(circle at 85% 15%, rgba(240,106,90,.35), transparent 45%),
+      radial-gradient(circle at 10% 90%, rgba(240,106,90,.18), transparent 40%),
+      linear-gradient(160deg, #fff8f5 0%, #faf7f3 100%);
+    border-bottom: 1px solid var(--line);
+    padding: 64px 0 56px;
+  }
+  .logo { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.05rem; letter-spacing: .01em; }
+  .logo svg { display: block; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.1; margin: 28px 0 16px; letter-spacing: -0.02em; }
+  .lede { font-size: 1.2rem; color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-block; padding: 11px 20px; border-radius: 999px; font-weight: 600;
+    text-decoration: none; border: 1px solid var(--coral); transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn-primary { background: var(--coral); color: #fff; }
+  .btn-secondary { background: #fff; color: var(--coral-dark); }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(201,74,60,.18); }
+  .note {
+    margin-top: 28px; display: inline-flex; gap: 10px; align-items: flex-start;
+    background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--coral);
+    border-radius: 10px; padding: 12px 16px; color: var(--ink); font-size: .97rem;
+  }
+  section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: 0; }
+  h2 { font-size: 1.7rem; margin: 0 0 20px; letter-spacing: -0.01em; }
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px;
+    box-shadow: 0 1px 2px rgba(43,37,34,.04);
+  }
+  .card h3 { margin: 0 0 8px; font-size: 1.08rem; color: var(--coral-dark); }
+  .card p { margin: 0; color: var(--muted); font-size: .97rem; }
+  .shots-phone { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .shots-desktop { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); }
+  figure { margin: 0; text-align: center; }
+  figure img {
+    width: 100%; height: auto; display: block; border-radius: 18px; border: 1px solid var(--line);
+    box-shadow: 0 10px 30px rgba(43,37,34,.10); background: #fff;
+  }
+  .shots-phone figure img { max-width: 260px; margin: 0 auto; border-radius: 28px; border: 6px solid #2b2522; }
+  .shots-desktop figure img { border-radius: 10px; }
+  figcaption { margin-top: 12px; color: var(--muted); font-size: .93rem; }
+  .caption-note { color: var(--muted); font-size: .95rem; margin-top: 26px; }
+  .stack { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 0; list-style: none; }
+  .stack li {
+    background: var(--coral-soft); color: #7a2f25; border-radius: 999px; padding: 6px 14px; font-size: .93rem; font-weight: 500;
+  }
+  .links { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .links a.card { text-decoration: none; color: var(--ink); display: block; }
+  .links a.card:hover { border-color: var(--coral); }
+  .links .url { color: var(--coral-dark); font-size: .93rem; word-break: break-all; }
+  footer { padding: 32px 0 48px; color: var(--muted); font-size: .93rem; text-align: center; }
+  code { background: var(--coral-soft); padding: 1px 6px; border-radius: 5px; font-size: .92em; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="logo"><svg width="38" height="24" viewBox="0 0 38 24" aria-hidden="true"><circle cx="14" cy="12" r="10" fill="none" stroke="#f06a5a" stroke-width="3"/><circle cx="24" cy="12" r="10" fill="none" stroke="#c94a3c" stroke-width="3" opacity=".8"/></svg> Circles Admin</div>
+    <h1>Circles Admin</h1>
+    <p class="lede">A web console for the people who run Circles: moderation, safety queues, platform oversight and an audit trail.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/mattwms76/Circles-Admin">View on GitHub</a>
+      <a class="btn btn-secondary" href="https://mattwms76.github.io/Circles/">Circles project page</a>
+    </div>
+    <p class="note"><span aria-hidden="true">ℹ️</span><span><strong>This is a project page; the app itself isn't publicly deployed yet.</strong> Circles Admin is in active development. See the repository's README to run it locally; the Demo workspace needs no credentials.</span></p>
+  </div>
+</header>
+
+<main>
+<section id="what-it-is">
+  <div class="wrap">
+    <h2>What it is</h2>
+    <p>Circles Admin is a standalone React and TypeScript console for the Circles mobile and web app. It runs on its own web origin with its own server, its own provisioned operator identities and multi-factor authentication. It keeps the coral-and-porcelain Circles brand, never signs in as a member, and does not change the mobile app's code.</p>
+    <p>It has two workspaces. <strong>Demo</strong> uses made-up, browser-local sample data and never reaches the Circles app. <strong>Live</strong> is a signed-in session against the real Circles database, and any page that cannot read the source says so rather than showing an empty list.</p>
+  </div>
+</section>
+
+<section id="screenshots">
+  <div class="wrap">
+    <h2>Screenshots</h2>
+    <div class="shots-desktop">
+      <figure><img src="screenshots/overview.png" width="1440" height="900" alt="Circles Admin Overview in the Demo workspace"><figcaption>Overview</figcaption></figure>
+      <figure><img src="screenshots/reports-queue.png" width="1440" height="900" alt="Reports queue in the Demo workspace"><figcaption>Reports queue</figcaption></figure>
+      <figure><img src="screenshots/analytics.png" width="1440" height="900" alt="Community analytics in the Demo workspace"><figcaption>Community analytics</figcaption></figure>
+      <figure><img src="screenshots/audit-log.png" width="1440" height="900" alt="Audit log in the Demo workspace"><figcaption>Audit log</figcaption></figure>
+    </div>
+    <p class="caption-note">Screenshots show the Demo workspace, which uses made-up sample data in the browser. They contain no real member data and no connection to the Circles database.</p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Key features</h2>
+    <p>The console has eleven pages: Overview, Users, Circles, Content, Reports, Live streams, Analytics, Admin team, Audit log, Settings, and Data &amp; schema.</p>
+    <div class="grid">
+      <div class="card"><h3>Safety and moderation</h3><p>A safety queue with waiting-time summaries, report triage, and keep or remove decisions on reported content. Removed content starts a 90-day hold.</p></div>
+      <div class="card"><h3>Users and circles</h3><p>Look up members and circles and, where the operator's role allows, act on them through a fixed set of reviewed operations, such as correcting a public profile, editing a circle's welcome text and rules, approving pending members, changing roles and forcing a live stream to end.</p></div>
+      <div class="card"><h3>Roles</h3><p>Four operator roles: <code>owner</code>, <code>admin</code>, <code>moderator</code> and <code>analyst</code> (read only). The server enforces the role on every action.</p></div>
+      <div class="card"><h3>Audit log</h3><p>Every admin action is appended to an audit log that can be exported for a bounded period. Exporting it is itself audited.</p></div>
+      <div class="card"><h3>Operator workflow tools</h3><p>Shared notes, saved reasons, watchlist flags, review handoffs, announcements, a command palette and saved views.</p></div>
+      <div class="card"><h3>Sign-in and sessions</h3><p>Supabase email and password followed by authenticator (TOTP) verification. There is no self sign-up for operators. Sessions last at most 30 minutes, with sign-out after 30 minutes of inactivity.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="built-with-grok">
+  <div class="wrap">
+    <h2>Built with Grok and Grok Build</h2>
+    <p>Circles Admin was mainly built with Grok and Grok Build. Many of its commits carry a <code>Co-authored-by: Grok</code> or <code>Co-authored-by: Grokbuild</code> line. Some earlier work on the project used other tools, including Cursor Agent.</p>
+  </div>
+</section>
+
+<section id="tech">
+  <div class="wrap">
+    <h2>Tech stack</h2>
+    <ul class="stack">
+      <li>React 19</li><li>TypeScript</li><li>Vite</li><li>Tailwind CSS 4</li><li>Wouter</li><li>Recharts</li>
+      <li>Node.js 22</li><li>Express</li><li>Supabase PostgreSQL</li><li>Supabase Auth with TOTP MFA</li>
+      <li>pnpm</li><li>Vitest</li><li>Docker</li><li>GitHub Actions</li>
+    </ul>
+  </div>
+</section>
+
+<section id="links">
+  <div class="wrap">
+    <h2>Links</h2>
+    <div class="links">
+      <a class="card" href="https://github.com/mattwms76/Circles-Admin"><h3>Circles Admin repository</h3><span class="url">github.com/mattwms76/Circles-Admin</span></a>
+      <a class="card" href="https://github.com/mattwms76/Circles"><h3>Circles repository</h3><p>The Circles mobile and web app that this console supports.</p><span class="url">github.com/mattwms76/Circles</span></a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">© 2026 Matthew Williams</div>
+</footer>
+</body>
+</html>
