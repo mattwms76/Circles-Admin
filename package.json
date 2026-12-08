@@ -3,8 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "author": "Matthew Williams",
-  "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mattwms76/Circles-Admin.git"
@@ -71,7 +70,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "^0.28.2",
-    "jsdom": "^31.0.1",
+    "jsdom": "^26.1.0",
     "pnpm": "12.26.0",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
