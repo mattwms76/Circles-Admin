@@ -2,8 +2,22 @@
 
 A web console for the people who run [Circles](https://github.com/mattwms76/Circles): moderation, safety queues, platform oversight and an audit trail.
 
-<!-- TODO: add 2–3 screenshots, e.g. Overview, Reports queue, Audit log.
-     No screenshots are committed in the repo yet. -->
+![Circles Admin Overview in the Demo workspace](docs/screenshots/overview.png)
+
+<details>
+<summary>More screenshots</summary>
+
+![Reports queue](docs/screenshots/reports-queue.png)
+
+![Community analytics](docs/screenshots/analytics.png)
+
+![Audit log](docs/screenshots/audit-log.png)
+
+</details>
+
+*Screenshots show the Demo workspace, which uses made-up sample data in the browser. They contain no real member data and no connection to the Circles database.*
+
+There is no public deployment of Circles Admin. See [Getting started](#getting-started) to run it locally; the Demo workspace needs no credentials.
 
 ## What it is
 
