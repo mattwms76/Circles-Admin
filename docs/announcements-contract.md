@@ -2,7 +2,7 @@
 
 <!-- Author: Grok -->
 
-The console can publish short announcements (for example a maintenance window). The console only **stores** them. Nothing is shown to Circles members until the mobile app reads them, and the mobile app does not read them yet. This document is the contract the app must follow.
+The console can publish short announcements (for example a maintenance window). The console stores them. The mobile app reads them through `platform.announcements`, which calls the function below and shows `title` and `body` as plain text. A failed read is an empty list.
 
 ## What the app calls
 
