@@ -1,6 +1,8 @@
 import { codePointLength } from "@shared/enhancements/saved-views";
 export { codePointLength };
 import type { AdminRole } from "@shared/admin";
+import { CATALOG_TABLE_POLICIES } from "@shared/catalog-table-policies";
+import { APP_CATALOG_MOBILE_SCHEMA } from "@shared/mobile-schema-current";
 import {
   MOBILE_SCHEMA,
   canNativeAct,
@@ -8,6 +10,7 @@ import {
   type MobileTable,
   type NativeAction,
   type SourceParityStatus,
+  type SourceTable,
   type TablePolicy,
 } from "@shared/parity";
 import { TABLE_POLICIES } from "@shared/parity-policy";
@@ -44,22 +47,34 @@ export interface PendingSavedLoad {
 export const MAX_PAGE_SIZE = 50;
 export const DEFAULT_PAGE_SIZE = 25;
 export const TABLES = MOBILE_SCHEMA.tables as readonly CapturedTable[];
-export const STATIC_POLICIES = TABLE_POLICIES as Record<
-  MobileTable,
-  TablePolicy
->;
+/** Later app tables. They are not part of the historical 27-table allowlist. */
+export const CATALOG_TABLES = APP_CATALOG_MOBILE_SCHEMA.tables.filter(table =>
+  Object.prototype.hasOwnProperty.call(CATALOG_TABLE_POLICIES, table.table_name)
+);
+export const STATIC_POLICIES: Record<SourceTable, TablePolicy> = {
+  ...TABLE_POLICIES,
+  ...CATALOG_TABLE_POLICIES,
+};
+
+export function isMobileTable(table: SourceTable): table is MobileTable {
+  return TABLES.some(item => item.table_name === table);
+}
 
 /*
  * Client redaction is deliberate defense in depth. The backend also projects
  * allowed fields; the UI will neither request nor render sensitive source data.
  */
-export const NEVER_BROWSE_TABLES = new Set<MobileTable>([
+export const NEVER_BROWSE_TABLES = new Set<SourceTable>([
   "applicationSessions",
   "conversations",
   "conversationParticipants",
   "liveSignals",
   "messages",
   "socialUploads",
+  "messageReactions",
+  "messageReplies",
+  "conversationMutes",
+  "commentClientIds",
 ]);
 const PRIVATE_FIELD_NAMES = new Set([
   "avatar",
@@ -131,13 +146,14 @@ export function titleCase(value: string) {
     .replace(/^./, letter => letter.toUpperCase());
 }
 
-export function tableFor(name: MobileTable) {
-  return TABLES.find(table => table.table_name === name) as CapturedTable;
+export function tableFor(name: SourceTable) {
+  return (TABLES.find(table => table.table_name === name) ??
+    CATALOG_TABLES.find(table => table.table_name === name)) as CapturedTable;
 }
 
 export function policyFor(
   status: SourceParityStatus,
-  table: MobileTable
+  table: SourceTable
 ): TablePolicy {
   return status.policies?.[table] ?? STATIC_POLICIES[table] ?? FALLBACK_POLICY;
 }
@@ -148,7 +164,7 @@ export function enumValues(udtName: string) {
 }
 
 export function isPrivateColumn(
-  table: MobileTable,
+  table: SourceTable,
   name: string,
   policy: TablePolicy
 ) {
@@ -210,7 +226,7 @@ export function isReadableByActor(policy: TablePolicy, role: AdminRole) {
   return policy.readRoles.includes(role);
 }
 
-export function isBrowsable(policy: TablePolicy, table: MobileTable) {
+export function isBrowsable(policy: TablePolicy, table: SourceTable) {
   return (
     !NEVER_BROWSE_TABLES.has(table) &&
     policy.classification !== "aggregate" &&
@@ -316,7 +332,7 @@ export function actionAvailableForRow(action: NativeActionType, row: Row) {
 }
 
 export function safeFields(
-  table: MobileTable,
+  table: SourceTable,
   policy: TablePolicy,
   page: DataPage | null
 ) {
@@ -344,7 +360,7 @@ export function mediaSafeExportRows(rows: Record<string, unknown>[]) {
 }
 
 export function safeRows(
-  table: MobileTable,
+  table: SourceTable,
   policy: TablePolicy,
   page: DataPage | null
 ) {
@@ -355,7 +371,7 @@ export function safeRows(
 }
 
 export function safeAggregateRows(
-  table: MobileTable,
+  table: SourceTable,
   policy: TablePolicy,
   page: DataPage | null
 ) {
@@ -384,7 +400,7 @@ export function pageRequestKey({
   limit,
   scope,
 }: {
-  table: MobileTable;
+  table: SourceTable;
   q: string;
   offset: number;
   limit: number;

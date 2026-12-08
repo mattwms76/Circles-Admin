@@ -1,5 +1,4 @@
 import { ReviewHandoffsPanel } from "@/admin/ReviewHandoffsPanel";
-import { PlatformSafetyQueue } from "@/admin/platform-safety-queue";
 import {
   canLoadSavedView,
   validateSavedView,
@@ -10,15 +9,21 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Database,
   Eye,
   LoaderCircle,
   LockKeyhole,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { AdminSnapshot } from "@shared/admin";
-import { type MobileTable, type NativeAction } from "@shared/parity";
-import { Badge, EmptyState } from "@/admin/ui";
+import {
+  type MobileTable,
+  type NativeAction,
+  type SourceTable,
+} from "@shared/parity";
+import { Badge, EmptyState, ExportCsvButton } from "@/admin/ui";
 import {
   AdminDataError,
   useDataWorkspace,
@@ -30,7 +35,6 @@ import { NativeActionEditor } from "./data-workspace/native-action-editor";
 import { TableSelector } from "./data-workspace/table-selector";
 import { FullSchemaCatalog } from "./data-workspace/full-schema-catalog";
 import { WorkspaceDiagnosticsTabs } from "./data-workspace/diagnostics-tabs";
-import { WorkspaceFilterToolbar } from "./data-workspace/filter-toolbar";
 import SavedViewsPanel from "@/admin/SavedViewsPanel";
 import {
   Dialog,
@@ -70,6 +74,7 @@ import {
   actionLabel,
   formatValue,
   isBrowsable,
+  isMobileTable,
   isPrivateColumn,
   isReadableByActor,
   mediaSafeExportRows,
@@ -130,7 +135,7 @@ export function DataWorkspace({
     null
   );
   const [selectedTable, setSelectedTable] =
-    React.useState<MobileTable>(initialTable);
+    React.useState<SourceTable>(initialTable);
   const [query, setQuery] = React.useState(search);
   const [scope, setScope] = React.useState(() =>
     title &&
@@ -171,7 +176,10 @@ export function DataWorkspace({
     request: DataRequest;
   } | null>(null);
 
-  const domain = title ? DOMAIN_WORKSPACES[selectedTable] : undefined;
+  const domain =
+    title && isMobileTable(selectedTable)
+      ? DOMAIN_WORKSPACES[selectedTable]
+      : undefined;
   const selectedSchema = tableFor(selectedTable);
   const policy = policyFor(schema, selectedTable);
   const tableReadable = isReadableByActor(policy, data.actor.role);
@@ -225,8 +233,10 @@ export function DataWorkspace({
     schema.source === "live" &&
     schema.ready &&
     schema.sourceWritesReady;
-  const availableActions = (policy.nativeActions ?? []).filter(action =>
-    NATIVE_TABLES[selectedTable].includes(action)
+  const availableActions = (policy.nativeActions ?? []).filter(
+    action =>
+      isMobileTable(selectedTable) &&
+      NATIVE_TABLES[selectedTable].includes(action)
   );
   const viewContext = JSON.stringify([
     workspaceIdentity,
@@ -682,7 +692,7 @@ export function DataWorkspace({
     void refreshSchema();
   }
 
-  function selectTable(table: MobileTable) {
+  function selectTable(table: SourceTable) {
     closeActionDraft();
     setSelectedTable(table);
     setScope("");
@@ -954,10 +964,6 @@ export function DataWorkspace({
       )}
 
       {selectedTable === "moderationCases" &&
-      data.connection.mode === "live" ? (
-        <PlatformSafetyQueue />
-      ) : null}
-      {selectedTable === "moderationCases" &&
       page &&
       canBrowse &&
       exactScopeId(scope) &&
@@ -1026,27 +1032,89 @@ export function DataWorkspace({
                 context={scopeContext}
               />
             ) : null}
-            <WorkspaceFilterToolbar
-              domain={domain}
-              selectedTable={selectedTable}
-              isAggregate={isAggregate}
-              query={query}
-              onQueryChange={setQuery}
-              limit={limit}
-              onLimitChange={setLimit}
-              scope={scope}
-              loading={pageState === "loading"}
-              readDisabledReason={readDisabledReason}
-              onBrowse={() => browse(0)}
-              onReset={() => {
-                setQuery("");
-                setScope("");
-                setLimit(DEFAULT_PAGE_SIZE);
-                clearPage();
-              }}
-              exportRows={exportRows}
-              exportDisabled={!canBrowse || !page || page.rows.length === 0}
-            />
+            <div className="toolbar parity-query-toolbar workspace-filter-toolbar">
+              <div className="toolbar-group workspace-filter-controls">
+                <label className="search-field workspace-query-field">
+                  <span
+                    className={domain ? "workspace-filter-label" : "sr-only"}
+                  >
+                    {domain?.searchLabel ?? `Query ${selectedTable}`}
+                  </span>
+                  <SlidersHorizontal size={16} aria-hidden="true" />
+                  <input
+                    className="input"
+                    type="search"
+                    value={isAggregate ? "" : query}
+                    onChange={event => setQuery(event.target.value)}
+                    placeholder={
+                      isAggregate
+                        ? "Aggregates do not support query"
+                        : (domain?.placeholder ?? "Server-side query")
+                    }
+                    disabled={isAggregate}
+                  />
+                </label>
+                <label className="parity-limit-field">
+                  <span>Rows</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={MAX_PAGE_SIZE}
+                    value={limit}
+                    onChange={event =>
+                      setLimit(
+                        Math.min(
+                          MAX_PAGE_SIZE,
+                          Math.max(
+                            1,
+                            Number(event.target.value) || DEFAULT_PAGE_SIZE
+                          )
+                        )
+                      )
+                    }
+                  />
+                </label>
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => browse(0)}
+                  disabled={Boolean(readDisabledReason)}
+                  aria-describedby={
+                    readDisabledReason ? "workspace-read-reason" : undefined
+                  }
+                >
+                  {pageState === "loading" ? (
+                    <LoaderCircle className="spin" size={16} />
+                  ) : (
+                    <Database size={16} />
+                  )}
+                  {isAggregate
+                    ? "Load aggregates"
+                    : domain
+                      ? `Load ${domain.title.toLowerCase()}`
+                      : "Browse source"}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setScope("");
+                    setLimit(DEFAULT_PAGE_SIZE);
+                    clearPage();
+                  }}
+                  disabled={!query && !scope && limit === DEFAULT_PAGE_SIZE}
+                >
+                  Reset filters
+                </button>
+              </div>
+              <ExportCsvButton
+                filename={`${selectedTable}-page`}
+                rows={exportRows}
+                disabled={!canBrowse || !page || page.rows.length === 0}
+              />
+            </div>
             {readDisabledReason ? (
               <p className="page-note" id="workspace-read-reason">
                 {domain
@@ -1235,7 +1303,7 @@ export function DataWorkspace({
               <>
                 {domain ? (
                   <DomainRecordTable
-                    table={selectedTable}
+                    table={selectedTable as MobileTable}
                     definition={domain}
                     rows={displayRows}
                     fields={rowFields}
@@ -1499,7 +1567,7 @@ export function DataWorkspace({
             </DialogHeader>
             {currentDetailRow ? (
               <DomainRecordDetail
-                table={selectedTable}
+                table={selectedTable as MobileTable}
                 row={currentDetailRow}
                 fields={rowFields}
               />
@@ -1529,7 +1597,7 @@ export function DataWorkspace({
         }}
         action={activeAction}
         row={editorAuthorized ? currentActionRow : null}
-        table={selectedTable}
+        table={isMobileTable(selectedTable) ? selectedTable : "users"}
         scope={scope}
         actor={data.actor}
         onApply={applyNativeAction}

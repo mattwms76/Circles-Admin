@@ -2,6 +2,16 @@ import type { AdminRole } from "./admin";
 import { MOBILE_SCHEMA } from "./mobile-schema.generated";
 
 export type MobileTable = (typeof MOBILE_SCHEMA.tables)[number]["table_name"];
+/** Tables added after the 27-table capture. Policies live beside MobileTable. */
+export type CatalogTable =
+  | "circleEvents"
+  | "circleEventRsvps"
+  | "postMediaAlts"
+  | "messageReactions"
+  | "messageReplies"
+  | "conversationMutes"
+  | "commentClientIds";
+export type SourceTable = MobileTable | CatalogTable;
 export type CoverageClass =
   "directory" | "scoped" | "aggregate" | "protected" | "operational";
 export interface TablePolicy {
@@ -15,7 +25,7 @@ export interface TablePolicy {
   nativeActions: NativeAction["type"][];
 }
 export interface DataPage {
-  table: MobileTable;
+  table: SourceTable;
   fields: string[];
   rows: Record<string, unknown>[];
   total: number | null;
@@ -36,7 +46,8 @@ export interface SourceParityStatus {
   ready: boolean;
   sourceWritesReady: boolean;
   issues: string[];
-  policies: Record<MobileTable, TablePolicy>;
+  policies: Record<MobileTable, TablePolicy> &
+    Partial<Record<CatalogTable, TablePolicy>>;
   tableCount: number;
 }
 export type NativeAction =

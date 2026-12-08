@@ -11,7 +11,7 @@ import {
 import mappings from "@shared/app-parity-mappings.json";
 import type { SavedView } from "@shared/enhancements/saved-views";
 import type { AdminSnapshot } from "@shared/admin";
-import type { MobileTable, SourceParityStatus } from "@shared/parity";
+import type { SourceParityStatus, SourceTable } from "@shared/parity";
 
 type DiagnosticTab = "all" | "parity" | "drift" | "saved";
 
@@ -28,7 +28,7 @@ export function WorkspaceDiagnosticsTabs({
   data: AdminSnapshot;
   schema: SourceParityStatus & { diagnostics?: any };
   sourceAvailability: SavedViewSourceAvailability;
-  selectedTable: MobileTable;
+  selectedTable: SourceTable;
   query: string;
   scope: string;
   limit: number;

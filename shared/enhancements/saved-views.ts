@@ -1,6 +1,12 @@
 import type { AdminRole } from "../admin";
-import { MOBILE_SCHEMA, type MobileTable, type TablePolicy } from "../parity";
+import { CATALOG_TABLE_POLICIES } from "../catalog-table-policies";
+import { type SourceTable, type TablePolicy } from "../parity";
 import { TABLE_POLICIES } from "../parity-policy";
+
+const SOURCE_POLICIES: Record<SourceTable, TablePolicy> = {
+  ...TABLE_POLICIES,
+  ...CATALOG_TABLE_POLICIES,
+};
 
 /** Browser-local preference limits. These do not authorize source access. */
 export const SAVED_VIEW_LIMITS = {
@@ -12,9 +18,7 @@ export const SAVED_VIEW_LIMITS = {
   maxLimit: 50,
 } as const;
 
-const mobileTables = new Set<string>(
-  MOBILE_SCHEMA.tables.map(table => table.table_name)
-);
+const sourceTables = new Set<string>(Object.keys(SOURCE_POLICIES));
 
 export interface SavedViewIdentity {
   mode: "demo" | "live";
@@ -29,7 +33,7 @@ export interface SavedViewIdentity {
 export interface SavedView {
   id: string;
   name: string;
-  table: MobileTable;
+  table: SourceTable;
   q: string;
   scope: string;
   limit: number;
@@ -37,7 +41,7 @@ export interface SavedView {
 
 export interface SavedViewDraft {
   name: string;
-  table: MobileTable;
+  table: SourceTable;
   q: string;
   scope: string;
   limit: number;
@@ -62,8 +66,8 @@ function validId(value: string) {
   return /^[A-Za-z0-9_-]{1,80}$/.test(value);
 }
 
-function validTable(value: string): value is MobileTable {
-  return mobileTables.has(value);
+function validTable(value: string): value is SourceTable {
+  return sourceTables.has(value);
 }
 
 /**
@@ -131,7 +135,7 @@ export function validateSavedView(value: unknown): SavedViewValidation {
   // Preserve the raw bounded-input check above, then store the same query that
   // an ordinary data request uses. Aggregate policies never accept a query.
   const normalizedQuery =
-    TABLE_POLICIES[table].classification === "aggregate" ? "" : q.trim();
+    SOURCE_POLICIES[table].classification === "aggregate" ? "" : q.trim();
 
   return {
     ok: true,
@@ -162,10 +166,10 @@ export function createSavedView(
 export function canLoadSavedView(
   view: Pick<SavedView, "table">,
   role: AdminRole,
-  policies?: Readonly<Partial<Record<MobileTable, TablePolicy>>>,
-  accessibleTables?: readonly MobileTable[]
+  policies?: Readonly<Partial<Record<SourceTable, TablePolicy>>>,
+  accessibleTables?: readonly SourceTable[]
 ): boolean {
-  const baseline = TABLE_POLICIES[view.table];
+  const baseline = SOURCE_POLICIES[view.table];
   if (!baseline || !baseline.readRoles.includes(role)) return false;
 
   const current = policies?.[view.table];

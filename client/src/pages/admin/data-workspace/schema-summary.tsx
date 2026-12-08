@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { MobileTable, TablePolicy } from "@shared/parity";
+import type { SourceTable, TablePolicy } from "@shared/parity";
 import { Badge } from "@/admin/ui";
 import {
   enumValues,
@@ -19,7 +19,7 @@ export function SchemaField({
   column,
   policy,
 }: {
-  table: MobileTable;
+  table: SourceTable;
   column: CapturedTable["columns"][number];
   policy: TablePolicy;
 }) {
@@ -54,7 +54,7 @@ export function SchemaTableSummary({
   policy: TablePolicy;
   initiallyOpen: boolean;
 }) {
-  const mobileTable = table.table_name as MobileTable;
+  const mobileTable = table.table_name as SourceTable;
   return (
     <details className="parity-schema-item" open={initiallyOpen}>
       <summary>
