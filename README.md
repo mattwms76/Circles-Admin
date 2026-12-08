@@ -46,11 +46,15 @@ Most commits on `main` are authored by me, and many carry a `Co-authored-by: Gro
 
 Grok Build agents wrote code via pull requests. I directed that work and reviewed it before it landed on `main`. Commits I authored often include `Co-authored-by: Grok` or `Co-authored-by: Grokbuild`. Pull requests on this repository were opened by me or by dependabot. Later commits on `main` are authored by Cursor Agent. Session notes are not in the repository (`.grok/` and `GROK.md` are gitignored).
 
-<!-- MATTHEW: replace the placeholder below with real Grok Build session links. Leave this marker until the links exist. -->
+### Work a reviewer can open
 
-### Grok Build session links
+Grok for Builders asks for a public repository and links to the work. These are the public ones:
 
-- Add links here.
+- Repository: https://github.com/mattwms76/Circles-Admin
+- Project page, with Demo screenshots: https://mattwms76.github.io/Circles-Admin/
+- Licence: all rights reserved, see [LICENSE](LICENSE). The source is published for viewing only. The Demo workspace runs with `pnpm dev` and needs no credentials.
+
+There is no separate public session-log URL. `.grok/` and `GROK.md` stay gitignored. The pull requests on this repository are the build record.
 
 ## Tech stack
 
