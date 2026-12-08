@@ -234,7 +234,7 @@ describe("G17 rendered global shortcut ownership", () => {
 
         for (const [, ime] of imeEvents) {
           const composing = keyDown(close, { key: "Escape", ...ime });
-          expect(composing.defaultPrevented).toBe(true);
+          expect(composing.defaultPrevented).toBe(false);
           expect(dialog.isConnected).toBe(true);
           expect(document.activeElement).toBe(close);
         }

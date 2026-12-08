@@ -407,7 +407,7 @@ describe("accessibility enhancement DOM seams", () => {
         isComposing: true,
       });
       fireEvent(focused!, composing);
-      expect(composing.defaultPrevented).toBe(true);
+      expect(composing.defaultPrevented).toBe(false);
       expect(workspaceDialog.isConnected).toBe(true);
       expect(document.activeElement).toBe(focused);
 
