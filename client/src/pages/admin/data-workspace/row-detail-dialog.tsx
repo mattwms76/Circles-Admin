@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { SourceTable, TablePolicy } from "@shared/parity";
+import type { MobileTable, SourceTable, TablePolicy } from "@shared/parity";
 import {
   Dialog,
   DialogContent,
