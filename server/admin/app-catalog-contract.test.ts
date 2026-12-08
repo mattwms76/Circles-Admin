@@ -6,6 +6,7 @@ import {
   SOURCE_B22_MOBILE_SCHEMA,
   schemaForSourceColumns,
 } from "../../shared/mobile-schema-current";
+import { CATALOG_TABLE_POLICIES } from "../../shared/catalog-table-policies";
 import { compareSourceContract } from "./parity-service";
 
 type Rows = Parameters<typeof compareSourceContract>[0];
@@ -82,5 +83,36 @@ describe("live app catalog cohort", () => {
         enums: [],
       })
     ).toContain("circleEvents: missing relation");
+  });
+
+  it("reads circle events and media descriptions inside a scope and keeps message metadata closed", () => {
+    expect(CATALOG_TABLE_POLICIES.circleEvents).toMatchObject({
+      classification: "scoped",
+      scope: "circleId",
+    });
+    expect(CATALOG_TABLE_POLICIES.circleEvents.fields).not.toContain(
+      "creatorId"
+    );
+    expect(CATALOG_TABLE_POLICIES.circleEventRsvps).toMatchObject({
+      classification: "aggregate",
+      scope: "circleId",
+      fields: ["eventId", "status", "total"],
+    });
+    expect(CATALOG_TABLE_POLICIES.postMediaAlts).toMatchObject({
+      classification: "scoped",
+      scope: "postId",
+    });
+    for (const table of [
+      "messageReactions",
+      "messageReplies",
+      "conversationMutes",
+      "commentClientIds",
+    ] as const) {
+      expect(CATALOG_TABLE_POLICIES[table]).toMatchObject({
+        classification: "protected",
+        fields: [],
+        readRoles: [],
+      });
+    }
   });
 });

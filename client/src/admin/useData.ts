@@ -17,12 +17,12 @@ import type { AdminSnapshot } from "@shared/admin";
 import {
   MOBILE_SCHEMA,
   type DataPage,
-  type MobileTable,
   type NativeAction,
+  type SourceTable,
   type NativeResult,
   type SourceParityStatus,
-  type TablePolicy,
 } from "@shared/parity";
+import { CATALOG_TABLE_POLICIES } from "@shared/catalog-table-policies";
 import { TABLE_POLICIES } from "@shared/parity-policy";
 import { errorMessage, isAbortError } from "./request-errors";
 import { authHeaders } from "./useAdmin";
@@ -30,7 +30,7 @@ import { authHeaders } from "./useAdmin";
 export type DataLoadState = "idle" | "loading" | "ready" | "error";
 
 export interface DataRequest {
-  table: MobileTable;
+  table: SourceTable;
   q: string;
   offset: number;
   limit: number;
@@ -97,7 +97,7 @@ function capturedStatus(): SourceParityStatus {
       "Captured schema metadata only. It is not a current runtime inspection.",
       "Demo workspace records are not mobile source rows; live source access is required to browse data.",
     ],
-    policies: TABLE_POLICIES as Record<MobileTable, TablePolicy>,
+    policies: { ...TABLE_POLICIES, ...CATALOG_TABLE_POLICIES },
     tableCount: MOBILE_SCHEMA.tables.length,
   };
 }

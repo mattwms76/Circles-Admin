@@ -18,7 +18,11 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import type { AdminSnapshot } from "@shared/admin";
-import { type MobileTable, type NativeAction } from "@shared/parity";
+import {
+  type MobileTable,
+  type NativeAction,
+  type SourceTable,
+} from "@shared/parity";
 import { Badge, EmptyState, ExportCsvButton } from "@/admin/ui";
 import {
   AdminDataError,
@@ -70,6 +74,7 @@ import {
   actionLabel,
   formatValue,
   isBrowsable,
+  isMobileTable,
   isPrivateColumn,
   isReadableByActor,
   mediaSafeExportRows,
@@ -130,7 +135,7 @@ export function DataWorkspace({
     null
   );
   const [selectedTable, setSelectedTable] =
-    React.useState<MobileTable>(initialTable);
+    React.useState<SourceTable>(initialTable);
   const [query, setQuery] = React.useState(search);
   const [scope, setScope] = React.useState(() =>
     title &&
@@ -171,7 +176,10 @@ export function DataWorkspace({
     request: DataRequest;
   } | null>(null);
 
-  const domain = title ? DOMAIN_WORKSPACES[selectedTable] : undefined;
+  const domain =
+    title && isMobileTable(selectedTable)
+      ? DOMAIN_WORKSPACES[selectedTable]
+      : undefined;
   const selectedSchema = tableFor(selectedTable);
   const policy = policyFor(schema, selectedTable);
   const tableReadable = isReadableByActor(policy, data.actor.role);
@@ -225,8 +233,10 @@ export function DataWorkspace({
     schema.source === "live" &&
     schema.ready &&
     schema.sourceWritesReady;
-  const availableActions = (policy.nativeActions ?? []).filter(action =>
-    NATIVE_TABLES[selectedTable].includes(action)
+  const availableActions = (policy.nativeActions ?? []).filter(
+    action =>
+      isMobileTable(selectedTable) &&
+      NATIVE_TABLES[selectedTable].includes(action)
   );
   const viewContext = JSON.stringify([
     workspaceIdentity,
@@ -682,7 +692,7 @@ export function DataWorkspace({
     void refreshSchema();
   }
 
-  function selectTable(table: MobileTable) {
+  function selectTable(table: SourceTable) {
     closeActionDraft();
     setSelectedTable(table);
     setScope("");
@@ -1293,7 +1303,7 @@ export function DataWorkspace({
               <>
                 {domain ? (
                   <DomainRecordTable
-                    table={selectedTable}
+                    table={selectedTable as MobileTable}
                     definition={domain}
                     rows={displayRows}
                     fields={rowFields}
@@ -1557,7 +1567,7 @@ export function DataWorkspace({
             </DialogHeader>
             {currentDetailRow ? (
               <DomainRecordDetail
-                table={selectedTable}
+                table={selectedTable as MobileTable}
                 row={currentDetailRow}
                 fields={rowFields}
               />
@@ -1587,7 +1597,7 @@ export function DataWorkspace({
         }}
         action={activeAction}
         row={editorAuthorized ? currentActionRow : null}
-        table={selectedTable}
+        table={isMobileTable(selectedTable) ? selectedTable : "users"}
         scope={scope}
         actor={data.actor}
         onApply={applyNativeAction}

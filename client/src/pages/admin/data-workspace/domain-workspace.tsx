@@ -1,6 +1,11 @@
 import * as React from "react";
 import type { AdminRole } from "@shared/admin";
-import type { DataPage, MobileTable, TablePolicy } from "@shared/parity";
+import type {
+  DataPage,
+  MobileTable,
+  SourceTable,
+  TablePolicy,
+} from "@shared/parity";
 import {
   actionAvailableForRow,
   actionLabel,
@@ -147,14 +152,14 @@ export function scopeFromNavigation(search: string) {
 /** Defense in depth for exact parent containment; never reveal foreign rows. */
 export function scopePageMatches(
   page: DataPage,
-  table: MobileTable,
+  table: SourceTable,
   scope: string
 ) {
   if (page.table !== table) return false;
   const exact = exactScopeId(scope);
   if (!scope.trim()) return !page.scope || page.scope === "global";
   if (!exact || page.scope !== exact) return false;
-  const parentFields: Partial<Record<MobileTable, string>> = {
+  const parentFields: Partial<Record<SourceTable, string>> = {
     circles: "id",
     streams: "id",
     posts: "circleId",
@@ -167,6 +172,8 @@ export function scopePageMatches(
     moderationActions: "caseId",
     liveChat: "streamId",
     liveViewers: "streamId",
+    circleEvents: "circleId",
+    postMediaAlts: "postId",
   };
   const field = parentFields[table];
   return (
@@ -177,7 +184,7 @@ export function scopePageMatches(
 
 /** Editors receive safe fields plus the source's explicit removal-mode hint. */
 export function sourceActionRow(
-  table: MobileTable,
+  table: SourceTable,
   projected: Row,
   source: Row
 ): Row {
@@ -244,7 +251,7 @@ export function sourceActionDisabledReason({
   writesReady: boolean;
   pending: boolean;
   scope: string;
-  table: MobileTable;
+  table: SourceTable;
 }): string | null {
   const label = actionLabel(action);
   if (pending)

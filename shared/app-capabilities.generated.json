@@ -1,14 +1,26 @@
 {
   "version": 1,
   "appRepository": "mattwms76/Circles",
-  "appCommit": "f96646ed8a39c073b123fb2459db9284f1f877e5",
-  "appTree": "93bb4cc9bfb64c37e7612aeaefe6e2e488c114d9",
-  "codeBaseline": "f96646ed8a39c073b123fb2459db9284f1f877e5",
+  "appCommit": "c075072b8423c308d66455da61b3944ec2929099",
+  "appTree": "03aea80a897fbe2e000bd886cc3f374bea2d6dc1",
+  "codeBaseline": "c075072b8423c308d66455da61b3944ec2929099",
   "scope": "All composed app tRPC procedures and explicit email/OAuth/storage/health HTTP routes; module hashes include production server/shared/schema semantics.",
   "modules": [
     {
       "path": "drizzle/activity-schema.ts",
-      "sha256": "77e3e6404c9db855e6b4523746e878c3eed5cd2da41b08b032fe77bf43eafa9d"
+      "sha256": "f0a381a872fdf8792bdca5a7271867ed86071b692621e183bbe6f125338873d3"
+    },
+    {
+      "path": "drizzle/circle-events-schema.ts",
+      "sha256": "a1e73d329be7dc1e6cae4addfd2635595bb1eecf19f7e3fe4226bd7b91a9e68d"
+    },
+    {
+      "path": "drizzle/comment-client-ids-schema.ts",
+      "sha256": "6c29982377368b95fc85a6f2bed5e6391c0ef2619d1732cfd646a90b33fe79d2"
+    },
+    {
+      "path": "drizzle/conversation-mutes-schema.ts",
+      "sha256": "8ab46c55ad25d7c82b45d316cb12fda40b1511dff186c1cac4d8578c33030247"
     },
     {
       "path": "drizzle/graduation-schema.ts",
@@ -27,8 +39,16 @@
       "sha256": "6716d4b1c54c06a43d0fde82779a4ed9448d08fca497a69a4b705ec3135704a7"
     },
     {
+      "path": "drizzle/message-extras-schema.ts",
+      "sha256": "562a4a29ed102873244da74b694c2e1c540a9755bdd69e2e95b42fbe8449ac2e"
+    },
+    {
       "path": "drizzle/moderation-schema.ts",
       "sha256": "f261b673bbea15e15e969d3c021f6300a65165bfe1677652ddca5ebec1b5a751"
+    },
+    {
+      "path": "drizzle/post-media-alts-schema.ts",
+      "sha256": "62de4a184216b50887bafcde1debc33e4380d2b640d3a024bb70136d4bf1521e"
     },
     {
       "path": "drizzle/post-publish-receipt-schema.ts",
@@ -36,11 +56,11 @@
     },
     {
       "path": "drizzle/safety-schema.ts",
-      "sha256": "4b8e7a77afac2a081752f6ac789ee61261dd5de101be76afa912e4443665071a"
+      "sha256": "b7570d291137df505d3139e8c48bafbed6575baa1d78ea598ce29ffdf067dd71"
     },
     {
       "path": "drizzle/schema.ts",
-      "sha256": "5481af3d1719de2c0e77ec1cbb5a908e3c1d01eb3070cde850b2c8c13f924160"
+      "sha256": "5553f414f5dccfad94814ebc2fc20628caccb5bfdc8c1feaff7a81a6adfebf29"
     },
     {
       "path": "drizzle/session-schema.ts",
@@ -51,8 +71,16 @@
       "sha256": "8b3f20483b1bbf70d08147441d32aef128db55eb9907cb7e80bd62cda8544b26"
     },
     {
+      "path": "server/_core/app-links.mjs",
+      "sha256": "1ab4d83834bcf6f0ca75c4c975343cf618d8311b1221855743c28ec735974d26"
+    },
+    {
       "path": "server/_core/application-sessions.ts",
       "sha256": "0dae4e7c78feb255df9b390f14afd515b688b87e1a99226cee2e9fb1c426bbde"
+    },
+    {
+      "path": "server/_core/approved-products-operations-contract.ts",
+      "sha256": "b1a984b042e5b461c08df4d36165499b2beeaad5f69338c9f895b15b8b0c50c5"
     },
     {
       "path": "server/_core/auth-errors.ts",
@@ -80,7 +108,7 @@
     },
     {
       "path": "server/_core/database-contracts.ts",
-      "sha256": "a0920ee8d48a4925751d217b2fa81c0f98ceedbab8241fd60704b48c43fa5287"
+      "sha256": "4b82fd1f6bccc9932dfebea2b73ab48a5043bf187e65074fd1caf866d86de93e"
     },
     {
       "path": "server/_core/email-auth-errors.ts",
@@ -100,7 +128,7 @@
     },
     {
       "path": "server/_core/email-auth-throttle.ts",
-      "sha256": "a7009161cd6ed294888b818a08fddf2698a834b39a32e820d738b3bc184898a5"
+      "sha256": "faf042f4ebf66594d949fb735c112d29bd24406e137a39548a7f401dece2c0e4"
     },
     {
       "path": "server/_core/email-auth-types.ts",
@@ -112,7 +140,7 @@
     },
     {
       "path": "server/_core/email-identity.ts",
-      "sha256": "d48409511dfad7f036730269d5b8b099742a81b261f5d141fcf6156c3ce1d3ae"
+      "sha256": "696944ca6e95e5a7547f973081b5861016f44fe7a666a0eaad3e93e1eef27c5a"
     },
     {
       "path": "server/_core/env.ts",
@@ -124,7 +152,7 @@
     },
     {
       "path": "server/_core/index.ts",
-      "sha256": "9b520989b0d3fa0db664415583cb0c8372429c6b6a52189727a317b48a8f5de6"
+      "sha256": "17e6765c3ecd920e942a5840bc255438adad69e20f86725620db0069502b99d6"
     },
     {
       "path": "server/_core/local-dev.ts",
@@ -156,7 +184,7 @@
     },
     {
       "path": "server/_core/readiness.ts",
-      "sha256": "953c861d2e03745916fdadc822af1011665c64c281d10d3eab04f79d1d5799c2"
+      "sha256": "ebdeb0cc55253134bb29b3588942b3bf005cb8de1c90e0cdea10fcc6ca65532f"
     },
     {
       "path": "server/_core/realtime.ts",
@@ -173,6 +201,10 @@
     {
       "path": "server/_core/sec27-security-configuration.mjs",
       "sha256": "f06add2f9b2d42dc48d9797388e1cc64d8a2883408f7d68744f24a58d521da6e"
+    },
+    {
+      "path": "server/_core/source-operations-contract.ts",
+      "sha256": "4ea687574a6ded8b4664cef39fe14588568486c3c9c56cbfc0d78ba4f82188e7"
     },
     {
       "path": "server/_core/storage-media-admission.ts",
@@ -192,11 +224,15 @@
     },
     {
       "path": "server/_core/trpc.ts",
-      "sha256": "be20b16e75a59d9b2ec39c3162bb2db5f4d1a2b14a01fb09e446464fdf436587"
+      "sha256": "ece32ed75988fb0917a1453f89477f226ff19368cbb9a9f30c072958fea8c925"
     },
     {
       "path": "server/_core/types/oauthTypes.ts",
       "sha256": "d35e9b570bece11d9067dcacf379b6c7f58000f304965da344bb01bcf1022b6f"
+    },
+    {
+      "path": "server/_core/well-known.ts",
+      "sha256": "d6faf97cf86f6cda5ca46e8d9c9b415c103afd67de0eb3db4306373d0caa29de"
     },
     {
       "path": "server/account-data-registry.ts",
@@ -208,11 +244,11 @@
     },
     {
       "path": "server/account-service.ts",
-      "sha256": "49f573fbc6bc6855acd4c1cec52bf478975ad89494351b849b54ddb4ee0c0dd6"
+      "sha256": "4911b25cf2ba93fc1f7e005a0b95056f95804e9b3e5f8333effe32af6b77082d"
     },
     {
       "path": "server/activity-events.ts",
-      "sha256": "c73e167b6fa5f1c7150fdfc6eec33bd0540a29fb778a4d55a643ed82a802debf"
+      "sha256": "439a6b5beea77e9c0c377432053de6acee69920b4d00b02bacbae8c08f4d58cc"
     },
     {
       "path": "server/activity-router.ts",
@@ -220,11 +256,11 @@
     },
     {
       "path": "server/activity-service.ts",
-      "sha256": "8615641f21842cbb7470d129ea7b52989e482d8c864df051e41388e29598ec73"
+      "sha256": "e57e4be93e2d74829ee16b2d3d4821e8e7f1d3eafe111c4b2d40293348b50fda"
     },
     {
       "path": "server/age-gate.ts",
-      "sha256": "a758fdc382f67f96dba0db4749de64de35060e9a7fd8308dee40d7e296fb2d6f"
+      "sha256": "a694b7b4357b00caaa2d53867ce877cee507b2af4c65f98db1c1da878815ff4f"
     },
     {
       "path": "server/age-refusal.ts",
@@ -240,27 +276,39 @@
     },
     {
       "path": "server/age-verification.ts",
-      "sha256": "c05c234e08bfc0930b9a0e253dacf773d80ba55997a03c584dd41665d7d337e8"
+      "sha256": "da72f296e4173c8bc3c458ce43e3641b0a098e6691dea1ea76af23995508d15c"
     },
     {
       "path": "server/api-error.ts",
-      "sha256": "8499b4ee9dbbd329bf93d1737a150e9c5a8dde2558ddffa523848a2601869507"
+      "sha256": "f148a7f68d0c216aea6e0a41ea65e6815163344d080ae83bdca0b0ae25202ed5"
+    },
+    {
+      "path": "server/circle-events.ts",
+      "sha256": "c42ccb418ae847182ec7b240c39129e7c9a62859936daef84ce4523e85b42f02"
     },
     {
       "path": "server/circle-governance.ts",
-      "sha256": "18902bfd08744ac06fa7d394e1467899356ec0f34f64801de99f7dfaf1b61aba"
+      "sha256": "5636395d8e231c55bb2b9633624af1bbf5793a3bedcb7ec6a4adefec582493c9"
     },
     {
       "path": "server/circle-home-router.ts",
       "sha256": "10af25a0351d35e42451bd9136bf2d9a073f7ddbc1487803d0fe5c490df3875f"
     },
     {
+      "path": "server/circle-pause.ts",
+      "sha256": "e2e63388a51d6185a405f67dfbaf1a26f127ab761a7851f98821c7a4686232d7"
+    },
+    {
       "path": "server/circle-prompt.ts",
-      "sha256": "83a51f900363a2990d68c48d6c1672f60c8be9ad68a3abeb2241f8276cd13b13"
+      "sha256": "97829045e889aec250766bfe16198b31b6157c7a0fa9f2eee0e3d8b8a00f9066"
     },
     {
       "path": "server/content-removal.ts",
-      "sha256": "498402e4758d3c8f5f36a2ca4d6df96e1f6787622f549ed031040c01249ddef0"
+      "sha256": "d8759ba1d7b5a22a42b549a6b490f65225a2f1e9314e710db098d5de884905ac"
+    },
+    {
+      "path": "server/conversation-mutes.ts",
+      "sha256": "7aa2690861c72127d45ec6b4ee179c60efc7baed823740235662b24bf235c3db"
     },
     {
       "path": "server/database-shutdown-hooks.ts",
@@ -268,15 +316,15 @@
     },
     {
       "path": "server/db-errors.ts",
-      "sha256": "7908514f8caf43bf210de5fba799d6c347969ebc493be2a756e75b5c6a439cbf"
+      "sha256": "5410b8853e59cb7ac71d798a85adde375c9ee85a3c8a4dad81298be74e74b971"
     },
     {
       "path": "server/db.ts",
-      "sha256": "0b7da65f501d3878ec1ccf25f38a040ff400c8ddedb13893020ae7f59f8514df"
+      "sha256": "c0985d096d8f8f661f47a042103e0e0d1c1e816a7f6a105d8b5b880a03624522"
     },
     {
       "path": "server/dm-safety-service.ts",
-      "sha256": "0dd1b7de270ce396fdb65c3a4eac76039c8c16dfd6fca8c61b6136ec4eccfc51"
+      "sha256": "5e12a8dcf4df78f6c4714825951f7c8807efcbbce712e7535bd605ec17205380"
     },
     {
       "path": "server/infinite-query-input.ts",
@@ -284,11 +332,11 @@
     },
     {
       "path": "server/live-handlers-chat.ts",
-      "sha256": "114fc1ce2d23c7236180603aeb6eacf7ddbdbb3456e94c55ee5b6edbcf6e8750"
+      "sha256": "de794ac73d7236f9a1bb4e58141f0b1f268f7b3876eb231958a080e7068a8634"
     },
     {
       "path": "server/live-handlers-lifecycle.ts",
-      "sha256": "a34e06aa5d959296ef0bbb72b9ecd94c36a5b5ed12b99235dc97c23906891594"
+      "sha256": "009327e4729d80772c2c07b409f1ba8902bcbe5432a9557bd64f353b9cb7ef26"
     },
     {
       "path": "server/live-handlers-shared.ts",
@@ -296,7 +344,7 @@
     },
     {
       "path": "server/live-handlers-transport.ts",
-      "sha256": "5d74ecb81210620f9dd6744285bda77464ae52a060a37a1502056c91bbf90c52"
+      "sha256": "e6ca1462816f45a7b2b09c40ce0b9a531c0a83b76820a76c8d0df1f9687548a0"
     },
     {
       "path": "server/live-handlers.ts",
@@ -316,7 +364,7 @@
     },
     {
       "path": "server/live-router.ts",
-      "sha256": "6719fb23b099d8fad183c48ac4da87d3da4ab6d4f5c7b2507da4ed5e2d254fad"
+      "sha256": "e2b7d4bb9f909add0127d98dde6bc62f6ee604e2d2d5feef2eac67c71ed3bdc0"
     },
     {
       "path": "server/live-schemas.ts",
@@ -324,19 +372,23 @@
     },
     {
       "path": "server/live-service-locks.ts",
-      "sha256": "8195b79acaf1674faba52a5ad4e9ce3a4ebd749b4ad6b5b074e76f18631994bb"
+      "sha256": "f0b407d2d6141ca39c9ceea181f712a87b8d712bbb1f819b17ea1bab26b568ff"
     },
     {
       "path": "server/live-service-rules.ts",
-      "sha256": "e3b6b8404f4bb4fe54d06864221cdf6cfa64f3c4a0fea57592b129e4c02b226e"
+      "sha256": "9b8e6de6bb17f5c214a9a3028fe1420bb8638f6070a91f269bcef4b75af6ca22"
     },
     {
       "path": "server/live-service-signals.ts",
-      "sha256": "53afb94116987f3ec08979d3e3882ba66a8decddc2ec5977ba7d5f43d893b8e3"
+      "sha256": "035c1478f1591419313704296040e9e02b10d32f108abbd914631a562014971c"
     },
     {
       "path": "server/live-service.ts",
       "sha256": "bed11c27c392d57d79d6e36d56fea37bcb39885a8efd63d3ce5a320c688c6320"
+    },
+    {
+      "path": "server/live-stream-ending.ts",
+      "sha256": "031692fed4ba75cc57d4e61246f541fa5fd958a2228be928cc45f24d0d1ea9fb"
     },
     {
       "path": "server/live-transport.ts",
@@ -356,11 +408,11 @@
     },
     {
       "path": "server/log.ts",
-      "sha256": "3a26ea1a8e93e8d7b1fb45ece67a73e3b67a509341c19441638e42a57cd29a75"
+      "sha256": "5711ff246cd2bb0c97f4bc9ac0a3f4f0064c48b27a755b8644881878dc82bdaa"
     },
     {
       "path": "server/maintenance-scheduler.ts",
-      "sha256": "3a9baa9f827dcc2880e6a3a05d8ac844e4b5ceda44eb06ff2baffe629912976f"
+      "sha256": "c6bdf6e3f5c9a422593b0417c159bdd6b7467fc7bb184c4635153f0b9c100a8e"
     },
     {
       "path": "server/media-deletion.ts",
@@ -387,6 +439,14 @@
       "sha256": "6b4dd04178b84449d8859911e613f3cdcd23572018f53760f047216af851af34"
     },
     {
+      "path": "server/message-extras.ts",
+      "sha256": "b033ccc426b5257f3ceb5442ca3e553792cd0ef9181f92feaaa73bb0dfdf25c3"
+    },
+    {
+      "path": "server/message-request-accept.ts",
+      "sha256": "3cbdc7cfbb22f8cf62e4bc9091c8173ee76055333fc024c2e7acd69b29936f43"
+    },
+    {
       "path": "server/moderation-events.ts",
       "sha256": "9d7e0e9bf5eba75f376abb3b8c659afedfbf069cf529976517f719148f1d3ed1"
     },
@@ -396,7 +456,7 @@
     },
     {
       "path": "server/moderation-service.ts",
-      "sha256": "d9239b76900b8617c7445e0a6b753f509b61cfa088f26f314910d2af70d219a3"
+      "sha256": "ed064c96ad8008964f9038e4aaac4b4aa17ce6c8b63d0aa9396cb805b744d88b"
     },
     {
       "path": "server/onboarding-router.ts",
@@ -404,7 +464,7 @@
     },
     {
       "path": "server/onboarding-service.ts",
-      "sha256": "63dbdd09d5292e234736d9a381634942c6583380fbb3dcc7ba298895c874f28b"
+      "sha256": "8792e0df7b15bc8fa67dbf04c69afde1411e6e24a3fa71cb2d7a82e3f3413916"
     },
     {
       "path": "server/platform-router.ts",
@@ -412,7 +472,11 @@
     },
     {
       "path": "server/platform-settings.ts",
-      "sha256": "61ec72f21d5850f88788b7b3c47b94cc58455c58945cbe1fc21cd5ef27b65788"
+      "sha256": "96409392d0c01b2fc343ee378092a5fd5b41d07437da77752915d916fea4c32b"
+    },
+    {
+      "path": "server/post-media-alts.ts",
+      "sha256": "79dca110af58c2d763405b4125fc94d6b04185f83034c4ee96148fd684688558"
     },
     {
       "path": "server/post-video-posters.ts",
@@ -420,7 +484,7 @@
     },
     {
       "path": "server/private-media-store.ts",
-      "sha256": "9445363c31ebf3e64a9f01ce0735be7f554cfe64643ba370e3bbd294fabcedcd"
+      "sha256": "7f8987b39bf41c9e14bb3d554e18854636b7cfb0a74655f91ac5da9e3a55f713"
     },
     {
       "path": "server/push-notifications.ts",
@@ -432,11 +496,27 @@
     },
     {
       "path": "server/rate-limit.ts",
-      "sha256": "f665f2dbcc0e406573af2b782314b5306d27873a1ad02d3412e8b7a627d03071"
+      "sha256": "64f075d11fa705c15523aff6cff25443904b9df61300290fa34cb5f95ec7fb0a"
     },
     {
       "path": "server/realtime-bus.ts",
       "sha256": "842055ab793feac438af133127316965a240cfb5b6215830c859f613f9e1ad86"
+    },
+    {
+      "path": "server/removed-content-hold.ts",
+      "sha256": "0a8ea71e6b50a20c482c5061d7778dfec1064e5af0528510ab02daaf2cbc79b6"
+    },
+    {
+      "path": "server/removed-content-purge.ts",
+      "sha256": "541e4a36659a8de1cde3dffd77edede7dd88ed54ee1a03346e04049fa6f49bc1"
+    },
+    {
+      "path": "server/report-review-threshold-seal.ts",
+      "sha256": "b4c3a97ab4d7afd4a08356d02a3d9da77be1fe11c16e7f348f1e4801de14f130"
+    },
+    {
+      "path": "server/report-review-threshold.ts",
+      "sha256": "f15cdcc7cfe751708f89d186a9b8e8c6fd13a4ae4657d5f082d554c43394690a"
     },
     {
       "path": "server/require-db.ts",
@@ -460,15 +540,15 @@
     },
     {
       "path": "server/safety-service.ts",
-      "sha256": "385cda5d09f673ca59e225a3abfe2220cf5ac7ab3f3628d347aa74e9f31dc64f"
+      "sha256": "903bd1c6cb1aeba0e060c951c951d16a95f6eb67dfea8e365c620bcdfa7384e6"
     },
     {
       "path": "server/scheduled-streams.ts",
-      "sha256": "c51508ab1d4d9a4a7a6a1e93e7356d08413c75d1c397034532b9b81097ed1d55"
+      "sha256": "9b98a461624ef4ebfa1df38f06b44ebc2aa5f6beacfaf55443371fc9530189d9"
     },
     {
       "path": "server/social-circles-core.ts",
-      "sha256": "7bb9c216a6e3ca4b6815db8ec7ba2b5dd81c34163d295ed729eda43a50b07e73"
+      "sha256": "74cc43fd5f04a1461bff5a942cc0891b940b45574b682e1d0e64541294b9e80c"
     },
     {
       "path": "server/social-circles-home.ts",
@@ -476,11 +556,11 @@
     },
     {
       "path": "server/social-circles-membership.ts",
-      "sha256": "6a4250d8eee0d4b60ee04bb1b36c96745cf74937cb530411ba5712c6fc24c9f0"
+      "sha256": "76fc7e35644507484913039b66cd5f63ec60187ff2783b64358985064dbc7947"
     },
     {
       "path": "server/social-circles-settings.ts",
-      "sha256": "291a0394b74349196e46ce35e710b285a16890436c9f4756017e831c709aa17e"
+      "sha256": "899e8a3f263df32861ec38ba6edef753635395f25b747cba2f5c54be133a0522"
     },
     {
       "path": "server/social-circles.ts",
@@ -488,11 +568,11 @@
     },
     {
       "path": "server/social-comments.ts",
-      "sha256": "0b7cef5fbf2bf8f116bce42f559aee500b8f20cafabca11132513dda4b0441b1"
+      "sha256": "70472450fb28ddaa9f1f3a7e5ef0b1a9755081b3f7867006ccb3f78b31b6bd5f"
     },
     {
       "path": "server/social-core.ts",
-      "sha256": "45a94abed06cf0e5c3581ffb46c29472c58e119949d62add1331a01790d0b580"
+      "sha256": "96405090b3b898690ff91393e8dabe490f7287e64978a770598bb1cbd1e95382"
     },
     {
       "path": "server/social-feed.ts",
@@ -500,11 +580,11 @@
     },
     {
       "path": "server/social-message-rules.ts",
-      "sha256": "27ad99bb94b770b454109661ae5853295ad096da2f08fbc9dcbfe5cbe3992318"
+      "sha256": "bf1ffa1cea315b025a505e475d7042f8cc7d244a1788b9e0f4016b328e7094d7"
     },
     {
       "path": "server/social-messages-access.ts",
-      "sha256": "786d1b042c911816532688785c8694671c28ffac59be014738ed08079c45da01"
+      "sha256": "2df85a45f74559376d0782b54f5e05cda97a5ad37d9411dff9a234da90cbb9b5"
     },
     {
       "path": "server/social-messages-inbox.ts",
@@ -512,7 +592,7 @@
     },
     {
       "path": "server/social-messages-thread.ts",
-      "sha256": "f95312f155c84e15eb9bb20b0ac26f9e07c936c91ebf13d03ec3ac8fad77fc3f"
+      "sha256": "1f8dd89ea3d47b66612122d042e178a89e459d41d50a2d083e0b645d27f8d062"
     },
     {
       "path": "server/social-messages.ts",
@@ -520,39 +600,39 @@
     },
     {
       "path": "server/social-posts.ts",
-      "sha256": "8fcdd9d1775206ca09e084a321e59c3adee92d532cb6f01c02a40897817259ed"
+      "sha256": "fe3e0e673bd1f6de13a9d02254b3087e3f97982c692e17c1ed161813d9d4e3c9"
     },
     {
       "path": "server/social-profiles.ts",
-      "sha256": "e0f0d0b0fb1f17fc25b7ccafab128f00ad5d1784b40759f3867463e409213d6c"
+      "sha256": "74e918bc29cf606f005c40d8c389240f5c93a30381768c136eb8501aca664ccb"
     },
     {
       "path": "server/social-router-circles.ts",
-      "sha256": "afe788fffcd328c8d25c19d6f0854fb8fb074e8f06d652f43dc0e9c91916e4e2"
+      "sha256": "a949f0badf997bd69f678881d08b86cf63dea588d4aed34a41e40ffc8bc7f7e2"
     },
     {
       "path": "server/social-router-inputs.ts",
-      "sha256": "144d903566a7a825ef7b072179e767ff299d5a8fea43b5b333c8826c4de3d30c"
+      "sha256": "f2c5c327a3c132d6f0b8e567001e9d83b79b5ff8c916ac423f9aeae2c82bc026"
     },
     {
       "path": "server/social-router-messages.ts",
-      "sha256": "378ceb9125083bcc4f56cb896ace0b5993f01b0a1aeaa73b8a60e2921109fe94"
+      "sha256": "2a48b2c2fd6eafa03815231e1f97d6bdd9e5d8899096dca77460ee223746d382"
     },
     {
       "path": "server/social-router-people.ts",
-      "sha256": "b6decccea757c02feff92b99fbd3eaaeff6262efe0b22e0f0de9f0be63269466"
+      "sha256": "7a0d9c125239c637374c9e2d9f5500b1aee8b968c59b587208f8e5b167f2d56d"
     },
     {
       "path": "server/social-router-posts.ts",
-      "sha256": "e90419dcd7bc6a9c97318f0c5472a40bc14ef0def6f3424bd40c1458faa5b25f"
+      "sha256": "3f053a96ea79078d3dbf5ed737e0b6cf05a62ad2664d8f2751e1af16f4837e19"
     },
     {
       "path": "server/social-router-safety.ts",
-      "sha256": "d83f37b18da55caf91ddbba83ba9904008c3c40f8631c078b2834463a8770402"
+      "sha256": "f1c90f7251ddde9b2de51bc1d08af1f758bb60139469212dd31b065a0c9c576a"
     },
     {
       "path": "server/social-router-uploads.ts",
-      "sha256": "31837554b0e5063767f9c573c9de2e509ce12085314648a17e4177bdb73e2efb"
+      "sha256": "7e6f82084f9f437bd49c3cbe023d57a05fcfff819c5940bd5c93e749b2dd17fc"
     },
     {
       "path": "server/social-router.ts",
@@ -560,7 +640,7 @@
     },
     {
       "path": "server/social-service.ts",
-      "sha256": "e4d720063d9b980433660294b78f6de74f9ac73c31c74297e5400d10eca383b9"
+      "sha256": "2d106dc35a4a55863be8551e0f87958ab210cbf147b5ec2784d9295796f603a3"
     },
     {
       "path": "server/sse-sender.ts",
@@ -568,7 +648,7 @@
     },
     {
       "path": "server/storage.ts",
-      "sha256": "ac4b937fac85d32e14b70aaf59d7ae6a2035e6cf7bbb20e1c118883696d3bbaf"
+      "sha256": "6f257dbe2b748509406460c9e4b15e5824ea2a888aedd0faf5e51492c9202d93"
     },
     {
       "path": "server/stories-input.ts",
@@ -584,7 +664,7 @@
     },
     {
       "path": "server/stories-service.ts",
-      "sha256": "362ed13ed2356e9e52d3fae50025f0943011eefc585785ee2e2d627c6c83944f"
+      "sha256": "c960b37a1d4eef271373d4329cc1f7b2a9c52bab22a2b5b73f7f17169cc9c645"
     },
     {
       "path": "server/stories-session.ts",
@@ -596,7 +676,7 @@
     },
     {
       "path": "server/teen-graduation.ts",
-      "sha256": "af6f5ff0a6b35ebe223e386efb124af1c9c19dd74e328a437050a16938c09872"
+      "sha256": "abfce45c1af5b4cae4e2042083784e2b655639bf7c25dc6e312cc4b6c1339079"
     },
     {
       "path": "server/turn-config.ts",
@@ -616,11 +696,19 @@
     },
     {
       "path": "shared/activity.ts",
-      "sha256": "84f3138d16c225f0f7853ecd3d4fab1f713ebc6fcd2bcb1a7b996b3753204207"
+      "sha256": "c3253fffefe46fc8a122def6020ab1f87f135a8304bed6fb94c36ff628eaa8bf"
     },
     {
       "path": "shared/age.ts",
-      "sha256": "c6ce3c4a9d430f10d8fbeba3db538c0e9610520db8d40e8d079f9ad048591786"
+      "sha256": "cbc7a7e33e1f4700854b7feb3c405c8df153da9c1a7640395b77bf191c018181"
+    },
+    {
+      "path": "shared/circle-categories.ts",
+      "sha256": "2804b85858d314aacab1018bc9aa2c2cb54e250af9bc0089578a23fd0ab6fc22"
+    },
+    {
+      "path": "shared/circle-events.ts",
+      "sha256": "8b7e5aa1b12afff083e2c29e3fc73e47a5cc95d3acbf6b12d7aaa2ebc82b11c3"
     },
     {
       "path": "shared/circle-home.ts",
@@ -633,6 +721,10 @@
     {
       "path": "shared/email-auth-contract.ts",
       "sha256": "0572ae78ae7b551a852dcc35532ae013bb1a1d9a3d508cbc85391d7e4fc8da47"
+    },
+    {
+      "path": "shared/error-reasons.ts",
+      "sha256": "cae7ee630f0d2508952b650603a176968a4e9b487a9b7a12543d0eca37a812bd"
     },
     {
       "path": "shared/guards.ts",
@@ -648,7 +740,7 @@
     },
     {
       "path": "shared/live-chat-limits.ts",
-      "sha256": "3b92be64e5f722d6240c75c21834a3c43ebd5c537f045018b13d86cd10ecc72d"
+      "sha256": "b6491f9e77c865560aaeead5178c442a93ab437faebc2bc84f0c90f1b9b8c2f6"
     },
     {
       "path": "shared/live-generation-restart.ts",
@@ -667,8 +759,12 @@
       "sha256": "5946e8366a72af492e59088a16d503c4bb18111b65bbc3a52e76ec2a6c138bdd"
     },
     {
+      "path": "shared/message-reactions.ts",
+      "sha256": "98183e85f2bddc9b2f2f2ee54380d88ad64c8a2aacd83f8c7dadb0da5d13e744"
+    },
+    {
       "path": "shared/moderation.ts",
-      "sha256": "eb9336d0f88bbb3eff84f1c448e02fd511519523aa01aece795cfc4753228e6d"
+      "sha256": "d540d17820af54fd330e057d1ebfb3ad10b0ea1bc32dce0f8d7c311549305a92"
     },
     {
       "path": "shared/oauth-redirect-contract.ts",
@@ -676,15 +772,19 @@
     },
     {
       "path": "shared/onboarding.ts",
-      "sha256": "c2635a27a0bd0c2babc7f45db8b014e1f5ff8b93fbb92bb8bf22522bb640c8aa"
+      "sha256": "0d31ef07fcabfd9b9f7bea06243e8c785552f31ac655aa144ae216af1a8fbef9"
     },
     {
       "path": "shared/platform-settings.ts",
-      "sha256": "2dedf27df625540f56942c7232760246438f27a0def9ca48faccbaabc8971571"
+      "sha256": "6faea3f657ab7dd4f4836bb792ea90309082b659a6394b4b14fe1b599446145a"
     },
     {
       "path": "shared/recorded-video.ts",
       "sha256": "afedcae94f3cd18f05ae0a55356f4dd6c066d404989a04f556527f5f64bb0b1e"
+    },
+    {
+      "path": "shared/removed-content-hold.ts",
+      "sha256": "46c874359da10c712aec0559540926bba863fa1b95ce71b3e0a59e6f807f565c"
     },
     {
       "path": "shared/safety-reasons.ts",
@@ -692,7 +792,7 @@
     },
     {
       "path": "shared/social.ts",
-      "sha256": "e6f1243f7c83db58df528992f9342e74c4cd955ea983c6fcdf5048e992fe26fa"
+      "sha256": "79aa9d31c173a7bb96ed50b615cff459223c56712396cf9a274760f42673d916"
     },
     {
       "path": "shared/stories.ts",
@@ -941,6 +1041,58 @@
       "sha256": "9ecc302c6d1b93046fb04668c750c06b600d9f189fd22cff6ae40b33c3fce898"
     },
     {
+      "path": "operations/migrations/0060_circles_removed_content_hold.sql",
+      "sha256": "f74325ef6cf7da419a1ad88499932685e0c8722bd93f77f240927fe02834d30f"
+    },
+    {
+      "path": "operations/migrations/0061_circles_source_actual49_operations.sql",
+      "sha256": "df74e8b5cd6fefc72c396dc026f4ae344f90cd1a36a7b4020d0f91dc1cae28e2"
+    },
+    {
+      "path": "operations/migrations/0062_circles_approved_product_fields.sql",
+      "sha256": "3bdb166d18efec6a65b69f4f074060d3c86a066d7e54f7d4ea8400af1daee42c"
+    },
+    {
+      "path": "operations/migrations/0063_circles_approved_products_operations.sql",
+      "sha256": "c8adc4478cd15714674c9c20a0749458be15b3c81d53144e7c46e7d9dfdcbeaf"
+    },
+    {
+      "path": "operations/migrations/0064_circles_category_list.sql",
+      "sha256": "4128bda5c357b5bccf4938e6033d728c6fe9910ee66a3aeaa976a4e661445ab0"
+    },
+    {
+      "path": "operations/migrations/0065_circles_membership_requests.sql",
+      "sha256": "b7e0412385c842c05b67b3fbaf370e15edba5fcecfc53e0c93b6e4bbc62147a0"
+    },
+    {
+      "path": "operations/migrations/0066_circles_conversation_mutes.sql",
+      "sha256": "741d52a76c793a2357cc728c50971b188d4dddff7f7f162aefb51a4444bb709b"
+    },
+    {
+      "path": "operations/migrations/0067_circles_conversation_mutes_deny_policy.sql",
+      "sha256": "7a291af7d6f3ae1d79270d895fd94a39d000a812d6614e107fe1a3272864ea59"
+    },
+    {
+      "path": "operations/migrations/0068_circles_post_media_alts.sql",
+      "sha256": "191782dd5be3b606fd3ea99e54662e832da42b73e41efa0d321bfd3e4e9c8a22"
+    },
+    {
+      "path": "operations/migrations/0069_circles_message_replies_reactions.sql",
+      "sha256": "d4f0dda44039429249a34899e96f7a347d449f6d4fefe3869416ebeaca38219e"
+    },
+    {
+      "path": "operations/migrations/0070_circles_circle_events.sql",
+      "sha256": "9c0c6cbcad6fd7f72168f49ad8378bfc50661fc0a4bfc861c73c761d7861b2af"
+    },
+    {
+      "path": "operations/migrations/0071_circles_comment_client_ids.sql",
+      "sha256": "52c32831f178502cfd5abe6db8561de21b8b232e32accb2bc47bc8baeeba8ec8"
+    },
+    {
+      "path": "operations/migrations/0072_circles_product_fields.sql",
+      "sha256": "7c9252a8aa26177caaee71a027f84f881d9960b07e51e9e31199ecda816d1942"
+    },
+    {
       "path": "drizzle/postgres/0000_circles_app.sql",
       "sha256": "af5f63bdc42d22073f04315319e856e6d86b5a3fc386f04df1b6727faeae1a87"
     }
@@ -973,7 +1125,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/index.ts",
-      "line": 611,
+      "line": 618,
       "declarationSha256": "d0aa6b18388315873db7943f3b5c2c83c1b96a1c3150e292e5904999ca25532f"
     },
     {
@@ -1023,7 +1175,7 @@
       "kind": "GET",
       "procedure": "explicit-http-transport",
       "source": "server/_core/index.ts",
-      "line": 615,
+      "line": 622,
       "declarationSha256": "1194894ff74bb70ac723fed606da43016c81ca8172a3c1f041e9b65cc0ba030f"
     },
     {
@@ -1333,7 +1485,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 180,
+      "line": 186,
       "declarationSha256": "ebce81e1b41a268446aff1758f6cedf2ae677f09a954df92e6fe8ccba2a955b7"
     },
     {
@@ -1343,8 +1495,18 @@
       "kind": "query",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 140,
+      "line": 142,
       "declarationSha256": "c286679da097c2f08162d5f0481a723ac79c3eb7137ebab2448f11df544ac584"
+    },
+    {
+      "id": "trpc:live.circleScheduledStreams",
+      "transport": "trpc",
+      "path": "live.circleScheduledStreams",
+      "kind": "query",
+      "procedure": "liveEnabledProcedure",
+      "source": "server/live-router.ts",
+      "line": 196,
+      "declarationSha256": "e0b10c83aa1828f28964856ace5b375f183416239cc1979c432d60110934a7dd"
     },
     {
       "id": "trpc:live.create",
@@ -1353,7 +1515,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/live-router.ts",
-      "line": 87,
+      "line": 89,
       "declarationSha256": "a75b42a576cfb46ee29b247c6cef341950ee3135507602fdf4b3d5af6263e42a"
     },
     {
@@ -1363,7 +1525,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/live-router.ts",
-      "line": 91,
+      "line": 93,
       "declarationSha256": "b334a7d7c0cb952080fcb73e56679c2e22c68011ccfd2603d4b14de819edecae"
     },
     {
@@ -1373,8 +1535,18 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 98,
+      "line": 100,
       "declarationSha256": "4dd7427b72641bfe0830c2be02a6920021a8a29eecb0b98d77e59d043e6336d3"
+    },
+    {
+      "id": "trpc:live.hearts",
+      "transport": "trpc",
+      "path": "live.hearts",
+      "kind": "query",
+      "procedure": "liveEnabledProcedure",
+      "source": "server/live-router.ts",
+      "line": 146,
+      "declarationSha256": "4b57e9f76d1211b5aa5a0229912df516e90ddefef377f118e334b151d2356815"
     },
     {
       "id": "trpc:live.join",
@@ -1383,7 +1555,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 106,
+      "line": 108,
       "declarationSha256": "d511cafa157ac36fa19e7ab10b90d5b26dbe9d1e4d7b6ba35ddfe80e59a437d4"
     },
     {
@@ -1393,7 +1565,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/live-router.ts",
-      "line": 124,
+      "line": 126,
       "declarationSha256": "75e21a36de728400fe67386b3968075b3e5eee8746b3a43d7a61c3f09bd7e292"
     },
     {
@@ -1403,7 +1575,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/live-router.ts",
-      "line": 83,
+      "line": 85,
       "declarationSha256": "c6ab0268dc038ff305f60e03d4455a9810ed166db17f99b298f068d2a8b2b0fe"
     },
     {
@@ -1413,7 +1585,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 165,
+      "line": 171,
       "declarationSha256": "88ecfb0bb24cf8c6de3794c2dcde1f5009fd594333f76dfe5412ba05606c4f0f"
     },
     {
@@ -1423,7 +1595,7 @@
       "kind": "query",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 120,
+      "line": 122,
       "declarationSha256": "78e57959bbfef97673878d77233c491270ac45e5e24af91f496e3b4887d0bc4e"
     },
     {
@@ -1433,7 +1605,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 189,
+      "line": 200,
       "declarationSha256": "397d4d8d4cae48d4c511a863fdb9bbcb1dbb11abd4bb9291f190d770a9d31221"
     },
     {
@@ -1443,7 +1615,7 @@
       "kind": "query",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 116,
+      "line": 118,
       "declarationSha256": "726a9ef939428db07c75e049691438b6bd88dc010c40eab668f4fc0b8ef9592e"
     },
     {
@@ -1453,7 +1625,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/live-router.ts",
-      "line": 156,
+      "line": 162,
       "declarationSha256": "61803297a12a373033aac19bc5786647216eae870cb0196a83624b4cb4868207"
     },
     {
@@ -1463,7 +1635,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 175,
+      "line": 181,
       "declarationSha256": "630f8644cf61f2d2908def34f869285145db4559f40e71f90e00f21e61996aee"
     },
     {
@@ -1473,7 +1645,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 144,
+      "line": 150,
       "declarationSha256": "768a9c99d58366269417a404cd08081def7220e6263f1fa5379cd5f5de2a1934"
     },
     {
@@ -1483,7 +1655,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 136,
+      "line": 138,
       "declarationSha256": "d8a8c404be5b74c3f97078d9b95f66c9ff8b2fdc667dfc9937d76060399596a9"
     },
     {
@@ -1493,7 +1665,7 @@
       "kind": "query",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 132,
+      "line": 134,
       "declarationSha256": "0102fdd8302f289f56d7516469eaddf41bd135dc5785d5d6f3d79d8f66269e70"
     },
     {
@@ -1503,7 +1675,7 @@
       "kind": "mutation",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 170,
+      "line": 176,
       "declarationSha256": "7b0a9bba3c2eb696ef906f1eb37c48080b0986831f452e55159ed7d019fb171d"
     },
     {
@@ -1513,7 +1685,7 @@
       "kind": "query",
       "procedure": "liveEnabledProcedure",
       "source": "server/live-router.ts",
-      "line": 185,
+      "line": 191,
       "declarationSha256": "fa3e40c8b33796053f0644af0936ace153898d1546ba52533098cf0ec240dba6"
     },
     {
@@ -1743,8 +1915,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 143,
+      "line": 230,
       "declarationSha256": "7f037ec033d1ac8750f1c0d20adb7aa3c1dddabd984919379377b563fbb91d1a"
+    },
+    {
+      "id": "trpc:social.bansPage",
+      "transport": "trpc",
+      "path": "social.bansPage",
+      "kind": "query",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-circles.ts",
+      "line": 185,
+      "declarationSha256": "8c0862e3b1791a757920fcb411e63f3c8e1ff5cdd27112d6f0f0957a49249f38"
     },
     {
       "id": "trpc:social.block",
@@ -1753,7 +1935,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 30,
+      "line": 31,
       "declarationSha256": "b8c7a8dcc7ad6289432178fe49df26b37a0760aded76d35a517cf9e4e2215a59"
     },
     {
@@ -1763,7 +1945,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 49,
+      "line": 50,
       "declarationSha256": "cfb53aa2f2f6e404444f06922d2d01303f6d79ea6b1213d87928432c7190eb4a"
     },
     {
@@ -1773,8 +1955,18 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 114,
+      "line": 116,
       "declarationSha256": "d70b47453409120d16e5b2e69db9439edf0dec54bb5ceee1428599d5b1e4740b"
+    },
+    {
+      "id": "trpc:social.circleEvents",
+      "transport": "trpc",
+      "path": "social.circleEvents",
+      "kind": "query",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-circles.ts",
+      "line": 39,
+      "declarationSha256": "207313997b798c508278efeb7993891a3964891350bc02896a07a17b0ca9c41e"
     },
     {
       "id": "trpc:social.circles",
@@ -1783,7 +1975,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 73,
+      "line": 75,
       "declarationSha256": "17f05b3fd651a25da787eb86c2b99099a2833de31dce7ab7dbe02978be562f66"
     },
     {
@@ -1793,7 +1985,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 84,
+      "line": 86,
       "declarationSha256": "db360897d03f28e191665a830c2c5716f26d0d82d7596dbec3ac1b90207843c7"
     },
     {
@@ -1803,8 +1995,8 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 84,
-      "declarationSha256": "cab4d5a7b55e3c832fd696178b8fe2273182b296526f668bddcf1dae4f495cb2"
+      "line": 95,
+      "declarationSha256": "c1d088f7525bef6f7a04beb893feb5698ec84395198a66aee07f8c8637d2050c"
     },
     {
       "id": "trpc:social.commentsPage",
@@ -1813,8 +2005,18 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 57,
+      "line": 68,
       "declarationSha256": "27b54915c2555042e8f474116cb9a8b803cb9f05d97e38be8549700e88815ca4"
+    },
+    {
+      "id": "trpc:social.connectionsPage",
+      "transport": "trpc",
+      "path": "social.connectionsPage",
+      "kind": "query",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-people.ts",
+      "line": 139,
+      "declarationSha256": "b2155cac7e760b6a52facbb8e931eddad612dc14635bd006bf378ce8ea337e91"
     },
     {
       "id": "trpc:social.conversations",
@@ -1823,7 +2025,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 27,
+      "line": 30,
       "declarationSha256": "8a02481a77e27b48de6be9551888e8195c111ff76d7c99ed1add9e2f10718ad3"
     },
     {
@@ -1833,7 +2035,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 42,
+      "line": 45,
       "declarationSha256": "e1dd46590a1e27620b14a46cb182d1808ee4209211d0464428a2c6ea81465f0a"
     },
     {
@@ -1843,8 +2045,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 28,
-      "declarationSha256": "18aef8008582418ea4aa9e8d43aedef636be1721aa6589bb540ae70351a1ee01"
+      "line": 80,
+      "declarationSha256": "82ac57b1ba904551988650db7c0bacd8f4636c384397e531d5b70373fdcf8f45"
+    },
+    {
+      "id": "trpc:social.createCircleEvent",
+      "transport": "trpc",
+      "path": "social.createCircleEvent",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-circles.ts",
+      "line": 44,
+      "declarationSha256": "4ac3f399f0b0a64cb82ba1f089180d84d5ac2e151c89b4c7713e4e68b884f5a0"
     },
     {
       "id": "trpc:social.createPost",
@@ -1853,8 +2065,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 25,
+      "line": 29,
       "declarationSha256": "f2304dfa88027af968a8e92a3f3a352bc36a06d1e4d55ecbceeaa01da11bd881"
+    },
+    {
+      "id": "trpc:social.declineJoinRequest",
+      "transport": "trpc",
+      "path": "social.declineJoinRequest",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-circles.ts",
+      "line": 237,
+      "declarationSha256": "826d651b8bf35d874158ec8a617990fc678ecaac24516ff59995ebeaf1ef7d31"
     },
     {
       "id": "trpc:social.deleteCircle",
@@ -1863,8 +2085,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 67,
+      "line": 120,
       "declarationSha256": "ba97b2640248521654c78b1bed46a52e9eb14b5833718dfbc870503555d541b1"
+    },
+    {
+      "id": "trpc:social.deleteCircleEvent",
+      "transport": "trpc",
+      "path": "social.deleteCircleEvent",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-circles.ts",
+      "line": 62,
+      "declarationSha256": "5c09e72c2df0709c76a50f7d602cd4fdd08630c8c57ce6cbdb47db4a9abe9fc8"
     },
     {
       "id": "trpc:social.deleteComment",
@@ -1873,7 +2105,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 21,
+      "line": 22,
       "declarationSha256": "ad86e11ddef9edbc4ca62cb933bde3d19cfe88afba06a761cd5909a5c9659ed3"
     },
     {
@@ -1883,7 +2115,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 25,
+      "line": 26,
       "declarationSha256": "5c922dfe9a39d5a07d88d99e707f0c505a8e35f0699a26720d21d4803f14d8a8"
     },
     {
@@ -1893,7 +2125,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 90,
+      "line": 133,
       "declarationSha256": "07d2fc16bfe92e8232ed9159fc3796291bfeb4c6ea99f8c89873b9b2c8a9ef72"
     },
     {
@@ -1903,8 +2135,28 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-uploads.ts",
-      "line": 183,
+      "line": 188,
       "declarationSha256": "5b836a5ea2da163f7d22d280369f0d336087ab9c7e41bfa2f77d32072683d020"
+    },
+    {
+      "id": "trpc:social.editComment",
+      "transport": "trpc",
+      "path": "social.editComment",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-posts.ts",
+      "line": 127,
+      "declarationSha256": "fcc103c878a44ec5afb1b6da06949bca738eb5e2c91db460d5bb45b97579386b"
+    },
+    {
+      "id": "trpc:social.editPost",
+      "transport": "trpc",
+      "path": "social.editPost",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-posts.ts",
+      "line": 114,
+      "declarationSha256": "a559334e3a4bb32e405fa2b6e4dd8cb6f1966938366bb80a52b78e1812560862"
     },
     {
       "id": "trpc:social.feedPage",
@@ -1913,7 +2165,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 30,
+      "line": 32,
       "declarationSha256": "c2b85b5876ffce1405ff6080ac5f6d470beed150f82b99d632b6c5182fecc776"
     },
     {
@@ -1923,7 +2175,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 164,
+      "line": 184,
       "declarationSha256": "177ad0112359a8cf738ab3c57d9da9a1ee3a9150b8150b86de1c04d30d1784e0"
     },
     {
@@ -1933,7 +2185,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 171,
+      "line": 196,
       "declarationSha256": "f17c470cfbc47f955d97ae5b1d4e53b9cc666389298833b96650e63f74eaf572"
     },
     {
@@ -1943,7 +2195,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 71,
+      "line": 124,
       "declarationSha256": "c25ba02eae970a992b3395339a524f5950c83eb14ab787a4a033055d1747922a"
     },
     {
@@ -1953,7 +2205,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 75,
+      "line": 128,
       "declarationSha256": "7c83676b368e0a9b8f72d78d785a31939e64d6a5416317c8916dd4e78038e7fb"
     },
     {
@@ -1963,7 +2215,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 34,
+      "line": 45,
       "declarationSha256": "54fbbf645c29738944d88a0ab75970fd1cc77465c27e27fbd739c4fd705b3620"
     },
     {
@@ -1973,7 +2225,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 87,
+      "line": 127,
       "declarationSha256": "bef8c20f0853cc4f271a7dce9e0f1538180b1a315743f78aa31e9c49ea82fae8"
     },
     {
@@ -1983,7 +2235,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 85,
+      "line": 138,
       "declarationSha256": "e8ba604c61e94bd9a3d8b20506a75cba28518883876040e9addb54e6b66727fe"
     },
     {
@@ -1993,7 +2245,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 54,
+      "line": 55,
       "declarationSha256": "6bcea76f18871c3d8df2b5f2c2d9d162fcd841923694409b9e5933ee827efe54"
     },
     {
@@ -2003,7 +2255,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 61,
+      "line": 64,
       "declarationSha256": "8bc380c3336d2ac1a2192034039c683fecdf0102a717982f20960a0867975881"
     },
     {
@@ -2013,7 +2265,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 39,
+      "line": 40,
       "declarationSha256": "bf5a91df61f57947e6387739d6dc7847da5aa3ddc232771e82b047f08bab4792"
     },
     {
@@ -2023,7 +2275,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 47,
+      "line": 48,
       "declarationSha256": "d5c2edd1716dd5f356baa8fe9b1771b47f84651d2217d37ed2bd3ab8ef19a745"
     },
     {
@@ -2033,7 +2285,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 57,
+      "line": 60,
       "declarationSha256": "3cce9a9f3befc4f56c88521811490039a09031c3e41f9781a9db6f4d38718367"
     },
     {
@@ -2043,8 +2295,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 53,
+      "line": 56,
       "declarationSha256": "e8dd93bcde12c8b3b0b6152b042ea60192c9e21d4f2a21e30b2b4cf013fe337a"
+    },
+    {
+      "id": "trpc:social.post",
+      "transport": "trpc",
+      "path": "social.post",
+      "kind": "query",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-posts.ts",
+      "line": 36,
+      "declarationSha256": "da3135744ead7200e3442fb3f59f06959a400a776cf3281afe4695617c9525ec"
     },
     {
       "id": "trpc:social.profile",
@@ -2053,7 +2315,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 136,
+      "line": 155,
       "declarationSha256": "f65b17aacfbd3d0865d24cd1f26abda2ee36a7e7e03a30af82467226aafa707f"
     },
     {
@@ -2063,7 +2325,7 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 120,
+      "line": 122,
       "declarationSha256": "fae62ac96a830e37a5273d0038ce365d6fd93d0eac0081eb08fcb63c47f1cf3a"
     },
     {
@@ -2073,8 +2335,18 @@
       "kind": "query",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 32,
+      "line": 43,
       "declarationSha256": "ceaf1ab539a98ff7193e43b25d41a8d111ca0ac71b03f876a54eb9a14ce28820"
+    },
+    {
+      "id": "trpc:social.reactToMessage",
+      "transport": "trpc",
+      "path": "social.reactToMessage",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-messages.ts",
+      "line": 110,
+      "declarationSha256": "1f95c10cd4de84cf50e6c58853965e5d491a2acef91eaf242990b6d10f07407b"
     },
     {
       "id": "trpc:social.registerPushToken",
@@ -2083,8 +2355,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-uploads.ts",
-      "line": 197,
+      "line": 202,
       "declarationSha256": "4097ddce79eabd12dde90308ee0d2e35c84265dc2e5434029b2a3a436e7e0e39"
+    },
+    {
+      "id": "trpc:social.removeFollower",
+      "transport": "trpc",
+      "path": "social.removeFollower",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-people.ts",
+      "line": 191,
+      "declarationSha256": "ab66d98dc525b289eddd58a7f17df964f80ae834c935b46385c89d9d80c96f29"
     },
     {
       "id": "trpc:social.removeMember",
@@ -2093,7 +2375,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 137,
+      "line": 224,
       "declarationSha256": "cf258ab003c5dddabce1e279811f3bc26c95185bb5202e9f81213ed6ae606649"
     },
     {
@@ -2103,7 +2385,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 94,
+      "line": 137,
       "declarationSha256": "298e62ad0f2e2e396d05b3867f3026391ec22b7b0ac93882b8e3e65841a3513f"
     },
     {
@@ -2113,8 +2395,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 58,
-      "declarationSha256": "c23845b1676fb78bf841dac1b94eb2bdf5628e5ce0b0827802865f12a4a78820"
+      "line": 59,
+      "declarationSha256": "d4c58bf14f604f8608c54951ca644c9fd1ea34226a74fff932be26cd272befd0"
+    },
+    {
+      "id": "trpc:social.rsvpCircleEvent",
+      "transport": "trpc",
+      "path": "social.rsvpCircleEvent",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-circles.ts",
+      "line": 69,
+      "declarationSha256": "ec8fec5df15c7b084bd8fcacb136991d73594e4233c6cde7b94ac224a8f84c95"
     },
     {
       "id": "trpc:social.runGraduationMoves",
@@ -2123,7 +2415,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 186,
+      "line": 211,
       "declarationSha256": "4793a0e300802494fb0c055879fc1634aabab44f9b7adeee35854445f2dbb8f0"
     },
     {
@@ -2133,8 +2425,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 51,
+      "line": 62,
       "declarationSha256": "8a5c4fb83e0762f7cf02798be1eb00fa2174f29e4cca4b06856e710bed4f2356"
+    },
+    {
+      "id": "trpc:social.searchMessages",
+      "transport": "trpc",
+      "path": "social.searchMessages",
+      "kind": "query",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-messages.ts",
+      "line": 92,
+      "declarationSha256": "256692ec61c4546d90a25588b1cf8f4cf0dea3bf6557871d298b97b2cf02825c"
     },
     {
       "id": "trpc:social.sendMessage",
@@ -2143,8 +2445,18 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 70,
-      "declarationSha256": "82c5baa49d90ab670ec9c9854cb9b79c55f7e019396d7b785c3759b6ccbbf1b7"
+      "line": 73,
+      "declarationSha256": "ad66f714bfbc642347d2eba425038a34b35eb01140a113706366c87107bfb855"
+    },
+    {
+      "id": "trpc:social.setConversationMuted",
+      "transport": "trpc",
+      "path": "social.setConversationMuted",
+      "kind": "mutation",
+      "procedure": "spaceProcedure",
+      "source": "server/social-router-messages.ts",
+      "line": 121,
+      "declarationSha256": "44ade267cdcd1e892d7f4ec6720e4c8d7e8f7a90a511a89ebfb5bc57ffbb57b3"
     },
     {
       "id": "trpc:social.setGraduationChoice",
@@ -2153,7 +2465,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 176,
+      "line": 201,
       "declarationSha256": "ced4206a16d293a42f82a7faa5227d0c2acdfd3836198fcfbaf1bb23df713349"
     },
     {
@@ -2163,7 +2475,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 79,
+      "line": 132,
       "declarationSha256": "5754650ed4b9da7b024140b53bcbd5dff95afb7685667f861c18564bcd445ae2"
     },
     {
@@ -2173,7 +2485,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 119,
+      "line": 172,
       "declarationSha256": "740cd7dd5a81882c4292776fe8432246308a801529a7860a662f4812774e8077"
     },
     {
@@ -2183,7 +2495,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-posts.ts",
-      "line": 47,
+      "line": 58,
       "declarationSha256": "5767c14658b3135c87f653d47c321de4eba49259ede28f79907bb2b4232dd4e4"
     },
     {
@@ -2193,7 +2505,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 61,
+      "line": 114,
       "declarationSha256": "f38cf0fabd8a38b27a1922d95508d0f4ca0e7729b17ddf0910918d68ac404421"
     },
     {
@@ -2203,7 +2515,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-messages.ts",
-      "line": 81,
+      "line": 85,
       "declarationSha256": "564de7baaf75bf051a1271fa03f57053f1a2e1133e3e2034836f51a65b8b7385"
     },
     {
@@ -2213,7 +2525,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 131,
+      "line": 218,
       "declarationSha256": "fddb98f0758cfd9117682cf2b54d04e59a520a53a4562c7cda62caa3a7d97b80"
     },
     {
@@ -2223,7 +2535,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 34,
+      "line": 35,
       "declarationSha256": "c40a5654e42c9c37e52a62899351cb32010f2a4374f8e35e042f5185b7857d3a"
     },
     {
@@ -2233,7 +2545,7 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-safety.ts",
-      "line": 43,
+      "line": 44,
       "declarationSha256": "d354d098999c7c5bbc459a09a56e4d2684e45d110f121c44ee2221df056dbe4b"
     },
     {
@@ -2243,8 +2555,8 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-circles.ts",
-      "line": 44,
-      "declarationSha256": "f4e5385e1b8d9bedfba041164c74b0e97116f4efef29433da2845e9450b2574c"
+      "line": 96,
+      "declarationSha256": "c67751a88676784d4de8a88c4be4eb46b85bf1d9401485b538b2d7d68b74d0bd"
     },
     {
       "id": "trpc:social.updateProfile",
@@ -2253,8 +2565,8 @@
       "kind": "mutation",
       "procedure": "spaceProcedure",
       "source": "server/social-router-people.ts",
-      "line": 143,
-      "declarationSha256": "588343376f96eb4c73e1ad3435ecb03becbd0687fa53a617f1efd56c67dfb554"
+      "line": 162,
+      "declarationSha256": "a8bdd2917399fb1cad0cea803c8a92aa783eaf6a8f1898e5b406620c48cf2a14"
     },
     {
       "id": "trpc:social.upload",
@@ -2264,7 +2576,7 @@
       "procedure": "spaceProcedure",
       "source": "server/social-router-uploads.ts",
       "line": 38,
-      "declarationSha256": "3b47f25268f0e62727f07b74e4cbab05415ca0edec487a6ef6d3dc4467a65807"
+      "declarationSha256": "32dfcc19b9e8ed7f5568f93d3eee585addfe87fb2d97e33087c020e38d65c850"
     },
     {
       "id": "trpc:stories.author",

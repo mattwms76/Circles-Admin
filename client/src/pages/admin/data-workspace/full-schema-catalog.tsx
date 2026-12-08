@@ -2,10 +2,10 @@ import * as React from "react";
 import { FileWarning } from "lucide-react";
 import {
   MOBILE_SCHEMA,
-  type MobileTable,
   type SourceParityStatus,
+  type SourceTable,
 } from "@shared/parity";
-import { TABLES, policyFor } from "./model";
+import { CATALOG_TABLES, TABLES, policyFor, type CapturedTable } from "./model";
 import { SchemaTableSummary } from "./schema-summary";
 
 export function FullSchemaCatalog({ schema }: { schema: SourceParityStatus }) {
@@ -38,7 +38,15 @@ export function FullSchemaCatalog({ schema }: { schema: SourceParityStatus }) {
           <SchemaTableSummary
             key={table.table_name}
             table={table}
-            policy={policyFor(schema, table.table_name as MobileTable)}
+            policy={policyFor(schema, table.table_name as SourceTable)}
+            initiallyOpen={false}
+          />
+        ))}
+        {CATALOG_TABLES.map(table => (
+          <SchemaTableSummary
+            key={table.table_name}
+            table={table as unknown as CapturedTable}
+            policy={policyFor(schema, table.table_name as SourceTable)}
             initiallyOpen={false}
           />
         ))}

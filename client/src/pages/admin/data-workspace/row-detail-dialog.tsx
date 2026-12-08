@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { MobileTable, TablePolicy } from "@shared/parity";
+import type { SourceTable, TablePolicy } from "@shared/parity";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +35,7 @@ export function RowDetailDialog({
   row: Row | null;
   fields: string[];
 }) {
-  const mobileTable = table.table_name as MobileTable;
+  const mobileTable = table.table_name as SourceTable;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="drawer drawer-content parity-detail-dialog">

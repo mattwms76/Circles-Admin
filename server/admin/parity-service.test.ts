@@ -266,6 +266,17 @@ describe("safe source data pages", () => {
     await expect(
       loadDataPage(pool, actor, { table: "messages" })
     ).rejects.toMatchObject({ status: 403 });
+    for (const table of [
+      "messageReactions",
+      "messageReplies",
+      "conversationMutes",
+      "commentClientIds",
+    ]) {
+      await expect(loadDataPage(pool, actor, { table })).rejects.toMatchObject({
+        status: 403,
+        message: "This source relation is protected metadata only",
+      });
+    }
     expect(client.calls).toHaveLength(0);
   });
 

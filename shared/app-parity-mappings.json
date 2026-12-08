@@ -684,8 +684,8 @@
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin comment creation",
-    "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "cab4d5a7b55e3c832fd696178b8fe2273182b296526f668bddcf1dae4f495cb2"
+    "reason": "Comment creation is current-user content participation; the approved panel surface is an exact-post moderation projection without an operator authoring operation. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds. Reviewed against c075072. The declaration now accepts an optional client comment id so a retried queue does not post twice. It is still the current member writing their own comment.",
+    "reviewedDeclarationSha256": "c1d088f7525bef6f7a04beb893feb5698ec84395198a66aee07f8c8637d2050c"
   },
   {
     "id": "trpc:social.commentsPage",
@@ -716,8 +716,8 @@
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle creation",
-    "reason": "Consumer Circle creation bootstraps owner membership and media/feature semantics; policy approves only Home, pin, and scoped membership operations. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "18aef8008582418ea4aa9e8d43aedef636be1721aa6589bb540ae70351a1ee01"
+    "reason": "Consumer Circle creation bootstraps owner membership and media/feature semantics; policy approves only Home, pin, and scoped membership operations. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds. Reviewed against c075072. The declaration still creates a circle for the signed-in member and bootstraps their owner membership.",
+    "reviewedDeclarationSha256": "82ac57b1ba904551988650db7c0bacd8f4636c384397e531d5b70373fdcf8f45"
   },
   {
     "id": "trpc:social.createPost",
@@ -932,8 +932,8 @@
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin message-request decision",
-    "reason": "The recipient accepts or declines their own request. The console cannot decide for a person.",
-    "reviewedDeclarationSha256": "c23845b1676fb78bf841dac1b94eb2bdf5628e5ce0b0827802865f12a4a78820"
+    "reason": "The recipient accepts or declines their own request. The console cannot decide for a person. Reviewed against c075072. The recipient still accepts or declines their own request. Acceptance now notifies the sender.",
+    "reviewedDeclarationSha256": "d4c58bf14f604f8608c54951ca644c9fd1ea34226a74fff932be26cd272befd0"
   },
   {
     "id": "trpc:social.runGraduationMoves",
@@ -956,8 +956,8 @@
     "domain": "private-messaging",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin message send",
-    "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "82c5baa49d90ab670ec9c9854cb9b79c55f7e019396d7b785c3759b6ccbbf1b7"
+    "reason": "Sending is current-participant, message-idempotency, content, and media behavior; no operator send or consumer impersonation route is approved. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds. Reviewed against c075072. The declaration may quote another message in the same conversation. It is still a participant send.",
+    "reviewedDeclarationSha256": "ad66f714bfbc642347d2eba425038a34b35eb01140a113706366c87107bfb855"
   },
   {
     "id": "trpc:social.setGraduationChoice",
@@ -1036,24 +1036,24 @@
     "domain": "circles",
     "disposition": "protected-consumer-boundary",
     "counterpart": "No admin Circle profile edit",
-    "reason": "Owner-authored Circle name/description/category/privacy. Admin may not impersonate an owner to edit consumer Circle profile fields.",
-    "reviewedDeclarationSha256": "f4e5385e1b8d9bedfba041164c74b0e97116f4efef29433da2845e9450b2574c"
+    "reason": "Owner-authored Circle name/description/category/privacy. Admin may not impersonate an owner to edit consumer Circle profile fields. Reviewed against c075072. The declaration still lets the owner edit the circle profile, including the shared category list.",
+    "reviewedDeclarationSha256": "c67751a88676784d4de8a88c4be4eb46b85bf1d9401485b538b2d7d68b74d0bd"
   },
   {
     "id": "trpc:social.updateProfile",
     "domain": "profiles",
     "disposition": "native-operation",
     "counterpart": "profile.correct",
-    "reason": "Consumer self-edit is never impersonated. The distinct owner/admin support correction is limited to a protected numeric target and public name/handle/bio allowlist; PROFILE-ADM-001 remains tracked. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "588343376f96eb4c73e1ad3435ecb03becbd0687fa53a617f1efd56c67dfb554"
+    "reason": "Consumer self-edit is never impersonated. The distinct owner/admin support correction is limited to a protected numeric target and public name/handle/bio allowlist; PROFILE-ADM-001 remains tracked. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds. Reviewed against c075072. This remains the member's own profile edit. profile.correct stays the separate support correction.",
+    "reviewedDeclarationSha256": "a8bdd2917399fb1cad0cea803c8a92aa783eaf6a8f1898e5b406620c48cf2a14"
   },
   {
     "id": "trpc:social.upload",
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Upload-health aggregate only",
-    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "3b47f25268f0e62727f07b74e4cbab05415ca0edec487a6ef6d3dc4467a65807"
+    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds. Reviewed against c075072. The declaration can also submit a bounded video poster. Storage keys and URLs stay out of the admin projection.",
+    "reviewedDeclarationSha256": "32dfcc19b9e8ed7f5568f93d3eee585addfe87fb2d97e33087c020e38d65c850"
   },
   {
     "id": "trpc:stories.author",
@@ -1118,5 +1118,133 @@
     "counterpart": "No broad admin notification console",
     "reason": "The app procedure is gated by its own adminProcedure and owner-notification transport. No reviewed policy/native operation authorizes a broad console notify/send capability or substitutes panel role for app authority.",
     "reviewedDeclarationSha256": "cbac1aa316dd08359cfbdac5081beccd0c341641f259f65460bf3ba042326667"
+  },
+  {
+    "id": "trpc:live.circleScheduledStreams",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "Excluded circle schedule list",
+    "reason": "Lists schedules in circles the viewer belongs to. The admin stream directory does not impersonate that membership.",
+    "reviewedDeclarationSha256": "e0b10c83aa1828f28964856ace5b375f183416239cc1979c432d60110934a7dd"
+  },
+  {
+    "id": "trpc:live.hearts",
+    "domain": "live",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin live-heart feed",
+    "reason": "Heart reactions on a live stream are audience participation. The console has no heart feed or reaction mutation.",
+    "reviewedDeclarationSha256": "4b57e9f76d1211b5aa5a0229912df516e90ddefef377f118e334b151d2356815"
+  },
+  {
+    "id": "trpc:social.bansPage",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin ban browser",
+    "reason": "Circle owners and moderators list their own bans so they can lift one. The console does not browse that list.",
+    "reviewedDeclarationSha256": "8c0862e3b1791a757920fcb411e63f3c8e1ff5cdd27112d6f0f0957a49249f38"
+  },
+  {
+    "id": "trpc:social.circleEvents",
+    "domain": "circles",
+    "disposition": "source-projection",
+    "counterpart": "Exact-circle event projection",
+    "reason": "Members read events for one circle. The console can read the same rows only inside an exact circle scope.",
+    "reviewedDeclarationSha256": "207313997b798c508278efeb7993891a3964891350bc02896a07a17b0ca9c41e"
+  },
+  {
+    "id": "trpc:social.connectionsPage",
+    "domain": "people",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin social-graph browser",
+    "reason": "Follower and following lists are the member's social graph. The console keeps only de-identified follow totals.",
+    "reviewedDeclarationSha256": "b2155cac7e760b6a52facbb8e931eddad612dc14635bd006bf378ce8ea337e91"
+  },
+  {
+    "id": "trpc:social.createCircleEvent",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin event creation",
+    "reason": "A circle owner or moderator schedules an event. The console does not create events.",
+    "reviewedDeclarationSha256": "4ac3f399f0b0a64cb82ba1f089180d84d5ac2e151c89b4c7713e4e68b884f5a0"
+  },
+  {
+    "id": "trpc:social.declineJoinRequest",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin join-request decline",
+    "reason": "A circle owner or moderator declines a pending join. The console does not decide that request.",
+    "reviewedDeclarationSha256": "826d651b8bf35d874158ec8a617990fc678ecaac24516ff59995ebeaf1ef7d31"
+  },
+  {
+    "id": "trpc:social.deleteCircleEvent",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin event deletion",
+    "reason": "A circle owner or moderator deletes their event. The console does not delete events.",
+    "reviewedDeclarationSha256": "5c09e72c2df0709c76a50f7d602cd4fdd08630c8c57ce6cbdb47db4a9abe9fc8"
+  },
+  {
+    "id": "trpc:social.editComment",
+    "domain": "content",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin comment edit",
+    "reason": "The comment author edits their own text. The console does not author or rewrite comments.",
+    "reviewedDeclarationSha256": "fcc103c878a44ec5afb1b6da06949bca738eb5e2c91db460d5bb45b97579386b"
+  },
+  {
+    "id": "trpc:social.editPost",
+    "domain": "content",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin caption edit",
+    "reason": "The post author edits their caption and media description. The console takedown does not rewrite the caption.",
+    "reviewedDeclarationSha256": "a559334e3a4bb32e405fa2b6e4dd8cb6f1966938366bb80a52b78e1812560862"
+  },
+  {
+    "id": "trpc:social.post",
+    "domain": "content",
+    "disposition": "source-projection",
+    "counterpart": "Exact-post projection",
+    "reason": "A member reads one post they are allowed to see. The console post projection stays inside the existing post and circle scope.",
+    "reviewedDeclarationSha256": "da3135744ead7200e3442fb3f59f06959a400a776cf3281afe4695617c9525ec"
+  },
+  {
+    "id": "trpc:social.reactToMessage",
+    "domain": "messages",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin message reaction",
+    "reason": "A participant sets their own emoji on a message. The console does not react and does not read reaction rows.",
+    "reviewedDeclarationSha256": "1f95c10cd4de84cf50e6c58853965e5d491a2acef91eaf242990b6d10f07407b"
+  },
+  {
+    "id": "trpc:social.removeFollower",
+    "domain": "people",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin follower removal",
+    "reason": "A member removes one of their own followers. The console does not edit the social graph.",
+    "reviewedDeclarationSha256": "ab66d98dc525b289eddd58a7f17df964f80ae834c935b46385c89d9d80c96f29"
+  },
+  {
+    "id": "trpc:social.rsvpCircleEvent",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin event RSVP",
+    "reason": "A member sets their own going, maybe, or no reply. The console reads RSVP totals inside the circle and does not reply.",
+    "reviewedDeclarationSha256": "ec8fec5df15c7b084bd8fcacb136991d73594e4233c6cde7b94ac224a8f84c95"
+  },
+  {
+    "id": "trpc:social.searchMessages",
+    "domain": "messages",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin message search",
+    "reason": "A participant searches one conversation they belong to. The console does not search message text.",
+    "reviewedDeclarationSha256": "256692ec61c4546d90a25588b1cf8f4cf0dea3bf6557871d298b97b2cf02825c"
+  },
+  {
+    "id": "trpc:social.setConversationMuted",
+    "domain": "messages",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin conversation mute",
+    "reason": "A participant mutes push for one conversation. That preference stays out of the console.",
+    "reviewedDeclarationSha256": "44ade267cdcd1e892d7f4ec6720e4c8d7e8f7a90a511a89ebfb5bc57ffbb57b3"
   }
 ]

@@ -27,8 +27,8 @@ import {
   MOBILE_SCHEMA,
   canNativeAct,
   type DataPage,
-  type MobileTable,
   type NativeAction,
+  type SourceTable,
   type NativeResult,
   type SourceParityStatus,
 } from "@shared/parity";
@@ -43,6 +43,7 @@ import {
   APPROVED_PRODUCTS_MOBILE_SCHEMA,
   schemaForSourceColumns,
 } from "@shared/mobile-schema-current";
+import { CATALOG_TABLE_POLICIES } from "@shared/catalog-table-policies";
 import {
   deriveAdminReportReviewFlag,
   readReportReviewThresholdReadiness,
@@ -64,8 +65,17 @@ type LiveReader = {
   sourceUserId: number | null;
   sourceUserRole: SourceRole;
 };
+const SOURCE_TABLE_POLICIES = {
+  ...TABLE_POLICIES,
+  ...CATALOG_TABLE_POLICIES,
+};
+
+function sourcePolicy(table: SourceTable) {
+  return SOURCE_TABLE_POLICIES[table];
+}
+
 type ParsedPageQuery = {
-  table: MobileTable;
+  table: SourceTable;
   q: string;
   offset: number;
   limit: number;
@@ -385,7 +395,7 @@ function parsePageQuery(
   const table = query.table;
   if (
     typeof table !== "string" ||
-    !Object.prototype.hasOwnProperty.call(TABLE_POLICIES, table)
+    !Object.prototype.hasOwnProperty.call(SOURCE_TABLE_POLICIES, table)
   ) {
     throw new AdminServiceError(400, "Unknown mobile source table");
   }
@@ -442,7 +452,7 @@ function parsePageQuery(
     cursor = { table: cursorTable, q, scope, limit, anchor };
   }
   return {
-    table: table as MobileTable,
+    table: table as SourceTable,
     q,
     offset,
     limit,
@@ -535,7 +545,7 @@ function pageResult(
 ): DataPage {
   return {
     table: page.table,
-    fields: TABLE_POLICIES[page.table].fields,
+    fields: sourcePolicy(page.table).fields,
     rows,
     total,
     offset: page.offset,
@@ -604,6 +614,19 @@ function scopedPageContext(page: ParsedPageQuery): ScopedReadContext | null {
         resourceId: requireScope(page, "reports"),
         requirement: "moderator",
       };
+    case "circleEvents":
+    case "circleEventRsvps":
+      return {
+        resource: "circle",
+        resourceId: requireScope(page, page.table),
+        requirement: "content",
+      };
+    case "postMediaAlts":
+      return {
+        resource: "post",
+        resourceId: requireScope(page, "postMediaAlts"),
+        requirement: "content",
+      };
     case "moderationActions":
       return {
         resource: "case",
@@ -647,7 +670,7 @@ export async function loadDataPage(
   query: Record<string, unknown>
 ): Promise<DataPage> {
   const page = parsePageQuery(query, actor.sessionFingerprint);
-  const policy = TABLE_POLICIES[page.table];
+  const policy = sourcePolicy(page.table);
   if (policy.classification === "protected") {
     throw new AdminServiceError(
       403,
@@ -1246,10 +1269,77 @@ async function loadDataPageForReader(
     case "liveSignals":
     case "messages":
     case "socialSeedMarkers":
+    case "messageReactions":
+    case "messageReplies":
+    case "conversationMutes":
+    case "commentClientIds":
       throw new AdminServiceError(
         403,
         "This source relation is protected metadata only"
       );
+    case "circleEvents": {
+      const circleId = requireScope(page, "circleEvents");
+      const result = await paged(
+        client,
+        page,
+        `SELECT id, "circleId" AS "circleId", title, description, location,
+           "startsAt" AS "startsAt", "endsAt" AS "endsAt", "createdAt" AS "createdAt"
+         FROM circles_app."circleEvents"
+         WHERE "circleId" = $1::int
+           AND ($2::text = '' OR title ILIKE $3 ESCAPE '\\' OR description ILIKE $3 ESCAPE '\\')
+         ORDER BY "startsAt" ASC, id ASC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app."circleEvents"
+         WHERE "circleId" = $1::int
+           AND ($2::text = '' OR title ILIKE $3 ESCAPE '\\' OR description ILIKE $3 ESCAPE '\\')`,
+        [circleId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Events require an exact circle scope. The creator account is not selected."
+      );
+    }
+    case "circleEventRsvps": {
+      requireNoAggregateSearch(page);
+      const circleId = requireScope(page, "circleEventRsvps");
+      const rows = await safeRows(
+        client,
+        `SELECT r."eventId" AS "eventId", r.status, count(*)::int AS total
+         FROM circles_app."circleEventRsvps" r
+         JOIN circles_app."circleEvents" e ON e.id = r."eventId"
+         WHERE e."circleId" = $1::int
+         GROUP BY r."eventId", r.status
+         ORDER BY r."eventId" ASC, r.status ASC`,
+        [circleId]
+      );
+      return pageResult(
+        page,
+        rows,
+        null,
+        "RSVP totals for events in the selected circle. Member identities are omitted."
+      );
+    }
+    case "postMediaAlts": {
+      const postId = requireScope(page, "postMediaAlts");
+      const result = await paged(
+        client,
+        page,
+        `SELECT "postId" AS "postId", alt, "updatedAt" AS "updatedAt"
+         FROM circles_app."postMediaAlts"
+         WHERE "postId" = $1::int AND ($2::text = '' OR alt ILIKE $3 ESCAPE '\\')
+         ORDER BY "postId" ASC LIMIT $4 OFFSET $5`,
+        `SELECT count(*)::int AS total FROM circles_app."postMediaAlts"
+         WHERE "postId" = $1::int AND ($2::text = '' OR alt ILIKE $3 ESCAPE '\\')`,
+        [postId, page.q, like]
+      );
+      return pageResult(
+        page,
+        result.rows,
+        result.total,
+        "Media descriptions require an exact parent-post scope."
+      );
+    }
   }
 }
 
@@ -2299,6 +2389,10 @@ export async function inspectSourceParityStatus(
           ]),
       ...nativeIssues.filter(issue => !isReadBoundaryCapabilityIssue(issue)),
     ];
+    const selectedSchema = schemaForSourceColumns(
+      columnRows.rows,
+      enumRows.rows
+    );
     const checked = checkedRows.rows[0]?.checked_at;
     const checkedAt =
       checked instanceof Date
@@ -2310,15 +2404,16 @@ export async function inspectSourceParityStatus(
       schema: "circles_app",
       projectRef: MOBILE_SCHEMA.projectRef,
       checkedAt,
-      capturedAt: schemaForSourceColumns(columnRows.rows, enumRows.rows)
-        .capturedAt,
+      capturedAt: selectedSchema.capturedAt,
       source: "live",
       ready: schemaIssues.length === 0,
       sourceWritesReady: schemaIssues.length === 0 && writeIssues.length === 0,
       issues: [...schemaIssues, ...writeIssues],
-      policies: TABLE_POLICIES,
-      tableCount: schemaForSourceColumns(columnRows.rows, enumRows.rows).tables
-        .length,
+      policies:
+        selectedSchema.capturedAt === APP_CATALOG_CAPTURED_AT
+          ? SOURCE_TABLE_POLICIES
+          : TABLE_POLICIES,
+      tableCount: selectedSchema.tables.length,
     };
   } catch {
     return {

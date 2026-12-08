@@ -1,8 +1,8 @@
 import * as React from "react";
 import { BookmarkPlus, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import type {
-  MobileTable,
   SourceParityStatus,
+  SourceTable,
   TablePolicy,
 } from "@shared/parity";
 import type { DataLoadState } from "./useData";
@@ -53,9 +53,9 @@ export interface SavedViewsPanelProps {
   /** The source explorer state that can be saved; no rows are accepted here. */
   current: Omit<SavedViewDraft, "name">;
   /** Optional live policy snapshot. It may narrow, never broaden, static policy. */
-  policies?: Readonly<Partial<Record<MobileTable, TablePolicy>>>;
+  policies?: Readonly<Partial<Record<SourceTable, TablePolicy>>>;
   /** Optional current visible-table list supplied by the mounting workspace. */
-  accessibleTables?: readonly MobileTable[];
+  accessibleTables?: readonly SourceTable[];
   /**
    * Current source availability from the mounting workspace, not cached policy
    * authority. Standalone preference consumers may keep their own onLoad gate.
