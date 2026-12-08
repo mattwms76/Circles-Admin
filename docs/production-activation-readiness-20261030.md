@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Production activation readiness — 30 October 2026
 
 ## Scope and decision

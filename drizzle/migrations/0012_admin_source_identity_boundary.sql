@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Admin source identity boundary (audit findings A2 and DB-1).
 --
 -- A2: the runtime role could read circles_app.users."openId" directly. The admin only ever needs

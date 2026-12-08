@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # High-priority audit remediation — 26 October 2026
 
 The original audit and targeted reproductions reviewed clean source `9bb9ae17ae09418ff8f921c75752824be8deb488`. They demonstrated the application-token renewal flaw through the actual Express route with mocked durable state, and the executor membership flaw against the exact generated SQL bundle in a private PostgreSQL cluster. No real account, provider token, production record or live database mutation was part of that evidence.

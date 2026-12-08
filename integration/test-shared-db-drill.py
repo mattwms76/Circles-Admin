@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Safety-only tests: never launch a server, connect to a database or read .env."""
 from contextlib import redirect_stderr
 import importlib.util

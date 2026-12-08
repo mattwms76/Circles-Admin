@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Parity audit: `circles_app.reactions`
 
 **Scope.** Read-only audit of the selected current mobile model and its directly related admin seams. No Supabase query, credential access, production change, implementation edit, service start, browser use, or dependency installation was performed.

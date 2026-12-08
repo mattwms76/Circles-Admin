@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Supabase administrator security hardening for the selected circles_app model.
 --
 -- Apply only after 0001_circles_admin_schema.sql, circles-admin-grants.sql, and

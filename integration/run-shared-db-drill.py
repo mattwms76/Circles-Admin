@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Opt-in real HTTP admin/app interoperability against disposable PostgreSQL 17.
 
 Accepts only a local, clean pinned app checkout and a new evidence directory; never

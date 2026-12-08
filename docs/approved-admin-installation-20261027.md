@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Approved Supabase administrator installation — 27 October 2026
 
 ## Receipt

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin — six-phase implementation results
 
 Implemented 5 December 2026 from GitHub baseline `87a2ac8ff4b31c4d709077f4e4c792cce51a0c37`, following the approved `design-implementation-plan.md`. Historical TODO and release gates are preserved. This work changes frontend presentation, state lifetime, and regression tests—not native DTOs, server authorization, SQL, provider configuration, or production data.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Read-only parity audit: `circles_app.activityItems`
 
 ## Scope and conclusion

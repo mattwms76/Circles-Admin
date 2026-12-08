@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Targeted edge-case results — Phase 0/1
 
 The four original audit edge cases were replayed before and after the approved source changes in copied source snapshots, with credential-like environment variables removed. No production provider, account or database was contacted.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Administrator codebase cleanup — 27 October 2026
 
 ## Result

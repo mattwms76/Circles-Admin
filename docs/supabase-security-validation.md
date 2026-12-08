@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Supabase administrator security validation
 
 Validated on 24 October 2026 against the standalone Circles Admin working source. No production credential, source record, Supabase account or browser/device sign-in was used for these checks.

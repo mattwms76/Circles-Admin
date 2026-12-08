@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Step-up windows: after a verified step-up, a short run of related sensitive
 -- actions may proceed without a fresh provider token. Apply only to an approved
 -- isolated or production migration workflow after 0009; this file is not live SQL.

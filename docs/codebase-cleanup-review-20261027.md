@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin cleanup — integration review
 
 **Verdict: PASS — no blocker found.** Reviewed read-only against `cb7d6d56f10fc55a996e82715fd3304b4bfab947`; no source, SQL, account, provider, service, Git, deployment, or external-source operation was performed by this review.

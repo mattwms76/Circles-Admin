@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.reports` parity audit
 
 **Scope.** Read-only inspection of the local metadata snapshot and directly related admin/mobile source only. No Supabase queries, credentials, services, dependencies, implementation edits, or production changes.

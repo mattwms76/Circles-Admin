@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Ordinary email authentication: source and drill status
 
 Status checked on 26 October 2026 at 09:40 UTC. This report concerns the mobile app’s ordinary-user authentication, not the standalone administrator’s protected Supabase/MFA enrollment.

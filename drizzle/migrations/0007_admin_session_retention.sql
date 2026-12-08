@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Session history retention. Apply after the reviewed 0001-0006 installation.
 --
 -- circles_admin.sessions has no runtime DELETE grant by design: the runtime may

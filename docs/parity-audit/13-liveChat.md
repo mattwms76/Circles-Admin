@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.liveChat` parity audit
 
 **Scope:** read-only audit of the selected mobile model only. No Supabase queries, credentials, browser, services, implementation changes, migrations, or production writes were used.

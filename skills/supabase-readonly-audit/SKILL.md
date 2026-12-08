@@ -1,4 +1,5 @@
 ---
+# Author: Grok
 name: supabase-readonly-audit
 description: "Audit Supabase/PostgreSQL schemas, RLS, role paths, ACLs, triggers, foreign-key indexes and overlapping policies using bounded read-only metadata and source-aligned comparisons. Use for read-only security/database audits, cleanup assessment without deletion, mutable search-path or missing-index findings, policy simplification analysis, and explicitly requested preparation of guarded migration SQL with isolated rehearsal. Preserve private data, immutable approved migrations and separate app/admin authority; never infer approval to apply production fixes or activate services."
 ---

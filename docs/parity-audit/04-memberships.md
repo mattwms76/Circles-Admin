@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.memberships` parity audit
 
 **Scope.** Read-only audit of the selected current mobile model only: `circles_app.memberships`. The alternate `public.circle_memberships` UUID model is out of scope. No Supabase queries, credentials, production changes, implementation edits, Git operations, dependency installs, services, or browser use were performed.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Synthetic offline regression fixtures; never production/database proof."""
 import json
 import unittest

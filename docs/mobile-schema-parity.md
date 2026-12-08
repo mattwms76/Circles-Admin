@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles mobile-schema parity
 
 ## Verified scope

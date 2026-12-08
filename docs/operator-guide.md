@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Operator guide
 
 This guide is for people who use the console day to day. It describes what the console does today. It does not approve a deployment, install SQL or activate production; see [Production activation](production-activation.md) for that.

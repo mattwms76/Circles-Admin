@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # API authorization review — accepted five-UI baseline
 
 ## Scope and evidence

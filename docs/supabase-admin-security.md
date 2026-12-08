@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Supabase RLS and administrator authentication
 
 > **Historical installation receipt (09:03 UTC, 27 October):** the owner-approved exact base admin SQL bundle was recorded as installed, with eight FORCE-RLS tables and zero live catalog native/runtime issues at that time. Earlier source-only/uninstalled statements below describe the pre-install proof stage. See [the production receipt and intentional RLS deltas](approved-admin-installation-20261027.md).

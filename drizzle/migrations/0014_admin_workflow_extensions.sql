@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Admin workflow extensions: operator notes, decision reasons, appeal reviews,
 -- watchlist terms, announcements and per-operator preferences.
 --

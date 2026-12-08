@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin: Supabase PAT health and GitHub synchronization permissions
 
 **Checked:** 31 October 2026

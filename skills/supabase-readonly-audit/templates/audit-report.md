@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Database read-only audit
 
 **Observation window:** [UTC times]

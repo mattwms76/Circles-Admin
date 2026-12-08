@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Security scan and release-validation triggers — 31 October 2026
 
 ## Scope

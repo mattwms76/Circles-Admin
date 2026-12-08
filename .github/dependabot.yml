@@ -1,3 +1,4 @@
+# Author: Grok
 # Dependency and action update automation.
 # The decode-uri-component episode showed pins rot silently: when expo-router
 # ships a fix for a transitive advisory, an update PR should open the same day

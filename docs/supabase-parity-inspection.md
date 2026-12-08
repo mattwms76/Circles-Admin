@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Supabase inspection
 
 ## Read-only evidence — 24 October 2026

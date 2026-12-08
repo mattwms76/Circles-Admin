@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Follow-up to 0014 for the Supabase performance advisor:
 --   * auth_rls_initplan: the workflow policies read the bound operator with
 --     current_setting(); wrapping the call in a scalar subquery makes Postgres evaluate

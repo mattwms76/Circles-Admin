@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Six admin enhancements — bounded integration review
 
 **Review date:** 26 October 2026.

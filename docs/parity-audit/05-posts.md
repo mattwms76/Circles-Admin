@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.posts` parity audit
 
 **Scope.** Read-only audit of the current mobile model only: `circles_app.posts`. No Supabase queries, credentials, production changes, implementation edits, or service startup were performed. The public/private UUID-style model was intentionally excluded.

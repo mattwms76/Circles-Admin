@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles database — read-only audit
 
 **Date:** 27 October 2026, observations approximately 09:48–09:53 UTC

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Summarize captured permissive RLS overlaps offline; no SQL is evaluated."""
 import argparse
 import collections

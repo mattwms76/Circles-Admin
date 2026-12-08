@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Current-stack backup and recovery acceptance (G29)
 
 This is a finite, credential-free PostgreSQL 17 **synthetic** acceptance drill for the current standalone React/TypeScript/Vite + Express/pg Admin source. It supplements, and does not rewrite or supersede the historical migration-0001 evidence in `docs/admin-backup-drill.md` or `scripts/drill-admin-backup-restore.mjs`. It is not a production backup tool and cannot accept a DSN, host, existing cluster, credentials, arbitrary fixture, or deployment target.

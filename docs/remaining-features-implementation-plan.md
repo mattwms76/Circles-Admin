@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Remaining features — coordinated implementation plan
 
 **Request:** implement G01–G29 from the current incomplete-feature inventory, 5 December 2026.  

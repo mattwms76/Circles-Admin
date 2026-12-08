@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Prepare migrations only when explicitly requested
 
 Generating a SQL artifact is not authorization to apply it. Keep the default audit workflow read-only. When the user explicitly asks for migration scripts, prepare reviewed files and isolated validation without using a live DSN, Supabase apply_migration, account/provider actions or source activation.

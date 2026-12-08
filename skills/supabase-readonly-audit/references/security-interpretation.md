@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Interpret catalog findings before recommending changes
 
 ## Search-path warnings

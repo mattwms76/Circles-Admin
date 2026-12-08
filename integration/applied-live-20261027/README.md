@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Applied live migrations — 27 October 2026
 
 Historical copies of statements already recorded in `supabase_migrations.schema_migrations` for project `vvclcsqletcxzoaayqzq`. They are not a runner input. Do not execute them again.

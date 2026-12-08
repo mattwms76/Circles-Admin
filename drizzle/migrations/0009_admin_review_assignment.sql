@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Review-handoff assignment: lets a reviewer hand a case to a named teammate.
 -- Apply only to an approved isolated or production migration workflow after
 -- 0004; this file is not live SQL.

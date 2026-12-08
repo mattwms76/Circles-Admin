@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Parity audit: `circles_app.bookmarks`
 
 **Scope.** Read-only audit of the selected current mobile model only: `circles_app.bookmarks` (integer IDs), not the separate public/private UUID model. No Supabase queries, credentials, service startup, implementation edits, or production changes were used.

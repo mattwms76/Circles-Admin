@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Mobile feature settings: prepared-only contract
 
 **Catalog status (8 December 2026):** `circles_admin.read_mobile_feature_settings_v2()` is installed and returns the five keys below. The app calls it only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`, and a missing or malformed result fails closed. Admin edits of those keys require `CIRCLES_ADMIN_FEATURE_SETTINGS_ENABLED=true`, the reviewed receipt, exact source readiness, and step-up. `reportThreshold` is a separate reader, `circles_admin.read_mobile_report_review_threshold_v1()`.

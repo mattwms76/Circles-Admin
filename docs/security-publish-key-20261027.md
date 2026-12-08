@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Publish receipt primary-key decision runbook — 2026-10-27
 
 ## Scope and current disposition

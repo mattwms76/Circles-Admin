@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Read-only parity audit: `circles_app.moderationActions`
 
 **Scope.** This audit covers only `circles_app.moderationActions` and the directly related `moderationCases`, mobile moderation service/router, and existing admin report/action seams. It uses the local metadata snapshot and source files only; no Supabase, credentials, services, browser, production writes, or implementation changes were used.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Cursor admin branch merge — 27 October 2026
 
 ## Scope and ancestry

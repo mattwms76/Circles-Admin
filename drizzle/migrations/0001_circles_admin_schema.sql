@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Circles standalone admin plane v1. Additive only; do not run against production
 -- until the activation runbook has been completed with the dedicated admin role.
 BEGIN;

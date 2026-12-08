@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Read-only parity audit: `circles_app.streams`
 
 **Scope.** This audit covers only `circles_app.streams` and the directly coupled live lifecycle seams in the admin console and selected mobile source. It uses the local metadata snapshot and source inspection only; no Supabase queries, credentials, services, or production changes were used.

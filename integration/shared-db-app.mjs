@@ -1,3 +1,4 @@
+// Author: Grok
 // OFFLINE ONLY. Bundle the actual app API + SDK; replace only its provider-pinned
 // PostgreSQL connection factory with the runner-owned loopback fixture config.
 import { build } from "esbuild";

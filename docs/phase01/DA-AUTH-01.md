@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # DA-AUTH-01 — transaction-bound scoped source reads
 
 ## Owned repair paths

@@ -1,3 +1,4 @@
+// Author: Grok
 // OFFLINE ONLY preload for the real built admin server. No production auth code
 // is replaced: the fixed provider /user transport is routed to this local Auth
 // fixture, which requires a synthetic password + RFC 6238 TOTP for AAL2 issuance.

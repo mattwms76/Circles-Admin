@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Approved G12: assigned work is logout-durable; new self-claims are reclaimable.
 -- Apply after 0004, 0009 and 0012 in an approved migration workflow only.
 -- Historical origins cannot be reconstructed. The constant default explicitly

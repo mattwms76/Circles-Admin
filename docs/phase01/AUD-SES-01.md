@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # AUD-SES-01 — six-digit audit snapshot boundary
 
 ## Scope completed

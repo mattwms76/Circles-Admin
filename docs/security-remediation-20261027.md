@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Security remediation — 27 October 2026
 
 **22 source findings are fixed and locally verified. Four database remedies are prepared and tested but uninstalled; the FK-index finding is partially prepared with owner-gated recommendations; two informational design/workload decisions remain open. All29 original IDs are accounted for. This is not an all29-live-fixed claim.**

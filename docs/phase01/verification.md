@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Phase 0 and Phase 1 — Implementation and Verification
 
 Date: 26 October 2026. Baseline source: `ec8ca9a18a7aaf8bffd6806010776d7916bc6f0c`. All changes are standalone-admin source changes and additive SQL preparation. No live Supabase migration, role/password/account provisioning, provider change, feature opt-in, or publication was performed.

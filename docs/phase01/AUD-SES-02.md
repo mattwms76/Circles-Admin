@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # AUD-SES-02 — Application-bound session posture and revocation
 
 ## Status

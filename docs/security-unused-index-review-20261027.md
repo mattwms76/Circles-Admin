@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # DB-PERF-05 — unused-index review process
 
 ## Status

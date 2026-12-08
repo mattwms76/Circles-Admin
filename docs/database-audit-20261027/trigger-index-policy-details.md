@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles administrator database findings — expanded details
 
 **Evidence:** the read-only audit on 27 October 2026, approximately 09:48–09:53 UTC. This follow-up analyzes saved metadata and current source offline; it is not a new live database scan. No SQL migration, deletion, grant, role, account/provider action or deployment was performed.

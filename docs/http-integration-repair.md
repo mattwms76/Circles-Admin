@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # HTTP integration repair — 2026-10-27
 
 ## Scope and non-changes

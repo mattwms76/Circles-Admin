@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Author: Grok
 """Parse saved MCP metadata envelopes offline; never execute payload text."""
 import argparse
 import json

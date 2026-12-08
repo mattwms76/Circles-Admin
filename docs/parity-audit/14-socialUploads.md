@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Read-only parity audit: `circles_app.socialUploads`
 
 **Scope.** This audit covers only `circles_app.socialUploads` and the directly related mobile upload ownership/claim paths. It is metadata/source review only; no Supabase query, credential access, service start, implementation change, or production mutation was performed.

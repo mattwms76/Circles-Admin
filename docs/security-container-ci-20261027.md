@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Container and CI security controls — 2026-10-27
 
 The production Dockerfile uses the official Docker Hub multi-platform index for `node:22-bookworm-slim`, pinned as `node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d`. The registry returned this OCI index digest on 2026-10-27. Its Linux amd64 entry was `sha256:ea11b74b986d520137cdef9a5346e447a00f275ecc4abc0055b7151226231e09` and its Linux arm64/v8 entry was `sha256:ceb43e5c219139035fb742900629e4abed89fe0997f7c03250c499e1f2710c9e`.

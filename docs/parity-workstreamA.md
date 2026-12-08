@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Workstream A — Admin Contract, Readiness, and UI Normalization
 
 **Date:** 2026-10-27  

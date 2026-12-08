@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Phase 0 — Readiness contracts
 
 `GET /api/health` is process liveness only. `GET /api/ready` is an unauthenticated, no-store deployment connectivity probe: valid dedicated configuration plus bounded `SELECT 1` yields HTTP 200 and `{ "ready": true }`; missing, malformed, failed or timed-out connectivity yields HTTP 503 and `{ "ready": false }`. The probe coalesces concurrent queries and uses a short 2.5-second structural cache. No database identifier, driver message, token, account or SQL detail is returned. The injected event sink emits only fixed category/result/error-class and validated five-character SQLSTATE; the server's default sink logs failures only.

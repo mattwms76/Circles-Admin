@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Transaction-bound source read authority. Apply only after the reviewed
 -- 0001-0005 installation and parity/security grants; this additive migration
 -- does not modify mobile source rows or grant the runtime source UPDATE.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Parity audit: `circles_app.comments`
 
 **Scope.** Read-only inspection of the selected mobile model only (`circles_app.comments`), the schema snapshot, the existing admin contract/service/store/validation/Operations seams, and directly related mobile social/moderation code. No Supabase query, credentials, service, browser, implementation, or production change was used.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin — phased implementation plan
 
 Implement the design audit in six phases: repair the shared visual foundation, strengthen action review, align real workflows, improve Overview, refine mobile use, and complete release verification. Keep the Circles brand and existing authorization boundaries. This is a plan for the design findings, not an expansion into unrelated infrastructure or product backlogs.

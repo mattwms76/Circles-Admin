@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Session controls and team security posture
 
 ## Scope and status

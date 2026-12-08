@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Accessibility enhancement integration
 
 ## Scope and data boundary

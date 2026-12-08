@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Enhancement integration review follow-up
 
 The independent [integration review](integration-review.md) was performed before final fixes. Its findings remain preserved rather than rewritten as though the first implementation passed without defects.

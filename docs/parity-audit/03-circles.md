@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # circles_app.circles parity audit
 
 **Scope.** Read-only audit of the selected mobile table `circles_app.circles` and directly related admin/mobile seams. No Supabase queries, credentials, production writes, implementation edits, Git operations, services, dependencies, or browser use.

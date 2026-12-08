@@ -1,3 +1,4 @@
+-- Author: Grok
 -- SYNTHETIC DISPOSABLE FIXTURE ONLY. Never an installation/migration artifact.
 -- Extends the captured 27-table base with the columns used by mobile 0035/0039/0045/0060.
 -- No app purge schedule or production records are loaded. Tests simulate purge explicitly.

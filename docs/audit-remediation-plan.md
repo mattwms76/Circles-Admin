@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Audit remediation plan — 5 December 2026
 
 Scope: implement AUD-01 through AUD-17 from the codebase audit of `87a2ac8ff4b31c4d709077f4e4c792cce51a0c37`. Local source changes and isolated synthetic validation are authorized. Production configuration, SQL installation, operator provisioning, credential rotation, Git push and deployment are not part of this work.

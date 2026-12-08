@@ -1,3 +1,4 @@
+# Author: Grok
 packages:
   - .
 patchedDependencies:

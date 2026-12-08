@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # FK-index remediation decision — 27 October 2026
 
 **Finding:** `DB-PERF-03` — nine foreign keys lack a covering child-side index.

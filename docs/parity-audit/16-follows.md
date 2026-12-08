@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.follows` parity audit
 
 **Scope.** Read-only audit of the current mobile-model table `circles_app.follows` only. This is not the separate public/private UUID `public.follows` model.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Workstream B — source-native semantic parity
 
 **Scope:** authored native SQL and its disposable rehearsal only. This workstream implements the source-native portions of `PROFILE-ADM-001`, `MOD-NOTE-OPTIONALITY`, `F-CIR-001`, and `LIVE-SEM-001` against the pinned Circles app source `8b0197e56c5457e8853559d2f23f689da270c540` / code baseline `85a84a8`.

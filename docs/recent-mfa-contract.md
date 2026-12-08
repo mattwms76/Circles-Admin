@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Recent MFA contract for administrator step-up
 
 `verifySupabaseStepUpToken` requires a provider-accepted `aal2` access token containing a recent, documented TOTP MFA event. A fresh JWT issuance time, a fresh password/social/SSO sign-in, or an `auth_time` claim without documented MFA semantics cannot satisfy this requirement. Missing evidence fails closed.

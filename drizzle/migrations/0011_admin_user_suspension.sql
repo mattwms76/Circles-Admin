@@ -1,3 +1,4 @@
+-- Author: Grok
 -- DRAFT. NOT APPROVED FOR INSTALLATION.
 -- Platform account suspension and unsuspension as native source operations.
 -- These routines must be owned by the sealed circles_admin_native_executor role,

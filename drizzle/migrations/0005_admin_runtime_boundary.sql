@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Runtime authority and initial-owner boundary. Apply after the existing admin
 -- security installation in an owner-reviewed transaction; it is additive and
 -- deliberately preserves pre-existing operator and audit records.

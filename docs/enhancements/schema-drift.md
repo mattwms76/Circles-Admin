@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Schema-drift diagnostics enhancement
 
 ## Scope and boundary

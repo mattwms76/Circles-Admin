@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles app / admin / database parity
 
 ## Current result

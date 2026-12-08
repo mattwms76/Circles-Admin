@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Proxy identity and public admission contract
 
 This is the source contract for AUD-07/AUD-08 remediation. It is not proof that any production gateway, provider or network restriction is configured. No production configuration was changed by this remediation.

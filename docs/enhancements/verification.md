@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin — six enhancements verified
 
 **Verification date:** 26 October 2026. Source baseline: `5afa37b` in `mattwms76/Circles-Admin`. This update changes the standalone admin panel only; it does not change or activate the mobile app.

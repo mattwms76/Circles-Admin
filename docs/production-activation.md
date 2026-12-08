@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles standalone admin: production activation
 
 ## Current installation milestone

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Documentation guide
 
 Start with the repository [README](../README.md) for setup, commands and the source-only operational boundaries. This index helps distinguish current implementation contracts from historical receipts; it does not approve deployment or SQL installation.

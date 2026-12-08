@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Six admin operator enhancements
 
 This source update adds the six enhancements approved on 26 October 2026 to the standalone Circles Admin repository. It does not introduce a mobile global-admin console, activate feature settings, grant new source moderation authority or apply any Supabase migration.

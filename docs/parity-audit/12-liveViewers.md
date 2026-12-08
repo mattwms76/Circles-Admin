@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.liveViewers` admin parity audit
 
 **Scope:** Read-only audit of the selected mobile-model table `circles_app."liveViewers"`; no Supabase query, credentials, implementation edit, production change, service start, dependency install, Git operation, or browser use.

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # DA-LEGACY-01 — live desired-state retirement
 
 ## Status

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin — six operator enhancements
 
 Continue the existing standalone Circles Admin design, routing and private `circles_app` authorization model. This request implements exactly the six suggested enhancements; it does not authorize the unrelated P1 audit fixes, live installation, provider accounts, mobile feature activation or publication.

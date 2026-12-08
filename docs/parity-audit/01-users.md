@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.users` parity audit
 
 **Scope.** Read-only audit of the selected current mobile model only. No Supabase query, credential access, production change, implementation edit, Git operation, service start, dependency install, or browser use was performed. Evidence was limited to `docs/supabase-schema-snapshot.json`, the existing admin console seams, and directly related mobile schema/auth code.

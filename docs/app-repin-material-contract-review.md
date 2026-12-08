@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Material contract re-pin review
 
 **Result: PASS — no newly missing mandatory admin mapping, input, table, native control, SQL, RLS, or privilege change was identified for the approved operator surfaces. No material-contract blocker to the app re-pin was found.**

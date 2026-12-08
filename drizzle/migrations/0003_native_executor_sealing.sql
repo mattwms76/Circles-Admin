@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Native executor sealing guard for already-installed Circles admin parity.
 --
 -- Apply after 0002_supabase_admin_security.sql. This additive migration does

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin — Release Report
 
 **Report date:** 30 October 2026

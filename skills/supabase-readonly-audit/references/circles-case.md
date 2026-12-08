@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Dated case: Circles audit on 27 October 2026
 
 Use this as an example of reasoning, not live authority. Re-discover project IDs, source acceptance, exact approved migrations and current metadata before another run. Do not infer installation approval from this file.

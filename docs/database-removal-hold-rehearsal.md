@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Disposable PostgreSQL17 removal-hold rehearsal
 
 This is finite synthetic validation, never a deployment, production fixture or approval to install SQL. `scripts/rehearse-removal-hold.py` creates a new OS-user-owned private directory under `/tmp`, initializes PostgreSQL17, binds only its Unix socket and deletes its cluster after proving the server stopped. It accepts only a local toolchain path and a **new private evidence directory outside the repository**. No deployment DSN, existing cluster or real records are accepted.

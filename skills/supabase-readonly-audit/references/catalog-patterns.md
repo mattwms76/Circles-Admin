@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Bounded catalog collection patterns
 
 Read current tool schemas and call Supabase `list_projects` before selecting a project. Use MCP `execute_sql` for authorized read-only metadata; never call `apply_migration` during the audit.

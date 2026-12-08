@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Circles Admin — Detailed Phase 2 and Phase 3 Fixes
 
 Scope: follow-on work from the audit pinned to `ec8ca9a`. Phase 0/1 source fixes are completed and locally verified separately; this document does not authorize the implementation or production activation of Phase 2/3. The Phase 0 contract now selects fail-closed source-parity readiness for live data reads, plus fresh actor/session/resource authorization.

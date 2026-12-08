@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # CIR-PRIV-001 — exact-circle metadata privacy
 
 ## Accepted source boundary

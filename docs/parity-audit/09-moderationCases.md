@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # `circles_app.moderationCases` parity audit
 
 **Scope.** Read-only audit of the selected current mobile model only. No Supabase query, credentials, implementation edit, migration, service start, browser use, or production change was performed. Evidence is the local schema snapshot captured 2026-10-24, the Circles mobile source, and the existing admin console source.

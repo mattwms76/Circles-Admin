@@ -1,3 +1,4 @@
+-- Author: Grok
 -- Prepared review-handoff workset storage. Apply only to an approved isolated or
 -- production migration workflow after 0001-0003; this file is not live SQL.
 --

@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Parity workstream C — legacy operations retirement and policy-only source access
 
 ## Scope and boundary

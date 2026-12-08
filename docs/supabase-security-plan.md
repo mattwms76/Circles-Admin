@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # Supabase administrator security update
 
 Preserve the selected `circles_app` mobile model and its current Circles Admin/integer identities. Live metadata on 24 October confirms RLS enabled for all 27 tables, with policies scoped to `circles_app_runtime`. Do not replace mobile runtime policies, merge the alternate UUID model, promote a user automatically or expose raw private fields.

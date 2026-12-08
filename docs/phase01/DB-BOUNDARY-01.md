@@ -1,3 +1,5 @@
+**Author:** Grok.
+
 # DB-BOUNDARY-01 — Runtime authority and initial-owner sealing
 
 ## Delivered scope
