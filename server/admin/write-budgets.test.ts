@@ -148,6 +148,8 @@ describe("write budgets cover every admin write", () => {
     "/api/admin/review-handoffs",
     "/api/admin/saved-views",
     "/api/admin/saved-views/delete",
+    "/api/admin/saved-views/rename",
+    "/api/admin/scope-discovery",
   ];
 
   for (const route of writes) {

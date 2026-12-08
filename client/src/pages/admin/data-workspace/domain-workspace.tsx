@@ -6,6 +6,7 @@ import type {
   SourceTable,
   TablePolicy,
 } from "@shared/parity";
+import { api } from "../../../admin/useAdmin";
 import {
   actionAvailableForRow,
   actionLabel,
@@ -283,6 +284,36 @@ export function sourceActionDisabledReason({
   return null;
 }
 
+type ScopeDiscoveryKind = "circleId" | "postId" | "streamId";
+
+type ScopeDiscoveryResult = {
+  kind: ScopeDiscoveryKind;
+  id: number;
+  exists: boolean;
+  accessible: boolean;
+  privacy?: "public" | "private" | "unknown";
+};
+
+function discoveryKindFor(
+  kind: NonNullable<TablePolicy["scope"]>
+): ScopeDiscoveryKind | null {
+  if (kind === "circleId" || kind === "postId" || kind === "streamId") return kind;
+  return null;
+}
+
+function describeDiscovery(result: ScopeDiscoveryResult): string {
+  if (!result.exists || !result.accessible) {
+    return "No accessible record for this ID (missing and inaccessible private scopes look the same).";
+  }
+  if (result.privacy === "private") {
+    return "Private record confirmed — you have current scoped authority.";
+  }
+  if (result.privacy === "public") {
+    return "Public record confirmed.";
+  }
+  return "Record confirmed.";
+}
+
 export function ScopeGuidance({
   kind,
   required,
@@ -306,6 +337,9 @@ export function ScopeGuidance({
   const label = `${readableField(kind).replace(/Id$/, "ID")} (exact ${required ? "required" : "optional"} scope)`;
   const circle = kind === "circleId";
   const post = kind === "postId" || kind === "caseId";
+  const discoveryKind = discoveryKindFor(kind);
+  const [discoveryBusy, setDiscoveryBusy] = React.useState(false);
+  const [discoveryNote, setDiscoveryNote] = React.useState<string | null>(null);
   const suggestions = Array.from(
     new Set(
       recentIds
@@ -313,6 +347,44 @@ export function ScopeGuidance({
         .filter(value => /^\d{1,10}$/.test(value))
     )
   ).slice(0, 8);
+
+  React.useEffect(() => {
+    setDiscoveryNote(null);
+  }, [scope, kind]);
+
+  async function confirmExactScope() {
+    if (!discoveryKind) return;
+    const id = scope.trim();
+    if (!/^\d{1,12}$/.test(id)) {
+      setDiscoveryNote("Enter an exact positive source ID first.");
+      return;
+    }
+    setDiscoveryBusy(true);
+    setDiscoveryNote(null);
+    try {
+      const result = await api<ScopeDiscoveryResult>(
+        "/api/admin/scope-discovery",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-circles-admin": "1",
+          },
+          body: JSON.stringify({ kind: discoveryKind, id }),
+        }
+      );
+      setDiscoveryNote(describeDiscovery(result));
+    } catch (error) {
+      setDiscoveryNote(
+        error instanceof Error
+          ? error.message
+          : "Scope confirmation failed."
+      );
+    } finally {
+      setDiscoveryBusy(false);
+    }
+  }
+
   return (
     <div className="workspace-scope-guide">
       <label className="field workspace-scope-entry">
@@ -326,6 +398,23 @@ export function ScopeGuidance({
           placeholder="Exact source ID"
         />
       </label>
+      {discoveryKind ? (
+        <div className="workspace-scope-confirm">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={discoveryBusy || !scope.trim()}
+            onClick={() => void confirmExactScope()}
+          >
+            {discoveryBusy ? "Confirming…" : "Confirm ID access"}
+          </button>
+          {discoveryNote ? (
+            <p className="page-note" role="status">
+              {discoveryNote}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <p id="workspace-scope-help" className="page-note">
         {circle ? (
           <>
