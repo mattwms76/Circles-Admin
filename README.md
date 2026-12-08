@@ -40,15 +40,15 @@ The console has eleven pages: Overview, Users, Circles, Content, Reports, Live s
 
 I (Matthew Williams) built Circles Admin mainly with Grok and Grok Build, with some work from Cursor Agent and from other tools the history still names, including Perplexity and Manus.
 
-Most commits on `main` are authored by me, and many carry a `Co-authored-by: Grok` or `Co-authored-by: Grokbuild` trailer. Cursor Agent authored the other commits. Trailers also name Perplexity, Manus, Rhodie, Melody, Percy, Binx and dependabot, and some commits say they were generated with Skydive. A `.mailmap` file keeps my name consistent. Git history is the record; this section does not quote commit counts.
+Most commits on `main` are authored by me, and many carry a `Co-authored-by: Grok` or `Co-authored-by: Grokbuild` trailer. The other commits are authored by Cursor Agent or by Grok. Trailers also name Perplexity, Manus, Rhodie, Melody, Percy, Binx and dependabot, and some commits say they were generated with Skydive. A `.mailmap` file keeps my name consistent. Git history is the record; this section does not quote commit counts.
 
 ## How Grok was used
 
-Grok Build agents wrote code via pull requests. I directed that work and reviewed it before it landed on `main`. Commits I authored often include `Co-authored-by: Grok` or `Co-authored-by: Grokbuild`. Pull requests on this repository were opened by me or by dependabot. Later commits on `main` are authored by Cursor Agent. Session notes are not in the repository (`.grok/` and `GROK.md` are gitignored).
+Grok Build agents wrote code via pull requests. I directed that work and reviewed it before it landed on `main`. Commits I authored often include `Co-authored-by: Grok` or `Co-authored-by: Grokbuild`. Pull requests on this repository were opened by me or by dependabot. Commits on `main` are authored by me, by Grok, or by Cursor Agent. Session notes are not in the repository (`.grok/` and `GROK.md` are gitignored).
 
 ### Work a reviewer can open
 
-Grok for Builders asks for a public repository and links to the work. These are the public ones:
+These are the public links for this project:
 
 - Repository: https://github.com/mattwms76/Circles-Admin
 - Project page, with Demo screenshots: https://mattwms76.github.io/Circles-Admin/
