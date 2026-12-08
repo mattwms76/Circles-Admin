@@ -123,4 +123,4 @@ Circles Admin is in active development. The repository states that **the console
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+All rights reserved. The source is published for viewing only. See [LICENSE](LICENSE).
