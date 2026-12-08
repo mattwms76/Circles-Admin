@@ -1,6 +1,7 @@
 import { MOBILE_SCHEMA } from "./mobile-schema.generated";
 import sourceB22 from "./mobile-schema-source-b22afaf8.generated.json";
 import approvedProducts from "./mobile-schema-approved-products.generated.json";
+import appCatalog from "./mobile-schema-app-catalog-20261208.generated.json";
 
 /** Explicit successor to the immutable October capture, derived from app
  * 390ac0f migrations 0016, 0024 and 0026. It grants no new data projections.
@@ -120,10 +121,39 @@ export const CURRENT_MOBILE_SCHEMA = {
   })),
 };
 
+/** Live circles_app catalog captured 8 Dec 2026: the 49-table cohort, the
+ * later app tables, and users.operatorVerified / circles.paused. */
+export const APP_CATALOG_CAPTURED_AT = "app-catalog-20261208-v1" as const;
+
+const APP_CATALOG_TABLES = new Set([
+  "circleEvents",
+  "circleEventRsvps",
+  "commentClientIds",
+  "conversationMutes",
+  "messageReactions",
+  "messageReplies",
+  "postMediaAlts",
+]);
+
+export const APP_CATALOG_MOBILE_SCHEMA = {
+  ...appCatalog,
+  projectRef: MOBILE_SCHEMA.projectRef,
+} as const;
+
 export function schemaForSourceColumns(
   columns: readonly Record<string, unknown>[],
   enums: readonly Record<string, unknown>[] = []
 ) {
+  // Any later app table selects the whole live catalog, including the product
+  // fields. A partial rollout still fails exact comparison.
+  if (
+    columns.some(
+      column =>
+        typeof column.table_name === "string" &&
+        APP_CATALOG_TABLES.has(column.table_name)
+    )
+  )
+    return APP_CATALOG_MOBILE_SCHEMA;
   // Either product marker selects the entire actual0062 successor. A partial
   // field rollout, altered default, missing old field or extra column still
   // fails the caller's exact comparison; never append fields permissively.
@@ -172,7 +202,8 @@ export const SOURCE_B22_MOBILE_SCHEMA = {
   projectRef: MOBILE_SCHEMA.projectRef,
 } as const;
 
-/** Actual owned PostgreSQL17 source+0062 catalog, never a live installation. */
+/** 49-table source plus the two product fields. Live databases that also have
+ * the later app tables select APP_CATALOG_MOBILE_SCHEMA instead. */
 export const APPROVED_PRODUCTS_MOBILE_SCHEMA = {
   ...approvedProducts,
   projectRef: MOBILE_SCHEMA.projectRef,

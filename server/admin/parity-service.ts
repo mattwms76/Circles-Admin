@@ -39,6 +39,7 @@ import {
   routineIdentity,
 } from "@shared/native-signatures";
 import {
+  APP_CATALOG_CAPTURED_AT,
   APPROVED_PRODUCTS_MOBILE_SCHEMA,
   schemaForSourceColumns,
 } from "@shared/mobile-schema-current";
@@ -1921,7 +1922,9 @@ export function compareSourceContract(rows: {
 }): string[] {
   const issues: string[] = [];
   const contract = schemaForSourceColumns(rows.columns, rows.enums);
-  const current49 = contract.tables.length === 49;
+  const current49 =
+    contract.tables.length === 49 ||
+    contract.capturedAt === APP_CATALOG_CAPTURED_AT;
   const productSchema = contract.tables.some(
     table =>
       table.table_name === "users" &&

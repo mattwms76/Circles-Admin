@@ -14,6 +14,8 @@ Still outstanding on this contract: tables added after 0037 (`userAgeRecords`, `
 
 The owner-approved exact admin SQL bundle was installed on 27 October as migration **`20261027090357`**. Eight private control-plane tables have forced RLS; the actual live catalog native/runtime validator returned zero issues. This replaces earlier pre-install status statements; see [the installation receipt and intended RLS extensions](approved-admin-installation-20261027.md).
 
+The live `circles_app` catalog captured on 8 December 2026 is `APP_CATALOG_MOBILE_SCHEMA` (`app-catalog-20261208-v1`): 56 tables, 353 columns, including the later app tables and `users.operatorVerified` / `circles.paused`. `schemaForSourceColumns` selects it when any of those later tables is present. Older cohorts stay in place for databases that have not installed them. The comparison is exact for relations, columns, constraints, indexes, policies and enums.
+
 **This is not operational 100% parity certification.** The runtime role now has a password. First-owner provisioning, MFA, a real admin session, and deployment checks remain open. `circles_identity.provider_links`, `circles_admin.review_handoffs`, and `circles_admin.read_mobile_feature_settings()` are installed. Admin feature toggles stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`, and the app reads them only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is stored and is not returned or enforced. Source acceptance, static coverage, local fixtures, SQL installation and operational validation are distinct.
 
 ## Complete source and database-contract coverage
