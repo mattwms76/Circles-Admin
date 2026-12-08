@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { runOriginChecks } from "./rehearse-review-handoff-origins";
 import { Client, Pool } from "pg";
 import {
@@ -1674,8 +1676,12 @@ try {
     await owner.query(`SELECT conname,contype,convalidated,pg_get_constraintdef(oid) AS definition
     FROM pg_catalog.pg_constraint WHERE conrelid='circles_admin.review_handoffs'::regclass ORDER BY conname LIMIT 5`)
   ).rows;
+  // The catalog is local rehearsal evidence. Use the account running the
+  // drill: a fixed /home/ubuntu path is not writable for the GitHub runner.
+  const catalogDirectory = join(homedir(), "circles-approved-products", "G12");
+  mkdirSync(catalogDirectory, { recursive: true, mode: 0o700 });
   writeFileSync(
-    "/home/ubuntu/circles-approved-products/G12/catalog.pg17.json",
+    join(catalogDirectory, "catalog.pg17.json"),
     JSON.stringify(
       {
         evidence:
