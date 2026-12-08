@@ -4,74 +4,42 @@
   "metadataOnly": true,
   "enums": [
     {
-      "values": [
-        "public",
-        "private"
-      ],
+      "values": ["public", "private"],
       "type_name": "circle_privacy",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "direct",
-        "circle"
-      ],
+      "values": ["direct", "circle"],
       "type_name": "conversation_kind",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "join",
-        "offer",
-        "answer",
-        "ice",
-        "leave"
-      ],
+      "values": ["join", "offer", "answer", "ice", "leave"],
       "type_name": "live_signal_kind",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "text",
-        "photo",
-        "video"
-      ],
+      "values": ["text", "photo", "video"],
       "type_name": "media_type",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "owner",
-        "moderator",
-        "member",
-        "pending"
-      ],
+      "values": ["owner", "moderator", "member", "pending"],
       "type_name": "membership_role",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "like",
-        "love",
-        "celebrate",
-        "support"
-      ],
+      "values": ["like", "love", "celebrate", "support"],
       "type_name": "reaction_type",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "live",
-        "ended"
-      ],
+      "values": ["live", "ended"],
       "type_name": "stream_status",
       "schema_name": "circles_app"
     },
     {
-      "values": [
-        "user",
-        "admin"
-      ],
+      "values": ["user", "admin"],
       "type_name": "user_role",
       "schema_name": "circles_app"
     }

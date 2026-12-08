@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { SourceTable, TablePolicy } from "@shared/parity";
+import type { MobileTable, SourceTable, TablePolicy } from "@shared/parity";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,7 @@ import {
 import {
   enumValues,
   formatValue,
+  isMobileTable,
   isPrivateColumn,
   readableField,
   type CapturedTable,
@@ -126,11 +127,11 @@ function SourceRecordWorkflow({
   row,
   text,
 }: {
-  table: MobileTable;
+  table: SourceTable;
   row: Row;
   text: string;
 }) {
-  const kind = NOTE_SUBJECTS[table];
+  const kind = isMobileTable(table) ? NOTE_SUBJECTS[table] : undefined;
   const id = row.id === undefined || row.id === null ? "" : String(row.id);
   if (!kind) return text ? <WatchlistFlags text={text} /> : null;
   return (
