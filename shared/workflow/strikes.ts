@@ -1,4 +1,3 @@
-// Author: Grok
 export type StrikeEventKind =
   "report_actioned" | "report_dismissed" | "report_open" | "suspension";
 

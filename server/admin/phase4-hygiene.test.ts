@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it, vi } from "vitest";
 import { isAdminSnapshotShape } from "../../client/src/admin/snapshot-shape";
 import { itemFailureReason } from "./bulk";

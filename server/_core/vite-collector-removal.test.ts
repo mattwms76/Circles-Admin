@@ -1,4 +1,3 @@
-// Author: Grok
 import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";

@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   ADMIN_ROLES,
   type AdminAction,

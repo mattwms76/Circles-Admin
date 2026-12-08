@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminRole, PageKey } from "../admin";
 import { isRecord, onlyKeys, type Validated } from "./text";
 

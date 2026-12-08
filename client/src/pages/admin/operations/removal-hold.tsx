@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { Clock3 } from "lucide-react";
 import type { AdminPost } from "@shared/admin";

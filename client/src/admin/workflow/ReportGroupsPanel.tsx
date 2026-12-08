@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import {
   groupReportsByTarget,

@@ -1,4 +1,3 @@
-// Author: Grok
 import { ADMIN_ROLES, type AdminRole } from "./admin";
 import type { MobileTable, NativeAction, TablePolicy } from "./parity";
 

@@ -1,4 +1,3 @@
-// Author: Grok
 import { OAUTH_STATE_COOKIE, encodeOAuthState } from "@shared/const";
 
 // Start the Circles Admin OAuth login. Call this from an event handler or effect at the

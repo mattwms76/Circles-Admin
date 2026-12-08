@@ -1,4 +1,3 @@
-// Author: Grok
 import { cn } from "@/lib/utils";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import React, { Component, ReactNode } from "react";

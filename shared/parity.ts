@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminRole } from "./admin";
 import { MOBILE_SCHEMA } from "./mobile-schema.generated";
 

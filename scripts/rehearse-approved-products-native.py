@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Finite actual source+approved-product native catalog; no DSN or remote input."""
 import argparse
 import hashlib

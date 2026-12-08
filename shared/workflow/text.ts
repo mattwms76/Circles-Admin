@@ -1,4 +1,3 @@
-// Author: Grok
 /** Number of Unicode code points, matching how the database counts characters. */
 export function codePoints(value: string): number {
   return Array.from(value).length;

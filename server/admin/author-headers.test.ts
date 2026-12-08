@@ -1,4 +1,3 @@
-// Author: Grok
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -7,12 +6,15 @@ import { describe, expect, it } from "vitest";
 const root = resolve(import.meta.dirname, "..", "..");
 
 // Byte-pinned evidence, third-party skill scripts and generated files keep
-// their exact contents; everything else hand-written names its author.
+// their exact contents. Authorship of everything else is git history,
+// package.json and the README, not a header stamped on each file.
 const EXCLUDED = /^(skills|patches|integration|fixtures|drizzle)\//;
-const SOURCE = /\.(ts|tsx|mjs|py|sh|css)$|^Dockerfile$/;
+const SOURCE = /\.(ts|tsx|mjs|py|sh|css|sql|md)$|^Dockerfile$/;
+const STALE_AUTHOR_HEADER =
+  /^(?:\/\/|#|--)\s*Author:\s*Grok\s*$|^\/\*\s*Author:\s*Grok\s*\*\/$|^<!--\s*Author:\s*Grok\s*-->$/;
 
 describe("author attribution", () => {
-  it("names Grok near the top of every hand-written source file", () => {
+  it("does not stamp Author: Grok on hand-written files", () => {
     const tracked = execFileSync("git", ["ls-files"], {
       cwd: root,
       encoding: "utf8",
@@ -27,23 +29,30 @@ describe("author attribution", () => {
           !/\.d\.m?ts$/.test(path)
       );
     expect(tracked.length).toBeGreaterThan(300);
-    const missing = tracked.filter(
-      path =>
-        !readFileSync(resolve(root, path), "utf8")
-          .split("\n", 8)
-          .some(line => line.includes("Author: Grok"))
+    const stale = tracked.filter(path =>
+      readFileSync(resolve(root, path), "utf8")
+        .split("\n")
+        .some(line => STALE_AUTHOR_HEADER.test(line.trim()))
     );
-    expect(missing).toEqual([]);
+    expect(stale).toEqual([]);
   });
 
-  it("credits Grok in package metadata and the README", () => {
+  it("names Matthew Williams in package metadata and credits the tools that show up in history", () => {
     expect(
       JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"))
     ).toMatchObject({
-      author: "Grok",
+      author: "Matthew Williams",
     });
-    expect(readFileSync(resolve(root, "README.md"), "utf8")).toContain(
-      "**Author:** Grok."
-    );
+    const readme = readFileSync(resolve(root, "README.md"), "utf8");
+    expect(readme).not.toContain("**Author:** Grok.");
+    for (const credit of [
+      "Matthew Williams",
+      "Grok Build",
+      "Cursor Agent",
+      "Perplexity",
+      "Manus",
+    ]) {
+      expect(readme).toContain(credit);
+    }
   });
 });

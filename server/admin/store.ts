@@ -1,4 +1,3 @@
-// Author: Grok
 import { createHash } from "node:crypto";
 import { isAdminRole } from "@shared/admin";
 import { getAdminPool, AdminDatabaseUnavailableError } from "../db";

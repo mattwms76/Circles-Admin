@@ -1,4 +1,3 @@
-// Author: Grok
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDemo } from "./demo";

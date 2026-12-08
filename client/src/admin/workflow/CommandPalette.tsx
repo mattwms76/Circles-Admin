@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { Search } from "lucide-react";
 import type { AdminRole, PageKey } from "@shared/admin";

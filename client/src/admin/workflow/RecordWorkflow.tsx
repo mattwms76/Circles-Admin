@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import type { NoteSubjectKind } from "@shared/workflow/notes";
 import { NUMERIC_ID } from "@shared/workflow/text";

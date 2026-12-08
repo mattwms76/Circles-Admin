@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import type { AdminRole, AdminSnapshot } from "@shared/admin";
 import type { WatchlistTerm } from "@shared/workflow/watchlist";

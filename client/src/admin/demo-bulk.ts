@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminAction } from "@shared/admin";
 
 export type BulkOutcome = {

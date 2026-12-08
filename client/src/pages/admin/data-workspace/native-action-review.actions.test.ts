@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import type { MobileTable, NativeAction } from "@shared/parity";
 import {

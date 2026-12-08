@@ -1,4 +1,3 @@
-// Author: Grok
 import { Database, LoaderCircle, SlidersHorizontal } from "lucide-react";
 import type { MobileTable } from "@shared/parity";
 import { ExportCsvButton } from "@/admin/ui";

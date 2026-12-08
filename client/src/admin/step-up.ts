@@ -1,4 +1,3 @@
-// Author: Grok
 /**
  * Client-side step-up authentication.
  *

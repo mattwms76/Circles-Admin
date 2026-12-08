@@ -1,4 +1,3 @@
-// Author: Grok
 import inventory from "../../shared/app-capabilities.generated.json";
 import type { AppCapabilityMapping } from "../../shared/app-parity";
 

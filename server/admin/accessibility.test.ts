@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// Author: Grok
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

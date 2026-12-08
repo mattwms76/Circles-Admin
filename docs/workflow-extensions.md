@@ -1,7 +1,5 @@
 # Operator workflow extensions
 
-<!-- Author: Grok -->
-
 Twelve additions that make day-to-day review faster and more consistent. None of them gives the console new authority over the Circles source, and none removes content automatically.
 
 ## What each one does

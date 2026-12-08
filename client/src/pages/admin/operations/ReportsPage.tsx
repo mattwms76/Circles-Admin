@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   ASSIGNMENT_FILTERS,
   ASSIGNMENT_FILTER_LABELS,

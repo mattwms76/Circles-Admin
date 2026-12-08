@@ -1,4 +1,3 @@
-// Author: Grok
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 

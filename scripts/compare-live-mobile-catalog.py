@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Compare catalog-only metadata; no network, SQL execution or application records."""
 import argparse
 import json

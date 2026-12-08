@@ -1,4 +1,3 @@
-// Author: Grok
 import { ATTENTION_HOURS } from "@shared/workflow/digest";
 
 const HOUR_MS = 60 * 60 * 1_000;

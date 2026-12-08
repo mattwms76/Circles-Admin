@@ -1,4 +1,3 @@
-// Author: Grok
 import { UUID, cleanText, isRecord, onlyKeys, type Validated } from "./text";
 
 export const ANNOUNCEMENT_SEVERITIES = ["info", "warning", "critical"] as const;

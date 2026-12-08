@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Author: Grok
 # Credential-free disposable PostgreSQL fixture for DB-DESIGN-06.
 # It starts a private Unix-socket-only cluster, seeds synthetic metadata/rows, and removes
 # the cluster in all outcomes. It never reads a DSN or contacts an external service.

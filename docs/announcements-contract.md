@@ -1,7 +1,5 @@
 # Announcements contract for the mobile app
 
-<!-- Author: Grok -->
-
 The console can publish short announcements (for example a maintenance window). The console stores them. The mobile app reads them through `platform.announcements`, which calls the function below and shows `title` and `body` as plain text. A failed read is an empty list.
 
 ## What the app calls

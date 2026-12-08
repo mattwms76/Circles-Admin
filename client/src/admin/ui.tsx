@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { AlertTriangle, Download, LoaderCircle, UserRound } from "lucide-react";
 import {

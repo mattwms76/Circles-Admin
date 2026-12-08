@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Offline regressions for finite verifier selection, environment and process handling."""
 import importlib.util
 import json

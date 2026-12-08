@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { MOBILE_SCHEMA } from "../../shared/parity";

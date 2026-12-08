@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Verify a copied build with production-only dependencies; never deploy or use a DB."""
 from __future__ import annotations
 

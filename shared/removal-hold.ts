@@ -1,4 +1,3 @@
-// Author: Grok
 /**
  * Removed-content hold (product rule decided 3 Dec 2026).
  *

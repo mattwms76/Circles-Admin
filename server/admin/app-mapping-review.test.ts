@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import inventory from "../../shared/app-capabilities.generated.json";
 import mappingsJson from "../../shared/app-parity-mappings.json";

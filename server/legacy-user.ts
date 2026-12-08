@@ -1,4 +1,3 @@
-// Author: Grok
 /**
  * Legacy user shape kept for the retired tRPC context compatibility layer.
  *

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Generate schema-only contracts and an OFFLINE fixture from captured Supabase metadata.
 Never connects to a database or includes production rows. Run from project root.
 """

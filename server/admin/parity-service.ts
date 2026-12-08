@@ -1,4 +1,3 @@
-// Author: Grok
 import { escapeLike } from "./control-pages";
 import { codePointLength } from "../../shared/enhancements/saved-views";
 import { ENV } from "../_core/env";

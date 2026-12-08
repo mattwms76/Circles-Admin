@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminAction, AdminActor, AdminRole } from "@shared/admin";
 
 export type QueryResult<

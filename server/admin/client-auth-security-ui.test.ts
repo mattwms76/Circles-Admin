@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// Author: Grok
 import {
   act,
   cleanup,

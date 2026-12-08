@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Author: Grok
 /** Source-only inspection: this script never executes app modules or opens a database. */
 import fs from "node:fs";
 import path from "node:path";

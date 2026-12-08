@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import { OPERATOR_ACTIVE_THROTTLE_MS, markOperatorActive } from "./store";
 import type { AdminQueryClient } from "./types";

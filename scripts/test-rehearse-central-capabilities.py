@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """No PostgreSQL startup: focused safety and immutable current binder contracts."""
 import hashlib, importlib.util, json, os, re, tempfile, unittest
 from pathlib import Path

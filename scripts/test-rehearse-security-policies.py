@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Static contract test for the prepared DB-PERF-02 policy rehearsal.
 
 This test never starts PostgreSQL or reads environment credentials. It verifies

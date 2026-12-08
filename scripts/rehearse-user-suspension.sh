@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Author: Grok
 set -euo pipefail
 # BLOCKED: needs the approved sealed-executor bundle that owns the 0011 routines.
 # Do not treat a pass here as approval of the change. See the pull request.

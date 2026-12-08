@@ -1,4 +1,3 @@
-// Author: Grok
 import { createHash, randomUUID } from "node:crypto";
 import type { AdminRole } from "@shared/admin";
 import { AdminServiceError } from "../service";

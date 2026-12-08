@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Author: Grok
 # Applies migration 0014 to a disposable local PostgreSQL cluster on a private
 # unix socket (no TCP listener) and runs the assertions in the neighbouring SQL
 # file. It never connects to any configured database. POSTGRES_BIN may point at

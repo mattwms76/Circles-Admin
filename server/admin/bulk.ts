@@ -1,4 +1,3 @@
-// Author: Grok
 import { createHash } from "node:crypto";
 import type { AdminAction } from "@shared/admin";
 import {

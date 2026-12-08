@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { RecordWorkflow } from "@/admin/workflow/RecordWorkflow";
 import { Eye, Globe2, Lock, Pause, Play } from "lucide-react";

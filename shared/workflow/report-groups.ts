@@ -1,4 +1,3 @@
-// Author: Grok
 export interface GroupableReport {
   id: number | string;
   targetType: string;

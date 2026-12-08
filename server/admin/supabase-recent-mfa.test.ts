@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STEP_UP_MAX_AGE_SECONDS } from "./step-up";
 import {

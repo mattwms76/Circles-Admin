@@ -1,4 +1,3 @@
-// Author: Grok
 import { lazy, type ComponentType } from "react";
 
 const RELOAD_KEY = "circles-admin-chunk-reload";

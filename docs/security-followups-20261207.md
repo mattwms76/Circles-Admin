@@ -1,7 +1,5 @@
 # Security and advisor follow-ups, 7 December 2026
 
-<!-- Author: Grok -->
-
 Outcome of the Supabase advisor review and database check for the Circles project (`vvclcsqletcxzoaayqzq`). Each item says what was done and what still needs a person.
 
 ## 1. Leaked-password protection: needs a person

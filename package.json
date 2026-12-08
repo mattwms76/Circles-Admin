@@ -2,7 +2,7 @@
   "name": "circladmin",
   "version": "1.0.0",
   "type": "module",
-  "author": "Grok",
+  "author": "Matthew Williams",
   "license": "MIT",
   "scripts": {
     "dev": "NODE_ENV=development tsx watch server/_core/index.ts",

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Build the exact reviewed admin/security SQL bundle; never connect to a database."""
 from pathlib import Path
 import hashlib

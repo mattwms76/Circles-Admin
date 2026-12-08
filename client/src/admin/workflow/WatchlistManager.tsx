@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { toast } from "sonner";
 import { WATCHLIST_LIMITS } from "@shared/workflow/watchlist";

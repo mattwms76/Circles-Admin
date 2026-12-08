@@ -1,4 +1,3 @@
-// Author: Grok
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";

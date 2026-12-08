@@ -1,4 +1,3 @@
-// Author: Grok
 import { hkdfSync } from "node:crypto";
 import { ENV } from "../_core/env";
 import { AdminServiceError } from "./service";

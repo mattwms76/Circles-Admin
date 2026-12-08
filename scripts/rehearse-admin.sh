@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Author: Grok
 set -euo pipefail
 # NEVER connect to deployment databases: create a new local cluster with no TCP listener.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

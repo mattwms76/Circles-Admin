@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import type { AuditEntry } from "@shared/admin";
 import { api } from "@/admin/useAdmin";

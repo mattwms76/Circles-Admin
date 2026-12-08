@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Focused synthetic tests for scripts/review-unused-indexes.py."""
 
 from __future__ import annotations

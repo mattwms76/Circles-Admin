@@ -1,4 +1,3 @@
-// Author: Grok
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { get } from "node:http";

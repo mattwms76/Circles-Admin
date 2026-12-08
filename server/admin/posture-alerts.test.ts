@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   POSTURE_ALERT_THRESHOLD,

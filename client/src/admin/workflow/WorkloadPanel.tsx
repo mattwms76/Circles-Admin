@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { Badge } from "../ui";
 import { useResource, useWorkflow } from "./WorkflowProvider";

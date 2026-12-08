@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { toast } from "sonner";
 import { NOTE_LIMITS, type NoteSubjectKind } from "@shared/workflow/notes";

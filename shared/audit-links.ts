@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AuditTargetKind } from "./admin";
 
 /**

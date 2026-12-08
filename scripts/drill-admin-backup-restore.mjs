@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Author: Grok
 /**
  * circles_admin backup/restore drill.
  *

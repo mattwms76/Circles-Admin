@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """G11 finite owned PG17.11 SQL/service drill; no DSN, remote or secret input."""
 import argparse
 import importlib.util

@@ -1,4 +1,3 @@
-// Author: Grok
 /** How long an open report may wait before it is flagged for attention. */
 export const ATTENTION_HOURS = 72;
 
