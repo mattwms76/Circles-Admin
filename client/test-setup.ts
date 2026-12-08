@@ -1,5 +1,8 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { installAccessibleNameStyles } from "./accessible-name-styles";
+
+installAccessibleNameStyles();
 
 /**
  * jsdom omits a handful of layout and pointer APIs that Radix primitives and
