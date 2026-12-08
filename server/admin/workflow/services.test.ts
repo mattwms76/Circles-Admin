@@ -6,7 +6,11 @@ import { saveReasonTemplate } from "./reasons";
 import { removeWatchlistTerm, saveWatchlistTerm } from "./watchlist";
 import { createAnnouncement, withdrawAnnouncement } from "./announcements";
 import { loadPreferences, updatePreferences } from "./preferences";
-import { parsePostIds, submitAppealReview } from "./appeals";
+import {
+  parsePostIds,
+  readPostAppealStatus,
+  submitAppealReview,
+} from "./appeals";
 import { loadUserStrikes } from "./strikes";
 import { loadReviewerWorkload } from "./workload";
 import { sendSafetyDigest } from "./digest";
@@ -467,6 +471,48 @@ describe("appeal reviews", () => {
         })
       )
     ).toBe(409);
+  });
+});
+
+describe("source appeal status", () => {
+  it("returns only the status and treats a missing reader as unavailable", async () => {
+    expect(
+      await status(readPostAppealStatus(fakePool("analyst").pool, ACTOR, "9"))
+    ).toBe(403);
+    expect(
+      await status(readPostAppealStatus(fakePool("moderator").pool, ACTOR, "0"))
+    ).toBe(400);
+
+    const pending = fakePool("moderator", [
+      [/read_post_appeal_status/, { rows: [{ status: "pending" }] }],
+    ]);
+    expect(await readPostAppealStatus(pending.pool, ACTOR, "9")).toEqual({
+      available: true,
+      status: "pending",
+    });
+    const sql = pending.calls.map(call => call.sql).join("\n");
+    expect(sql).toContain("read_post_appeal_status");
+    expect(sql).not.toMatch(/authorId|decidedById|decisionNote|"reason"/);
+
+    const empty = fakePool("owner", [
+      [/read_post_appeal_status/, { rows: [{ status: null }] }],
+    ]);
+    expect(await readPostAppealStatus(empty.pool, ACTOR, "9")).toEqual({
+      available: true,
+      status: "none",
+    });
+
+    const missing = fakePool("moderator", [
+      [
+        /read_post_appeal_status/,
+        () => {
+          throw Object.assign(new Error("missing"), { code: "42883" });
+        },
+      ],
+    ]);
+    expect(await readPostAppealStatus(missing.pool, ACTOR, "9")).toEqual({
+      available: false,
+    });
   });
 });
 

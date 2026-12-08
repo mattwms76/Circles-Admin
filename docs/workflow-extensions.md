@@ -21,7 +21,7 @@ Twelve additions that make day-to-day review faster and more consistent. None of
 
 ## Storage and migration 0014
 
-Features 1, 3, 4, 6, 9 and 11 store data in `circles_admin` through the prepared migrations `drizzle/migrations/0014_admin_workflow_extensions.sql` and, after it, `0015_admin_workflow_advisor_followups.sql`.
+Features 1, 3, 4, 6, 9 and 11 store data in `circles_admin` through the prepared migrations `drizzle/migrations/0014_admin_workflow_extensions.sql` and, after it, `0015_admin_workflow_advisor_followups.sql`. The source-appeal status reader is `drizzle/migrations/0016_admin_appeal_status_reader.sql`.
 
 - The app never runs the migration; the database owner applies it. It was applied to the Circles Supabase project (`vvclcsqletcxzoaayqzq`) on 7 December 2026 as `circles_admin_workflow_extensions_20261207`, followed by `circles_admin_workflow_trigger_search_path_20261207`, which pins the append-only trigger function's `search_path` (the same pin is now in the file). Migration `0015_admin_workflow_advisor_followups.sql` followed the same day: it evaluates the operator setting once per statement in the workflow policies and indexes the operator foreign keys, as the performance advisor asked. It was applied as `circles_admin_workflow_advisor_followups_20261207` and `circles_admin_workflow_policy_subselect_20261207` (the second re-applies the same file in the form the advisor recognises). Checked afterwards in that database: all six tables have row-level security enabled and forced, runtime grants are limited to what the services use (announcements allow only `UPDATE (withdrawn_at)`), the announcements reader is executable by `circles_app_runtime` and not by `PUBLIC`, `anon` or `authenticated`, it returns `[]`, and the security advisor reports nothing from these objects.
 - Every table has row-level security forced, grants limited to the operations the services use, and policies keyed to the signed-in operator and role. Notes and appeal reviews are append-only by trigger, even for the owner.
@@ -43,7 +43,6 @@ The response says whether a webhook was configured and returns the text that was
 ## Not done here
 
 - The migration is applied only to the Circles project above. Any other database still needs it applied by its owner, and the live console has not yet been exercised end to end against it (the project has no provisioned operators).
-- The mobile app does not yet read announcements.
 - Digests need an external scheduler to run on a timetable.
-- Appeal reviews are advisory and do not change the appeal.
+- Appeal reviews are advisory. The console reads only the source appeal's status (pending, upheld, overturned, or none) through `circles_admin.read_post_appeal_status` and does not decide the appeal. Migration `0016_admin_appeal_status_reader.sql` installs that reader. It was applied to the Circles Supabase project on 8 December 2026 as `circles_admin_appeal_status_reader_20261208`. Any other database still needs it applied by its owner; until then the console reports the status as unavailable rather than as "no appeal".
 - Reassigning a reviewer's case is done with the existing handoff controls, not a new endpoint.

@@ -14,7 +14,12 @@ import {
   withdrawAnnouncement,
 } from "./announcements";
 import { loadPreferences, updatePreferences } from "./preferences";
-import { listAppealReviews, parsePostIds, submitAppealReview } from "./appeals";
+import {
+  listAppealReviews,
+  parsePostIds,
+  readPostAppealStatus,
+  submitAppealReview,
+} from "./appeals";
 import { loadUserStrikes } from "./strikes";
 import { loadReviewerWorkload } from "./workload";
 import { sendSafetyDigest } from "./digest";
@@ -130,6 +135,9 @@ export function registerWorkflowRoutes(app: Express, kit: WorkflowRouteKit) {
     preferences: await updatePreferences(pool, actor, req.body),
   }));
 
+  read("appeal-status", async (pool, actor, req) =>
+    readPostAppealStatus(pool, actor, req.query.postId)
+  );
   read("appeal-reviews", async (pool, actor, req) => ({
     reviews: await listAppealReviews(
       pool,

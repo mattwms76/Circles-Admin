@@ -7,6 +7,7 @@ import {
   canReviewAppeal,
   type AppealReviewState,
   type AppealStance,
+  type SourceAppealRead,
 } from "@shared/workflow/appeals";
 import { Badge, type BadgeTone } from "../ui";
 import { useResource, useWorkflow } from "./WorkflowProvider";
@@ -27,6 +28,21 @@ const STATE_TONE: Record<AppealReviewState, BadgeTone> = {
 };
 const REVIEWERS = ["owner", "admin", "moderator"];
 
+export function sourceAppealCopy(
+  read: SourceAppealRead | null,
+  failed: boolean
+): string {
+  if (failed || !read || !read.available)
+    return "The source appeal could not be read. This review stays advisory and does not decide it.";
+  if (read.status === "none")
+    return "No source appeal is filed for this post. This review stays advisory and does not decide it.";
+  if (read.status === "pending")
+    return "A source appeal is pending. This review does not decide it.";
+  if (read.status === "upheld")
+    return "The source appeal was upheld. This review does not change that decision.";
+  return "The source appeal was overturned. This review does not change that decision.";
+}
+
 /**
  * Second-reviewer oversight for an appeal against a removal. Two different
  * operators must agree before the console calls a stance confirmed, and nobody
@@ -39,6 +55,10 @@ export function AppealOversight({ postId }: { postId: string }) {
   const reviews = useResource(
     allowed ? () => workflow.client.listAppealReviews([postId]) : null,
     `${workflow.mode}:${workflow.role}:${postId}`
+  );
+  const source = useResource(
+    allowed ? () => workflow.client.readAppealStatus(postId) : null,
+    `source:${workflow.mode}:${workflow.role}:${postId}`
   );
   const [stance, setStance] = React.useState<AppealStance>("restore");
   const [note, setNote] = React.useState("");
@@ -82,6 +102,15 @@ export function AppealOversight({ postId }: { postId: string }) {
         If the author appealed this removal, two different operators should
         agree before it is restored. Reviews here are advisory.
       </p>
+      {source.loading && !source.data ? (
+        <p className="table-note" role="status">
+          Reading the source appeal…
+        </p>
+      ) : (
+        <p className="table-note" data-testid="source-appeal-status">
+          {sourceAppealCopy(source.data, Boolean(source.error) || !source.data)}
+        </p>
+      )}
       {reviews.loading && !reviews.data ? (
         <p className="table-note" role="status">
           Loading reviews…

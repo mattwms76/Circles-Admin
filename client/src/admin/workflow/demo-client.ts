@@ -29,7 +29,9 @@ import {
 import {
   validateAppealReview,
   type AppealReview,
+  type SourceAppealRead,
 } from "@shared/workflow/appeals";
+import { NUMERIC_ID } from "@shared/workflow/text";
 import {
   computeStrikes,
   type StrikeEvent,
@@ -361,6 +363,16 @@ export function createDemoWorkflowClient(
       require(actor().role, ACTORS);
       seedReviews();
       return reviews.filter(review => postIds.includes(review.postId));
+    },
+
+    async readAppealStatus(postId): Promise<SourceAppealRead> {
+      require(actor().role, ACTORS);
+      if (!NUMERIC_ID.test(postId)) fail("Post id is invalid");
+      const post = env.snapshot().posts.find(item => item.id === postId);
+      return {
+        available: true,
+        status: post?.appealPending ? "pending" : "none",
+      };
     },
 
     async submitAppealReview(input) {

@@ -194,6 +194,40 @@ SELECT rehearsal.expect_error('owner cannot edit a note', $$UPDATE circles_admin
 SELECT rehearsal.expect_error('owner cannot delete a review', $$DELETE FROM circles_admin.appeal_reviews$$, 'P0001');
 RESET ROLE;
 
+-- ---- source appeal status: one word, newest appeal, no identity ----------
+SET ROLE postgres;
+INSERT INTO circles_app."moderationCases" (id, "postId") VALUES (1, 9), (2, 9), (3, 10);
+INSERT INTO circles_app."moderationAppeals"
+  (id, "caseId", "authorId", reason, status, "createdAt", "decidedById", "decisionNote")
+VALUES
+  (1, 1, 77, 'please restore', 'pending', now() - interval '2 days', NULL, NULL),
+  (2, 2, 77, 'still wrong', 'upheld', now() - interval '1 day', 5, 'kept'),
+  (3, 3, 88, 'secret', 'leaked', now(), 9, 'note');
+RESET ROLE;
+SET ROLE circles_admin_runtime;
+DO $$ BEGIN
+  IF circles_admin.read_post_appeal_status(9) IS DISTINCT FROM 'upheld' THEN
+    RAISE EXCEPTION 'FAIL newest appeal status should be upheld';
+  END IF;
+  IF circles_admin.read_post_appeal_status(10) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL a status outside the allowed set must be ignored';
+  END IF;
+  IF circles_admin.read_post_appeal_status(11) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL a post with no appeal must read as null';
+  END IF;
+  IF pg_catalog.pg_get_functiondef('circles_admin.read_post_appeal_status(integer)'::pg_catalog.regprocedure)
+       ~ 'authorId|decidedById|decisionNote' THEN
+    RAISE EXCEPTION 'FAIL appeal reader selects an identity column';
+  END IF;
+END $$;
+RESET ROLE;
+SET ROLE circles_app_runtime;
+SELECT rehearsal.expect_error('app runtime cannot read appeal status', 'SELECT circles_admin.read_post_appeal_status(9)', '42501');
+RESET ROLE;
+SET ROLE circles_admin_native_executor;
+SELECT rehearsal.expect_error('native executor cannot read appeal status', 'SELECT circles_admin.read_post_appeal_status(9)', '42501');
+RESET ROLE;
+
 -- ---- no table is reachable by PUBLIC or API roles -----------------------
 DO $$
 DECLARE r record;
@@ -238,7 +272,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
     WHERE n.nspname='circles_admin'
-      AND p.proname IN ('workflow_operator_has_role','reject_workflow_mutation','read_active_announcements')
+      AND p.proname IN ('workflow_operator_has_role','reject_workflow_mutation','read_active_announcements','read_post_appeal_status')
       AND p.proconfig IS NULL
   ) THEN RAISE EXCEPTION 'FAIL a workflow function has a mutable search_path'; END IF;
 END $$;

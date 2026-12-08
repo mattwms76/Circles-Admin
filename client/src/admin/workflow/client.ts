@@ -12,7 +12,11 @@ import type {
   AnnouncementInput,
 } from "@shared/workflow/announcements";
 import type { OperatorPreferences } from "@shared/workflow/preferences";
-import type { AppealReview, AppealReviewInput } from "@shared/workflow/appeals";
+import type {
+  AppealReview,
+  AppealReviewInput,
+  SourceAppealRead,
+} from "@shared/workflow/appeals";
 import type { StrikeSummary } from "@shared/workflow/strikes";
 import { adminDataFetch } from "../useData";
 
@@ -57,6 +61,7 @@ export interface WorkflowClient {
     patch: Partial<OperatorPreferences>
   ): Promise<OperatorPreferences>;
   listAppealReviews(postIds: string[]): Promise<AppealReview[]>;
+  readAppealStatus(postId: string): Promise<SourceAppealRead>;
   submitAppealReview(input: AppealReviewInput): Promise<AppealReview[]>;
   loadStrikes(userId: string): Promise<StrikeSummary>;
   loadWorkload(): Promise<WorkloadReport>;
@@ -114,6 +119,8 @@ export function createLiveWorkflowClient(): WorkflowClient {
               postIds: postIds.join(","),
             })
           ).reviews,
+    readAppealStatus: postId =>
+      get<SourceAppealRead>("appeal-status", { postId }),
     submitAppealReview: async input =>
       (await post<{ reviews: AppealReview[] }>("appeal-reviews", input))
         .reviews,

@@ -35,6 +35,7 @@ const readers = [
   "announcements",
   "preferences",
   "appeal-reviews?postIds=1",
+  "appeal-status?postId=1",
   "strikes?userId=1",
   "workload",
 ];

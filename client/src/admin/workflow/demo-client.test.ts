@@ -67,6 +67,7 @@ describe("demo workflow client role rules", () => {
       )
     ).toBe(403);
     expect(await status(api.listAppealReviews(["1"]))).toBe(403);
+    expect(await status(api.readAppealStatus("1"))).toBe(403);
     expect(await status(api.loadStrikes("1"))).toBe(403);
     expect(await status(api.loadWorkload())).toBe(403);
   });
@@ -218,6 +219,21 @@ describe("demo workflow client rules shared with the server", () => {
         })
       )
     ).toBe(400);
+  });
+
+  it("reports the sample source appeal as pending and every other post as none", async () => {
+    const api = client();
+    const pending = snapshot.posts.find(item => item.appealPending)!;
+    const other = snapshot.posts.find(item => !item.appealPending)!;
+    expect(await api.readAppealStatus(pending.id)).toEqual({
+      available: true,
+      status: "pending",
+    });
+    expect(await api.readAppealStatus(other.id)).toEqual({
+      available: true,
+      status: "none",
+    });
+    expect(await status(api.readAppealStatus("nope"))).toBe(400);
   });
 
   it("lets a reviewer submit one appeal review per post", async () => {

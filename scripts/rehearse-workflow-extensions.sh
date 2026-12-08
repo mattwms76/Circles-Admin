@@ -33,7 +33,29 @@ migrate() {
   sed -e 's/^BEGIN;$/BEGIN; SET LOCAL ROLE postgres;/' "$ROOT/drizzle/migrations/$1" |
     psql_boot -d rehearsal >/dev/null
 }
-for file in 0014_admin_workflow_extensions.sql 0015_admin_workflow_advisor_followups.sql; do
+# The appeal-status function names the mobile tables, so a disposable cluster
+# needs those two tables before migration 0016 is created. They hold no policies
+# and are not granted to the runtime roles.
+psql_boot -d rehearsal <<'SQL'
+SET ROLE postgres;
+CREATE SCHEMA circles_app;
+CREATE TABLE circles_app."moderationCases" (
+  id integer PRIMARY KEY,
+  "postId" integer NOT NULL
+);
+CREATE TABLE circles_app."moderationAppeals" (
+  id integer PRIMARY KEY,
+  "caseId" integer NOT NULL,
+  "authorId" integer NOT NULL,
+  reason text NOT NULL,
+  status text NOT NULL,
+  "createdAt" timestamptz NOT NULL,
+  "decidedById" integer,
+  "decisionNote" text
+);
+RESET ROLE;
+SQL
+for file in 0014_admin_workflow_extensions.sql 0015_admin_workflow_advisor_followups.sql 0016_admin_appeal_status_reader.sql; do
   migrate "$file"
   migrate "$file"   # idempotent: a second application must succeed
 done

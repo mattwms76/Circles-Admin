@@ -38,4 +38,4 @@ Only announcements that have started, have not ended and have not been withdrawn
 
 ## Status
 
-Migration 0014 is applied to the Circles Supabase project, and `read_active_announcements()` is present there and currently returns `[]`. The mobile app has not been changed, so announcements published in a live console are stored but reach no one until the app makes this call.
+Migration 0014 is applied to the Circles Supabase project, and `read_active_announcements()` is present there. The mobile app calls `platform.announcements` on launch and again each time the app returns to the foreground. It renders `title` and `body` as plain text, dismisses a notice by id on the device only, and treats a failed or malformed read as an empty list. There is no polling timer. The function returns `[]` until an announcement is published and currently active.

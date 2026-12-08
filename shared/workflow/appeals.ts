@@ -10,6 +10,22 @@ import {
 export const APPEAL_STANCES = ["restore", "keep", "need_info"] as const;
 export type AppealStance = (typeof APPEAL_STANCES)[number];
 
+/** The only words the source-appeal reader is allowed to return. */
+export const SOURCE_APPEAL_STATUSES = [
+  "pending",
+  "upheld",
+  "overturned",
+] as const;
+export type SourceAppealStatus = (typeof SOURCE_APPEAL_STATUSES)[number];
+
+/**
+ * A successful read is `none` when no appeal is filed. `available: false` means
+ * the reader itself could not be used, which is not the same as no appeal.
+ */
+export type SourceAppealRead =
+  | { available: true; status: SourceAppealStatus | "none" }
+  | { available: false };
+
 export interface AppealReview {
   id: string;
   postId: string;

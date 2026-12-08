@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
+  SOURCE_APPEAL_STATUSES,
   validateAppealReview,
   type AppealReview,
+  type SourceAppealRead,
+  type SourceAppealStatus,
 } from "@shared/workflow/appeals";
 import { NUMERIC_ID } from "@shared/workflow/text";
 import type { AdminIdentity, AdminTransactionalPool } from "../types";
@@ -63,11 +66,52 @@ export async function listAppealReviews(
   });
 }
 
+const INT4_MAX = 2147483647;
+const SOURCE_STATUSES = new Set<string>(SOURCE_APPEAL_STATUSES);
+
 /**
- * Records one operator's opinion on a held post's appeal. This is advisory: the
- * console cannot read the mobile moderation-appeals source, so it neither proves
- * an appeal exists nor decides one. The restore itself remains the existing
- * post.restore action with its own role check and confirmation.
+ * Reads the newest source appeal for a post and returns only its status.
+ * A missing reader is "unavailable", which is not the same as no appeal.
+ * This does not decide the appeal and does not select the author or the text.
+ */
+export async function readPostAppealStatus(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  rawPostId: unknown
+): Promise<SourceAppealRead> {
+  if (typeof rawPostId !== "string" || !NUMERIC_ID.test(rawPostId))
+    throw badRequest("Post id is invalid");
+  const postId = Number(rawPostId);
+  if (!Number.isInteger(postId) || postId > INT4_MAX)
+    throw badRequest("Post id is invalid");
+  return withWorkflowTx(pool, actor, ACTOR_ROLES, async client => {
+    try {
+      const result = await client.query<{ status: unknown }>(
+        `SELECT circles_admin.read_post_appeal_status($1::integer) AS status`,
+        [postId]
+      );
+      const status = result.rows[0]?.status;
+      if (status === null || status === undefined)
+        return { available: true, status: "none" };
+      if (typeof status === "string" && SOURCE_STATUSES.has(status))
+        return { available: true, status: status as SourceAppealStatus };
+      return { available: false };
+    } catch (error) {
+      const code =
+        typeof error === "object" && error && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+      // 42883 undefined_function, 42P01 undefined_table: the reader is not installed.
+      if (code === "42883" || code === "42P01") return { available: false };
+      throw error;
+    }
+  });
+}
+
+/**
+ * Records one operator's opinion on a held post's appeal. This is advisory.
+ * The source status is read separately and is not changed here. Restoring the
+ * post remains the existing post.restore action with its own role check.
  */
 export async function submitAppealReview(
   pool: AdminTransactionalPool,
