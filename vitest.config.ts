@@ -21,6 +21,7 @@ export default defineConfig({
           name: "server",
           environment: "node",
           include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
+          setupFiles: [path.resolve(templateRoot, "server", "test-setup.ts")],
         },
       },
       {
