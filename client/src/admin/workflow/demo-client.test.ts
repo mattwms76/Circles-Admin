@@ -1,6 +1,7 @@
 // Author: Grok
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AdminReport, AdminRole, AdminSnapshot } from "@shared/admin";
+import { NOTE_LIMITS } from "@shared/workflow/notes";
 import { createDemo } from "../demo";
 import {
   createDemoWorkflowClient,
@@ -126,7 +127,7 @@ describe("demo workflow client rules shared with the server", () => {
         api.addNote({ subjectKind: "user", subjectId: "abc", body: "valid" })
       )
     ).toBe(400);
-    for (let n = 0; n < 200; n += 1)
+    for (let n = 0; n < NOTE_LIMITS.maxPerSubject; n += 1)
       await api.addNote({
         subjectKind: "user",
         subjectId: "1",
@@ -137,7 +138,9 @@ describe("demo workflow client rules shared with the server", () => {
         api.addNote({ subjectKind: "user", subjectId: "1", body: "one more" })
       )
     ).toBe(409);
-    expect((await api.listNotes("user", "1")).length).toBeLessThanOrEqual(200);
+    expect((await api.listNotes("user", "1")).length).toBeLessThanOrEqual(
+      NOTE_LIMITS.maxPerSubject
+    );
   });
 
   it("scopes notes to their record and returns the newest first", async () => {

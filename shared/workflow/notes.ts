@@ -10,7 +10,12 @@ import {
 export const NOTE_SUBJECT_KINDS = ["user", "circle", "post", "report"] as const;
 export type NoteSubjectKind = (typeof NOTE_SUBJECT_KINDS)[number];
 
-export const NOTE_LIMITS = { maxBody: 1000, pageSize: 50 } as const;
+export const NOTE_LIMITS = {
+  maxBody: 1000,
+  pageSize: 50,
+  /** How many notes one record may hold. The server and the demo both use this. */
+  maxPerSubject: 200,
+} as const;
 
 export interface OperatorNote {
   id: string;

@@ -10,6 +10,8 @@ import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminRole, AdminSnapshot } from "@shared/admin";
+import { REVIEW_HANDOFF_MAX_OPEN_CLAIMS } from "@shared/enhancements/review-handoffs";
+import { toast } from "sonner";
 import { createDemo } from "../demo";
 import { ConfirmDialog } from "../ui";
 import { NavigationGuard } from "../navigation-guard";
@@ -21,7 +23,9 @@ import { ReportGroupsPanel } from "./ReportGroupsPanel";
 import { WatchlistManager } from "./WatchlistManager";
 import { WithWorkflow, WorkflowTeamPanels } from "./WithWorkflow";
 import { WorkflowProvider } from "./WorkflowProvider";
+import { DEMO_PREFERENCES_KEY } from "./demo-client";
 import { WatchlistFlags } from "./WatchlistFlags";
+import { WorkflowEffects } from "./WorkflowEffects";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -344,7 +348,11 @@ describe("reviewer workload", () => {
       </Harness>
     );
     expect(await screen.findByText("Reviewer workload")).toBeTruthy();
-    expect(await screen.findAllByRole("meter")).not.toHaveLength(0);
+    const meters = await screen.findAllByRole("meter");
+    expect(meters).not.toHaveLength(0);
+    expect(meters[0]?.getAttribute("max")).toBe(
+      String(REVIEW_HANDOFF_MAX_OPEN_CLAIMS)
+    );
   });
 
   it("is hidden from moderators", async () => {
@@ -403,5 +411,97 @@ describe("related report grouping", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "No target has more than one report"
     );
+  });
+});
+
+describe("getting started and landing page", () => {
+  it("follows a saved landing page once", async () => {
+    window.localStorage.setItem(
+      DEMO_PREFERENCES_KEY,
+      JSON.stringify({ landingPage: "users" })
+    );
+    const onGo = vi.fn();
+    const view = render(
+      <Harness>
+        <WorkflowEffects
+          page="overview"
+          atRoot
+          hasDeepLink={false}
+          onGo={onGo}
+          onSignOut={() => {}}
+        />
+      </Harness>
+    );
+    await waitFor(() => expect(onGo).toHaveBeenCalledWith("users"));
+    view.rerender(
+      <Harness>
+        <WorkflowEffects
+          page="users"
+          atRoot={false}
+          hasDeepLink={false}
+          onGo={onGo}
+          onSignOut={() => {}}
+        />
+      </Harness>
+    );
+    expect(onGo).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed getting-started save once per step", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const failing = (init?.method ?? "GET") === "POST";
+        return new Response(
+          JSON.stringify({
+            error: failing
+              ? "Preferences could not be saved"
+              : "Preferences are unavailable",
+          }),
+          { status: 500, headers: { "content-type": "application/json" } }
+        );
+      })
+    );
+    const data = createDemo();
+    data.connection = { ...data.connection, mode: "live" };
+    const view = render(
+      <WorkflowProvider data={data}>
+        <WorkflowEffects
+          page="overview"
+          atRoot={false}
+          hasDeepLink={false}
+          onGo={() => {}}
+          onSignOut={() => {}}
+        />
+      </WorkflowProvider>
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Preferences could not be saved")
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <WorkflowProvider data={data}>
+        <WorkflowEffects
+          page="reports"
+          atRoot={false}
+          hasDeepLink={false}
+          onGo={() => {}}
+          onSignOut={() => {}}
+        />
+      </WorkflowProvider>
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    view.rerender(
+      <WorkflowProvider data={data}>
+        <WorkflowEffects
+          page="overview"
+          atRoot={false}
+          hasDeepLink={false}
+          onGo={() => {}}
+          onSignOut={() => {}}
+        />
+      </WorkflowProvider>
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
   });
 });

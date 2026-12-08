@@ -37,6 +37,7 @@ import {
   type StrikeSummary,
 } from "@shared/workflow/strikes";
 import { ATTENTION_HOURS, buildSafetyDigest } from "@shared/workflow/digest";
+import { REVIEW_HANDOFF_MAX_OPEN_CLAIMS } from "@shared/enhancements/review-handoffs";
 import { createSavedViewId } from "../saved-views";
 import type { WorkflowClient, WorkloadReport } from "./client";
 
@@ -191,7 +192,7 @@ export function createDemoWorkflowClient(
       if (
         notes.filter(
           n => n.subjectKind === subjectKind && n.subjectId === subjectId
-        ).length >= 200
+        ).length >= NOTE_LIMITS.maxPerSubject
       )
         fail("This record already holds the maximum number of notes", 409);
       const note: OperatorNote = {
@@ -410,7 +411,7 @@ export function createDemoWorkflowClient(
       require(actor().role, MANAGERS);
       const snapshot = env.snapshot();
       return {
-        capacity: 25,
+        capacity: REVIEW_HANDOFF_MAX_OPEN_CLAIMS,
         reviewers: snapshot.team
           .filter(m => m.status === "active" && m.role !== "analyst")
           .map(member => {

@@ -1,5 +1,6 @@
 // Author: Grok
 import {
+  REVIEW_HANDOFF_MAX_OPEN_CLAIMS,
   REVIEW_HANDOFFS_MAX_LIMIT,
   type ReviewHandoffAction,
   type ReviewHandoffItem,
@@ -495,12 +496,7 @@ export async function loadReviewHandoffs(
  * case key serializes concurrent claims while the source row, exact circle,
  * live session, operator role, and source membership are rechecked.
  */
-/**
- * Open claims one operator may hold at once. Claiming is an advisory workset,
- * not a source mutation, but without a cap a single operator can sweep every
- * open case in every circle, leaving nothing for anyone else to pick up.
- */
-export const REVIEW_HANDOFF_MAX_OPEN_CLAIMS = 25;
+export { REVIEW_HANDOFF_MAX_OPEN_CLAIMS };
 
 /**
  * A payload is parsed before hashing: source IDs are canonical numbers and

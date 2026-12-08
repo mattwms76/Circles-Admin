@@ -17,6 +17,8 @@ import {
   THEME_TOGGLE_EVENT,
   type PaletteAction,
 } from "./CommandPalette";
+import { toast } from "sonner";
+import { messageOf } from "./format";
 import { PreferencesPanel } from "./PreferencesPanel";
 import { useWorkflow } from "./WorkflowProvider";
 
@@ -59,16 +61,26 @@ export function WorkflowEffects({
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [prefsOpen, setPrefsOpen] = React.useState(false);
   const landed = React.useRef(false);
+  const reportedSteps = React.useRef(new Set<string>());
   const { preferences, preferencesReady, role, mode } = workflow;
+  // Kept current every render so the landing effect can run once, when
+  // preferences are ready, without listing values that change on every page.
+  const landing = React.useRef({
+    atRoot,
+    hasDeepLink,
+    preferences,
+    role,
+    onGo,
+  });
+  landing.current = { atRoot, hasDeepLink, preferences, role, onGo };
 
   React.useEffect(() => {
     if (!preferencesReady || landed.current) return;
     landed.current = true;
-    if (!atRoot || hasDeepLink) return;
-    const target = landingPageFor(preferences, role);
-    if (target !== "overview") onGo(target);
-    // Runs once per session: later visits to the Overview are deliberate.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const current = landing.current;
+    if (!current.atRoot || current.hasDeepLink) return;
+    const target = landingPageFor(current.preferences, current.role);
+    if (target !== "overview") current.onGo(target);
   }, [preferencesReady]);
 
   const markStep = React.useCallback(
@@ -80,7 +92,19 @@ export function WorkflowEffects({
         .savePreferences({
           onboardingDone: [...preferences.onboardingDone, key],
         })
-        .catch(() => undefined);
+        .then(() => {
+          reportedSteps.current.delete(key);
+        })
+        .catch(cause => {
+          if (reportedSteps.current.has(key)) return;
+          reportedSteps.current.add(key);
+          toast.error(
+            messageOf(
+              cause,
+              "That getting-started step could not be saved. It will be tried again."
+            )
+          );
+        });
     },
     [preferencesReady, preferences, role, workflow]
   );

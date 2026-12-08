@@ -20,7 +20,7 @@ import {
 } from "./authority";
 
 /** A subject can hold this many notes; beyond it the notes need tidying up elsewhere. */
-export const MAX_NOTES_PER_SUBJECT = 200;
+export const MAX_NOTES_PER_SUBJECT = NOTE_LIMITS.maxPerSubject;
 
 function toNote(row: Row): OperatorNote {
   return {
