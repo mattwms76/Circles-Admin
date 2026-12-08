@@ -6,10 +6,7 @@
  * open. Inaccessible private rows are indistinguishable from missing ones, so a
  * guessed ID cannot enumerate private memberships. Public rows may be confirmed.
  */
-import type {
-  AdminIdentity,
-  AdminTransactionalPool,
-} from "./types";
+import type { AdminIdentity, AdminTransactionalPool } from "./types";
 import { AdminServiceError } from "./service";
 import {
   withScopedReadAuthority,
@@ -52,10 +49,7 @@ function resourceFor(kind: ScopeKind): ScopedReadResource {
   return "stream";
 }
 
-const opaqueMiss = (
-  kind: ScopeKind,
-  id: number,
-): ScopeDiscoveryResult => ({
+const opaqueMiss = (kind: ScopeKind, id: number): ScopeDiscoveryResult => ({
   kind,
   id,
   exists: false,

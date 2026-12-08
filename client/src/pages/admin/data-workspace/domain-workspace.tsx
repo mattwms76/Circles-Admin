@@ -297,7 +297,8 @@ type ScopeDiscoveryResult = {
 function discoveryKindFor(
   kind: NonNullable<TablePolicy["scope"]>
 ): ScopeDiscoveryKind | null {
-  if (kind === "circleId" || kind === "postId" || kind === "streamId") return kind;
+  if (kind === "circleId" || kind === "postId" || kind === "streamId")
+    return kind;
   return null;
 }
 
@@ -376,9 +377,7 @@ export function ScopeGuidance({
       setDiscoveryNote(describeDiscovery(result));
     } catch (error) {
       setDiscoveryNote(
-        error instanceof Error
-          ? error.message
-          : "Scope confirmation failed."
+        error instanceof Error ? error.message : "Scope confirmation failed."
       );
     } finally {
       setDiscoveryBusy(false);

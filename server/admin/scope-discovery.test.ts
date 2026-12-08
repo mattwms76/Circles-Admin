@@ -15,7 +15,11 @@ describe("scope discovery input", () => {
     } as never;
 
     await expect(
-      discoverExactScope(pool, actor, "app", { kind: "circleId", id: 1, extra: true })
+      discoverExactScope(pool, actor, "app", {
+        kind: "circleId",
+        id: 1,
+        extra: true,
+      })
     ).rejects.toBeInstanceOf(AdminServiceError);
 
     await expect(
