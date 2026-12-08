@@ -336,7 +336,7 @@ describe("SavedViewsPanel design — synthetic API responses only", () => {
       })
     ).toBeNull();
     expect(
-      team().getByText("Only the owner can delete this view.")
+      team().getByText("Only the owner can rename or delete this view.")
     ).toBeTruthy();
     await user.click(
       team().getByRole("button", {
