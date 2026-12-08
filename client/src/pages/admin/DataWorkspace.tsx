@@ -1030,6 +1030,19 @@ export function DataWorkspace({
                 scope={scope}
                 onChange={setScope}
                 context={scopeContext}
+                recentIds={(page?.rows ?? [])
+                  .map(row => {
+                    const value =
+                      scopeKind === "circleId"
+                        ? (row.circleId ?? row.id)
+                        : scopeKind === "postId"
+                          ? (row.postId ?? row.id)
+                          : scopeKind === "caseId"
+                            ? (row.caseId ?? row.id)
+                            : (row.streamId ?? row.id);
+                    return value == null ? "" : String(value);
+                  })
+                  .filter(Boolean)}
               />
             ) : null}
             <div className="toolbar parity-query-toolbar workspace-filter-toolbar">

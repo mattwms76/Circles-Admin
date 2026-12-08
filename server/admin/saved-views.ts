@@ -224,6 +224,71 @@ export async function deleteSavedView(
   });
 }
 
+/**
+ * Renames a view the operator owns. Table/query/scope stay unchanged so a
+ * rename cannot become a silent authorization change.
+ */
+export async function renameSavedView(
+  pool: AdminTransactionalPool,
+  actor: AdminIdentity,
+  raw: unknown
+): Promise<SavedViewRow> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    throw new AdminServiceError(400, "Invalid saved view rename request");
+  const body = raw as Record<string, unknown>;
+  if (Object.keys(body).some(key => !["id", "name"].includes(key)))
+    throw new AdminServiceError(400, "Invalid saved view rename request");
+  const id = body.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(id))
+    throw new AdminServiceError(400, "Invalid saved view identifier");
+  const rawName = typeof body.name === "string" ? body.name.trim() : "";
+  if (!rawName)
+    throw new AdminServiceError(400, "Enter a name for this saved view.");
+  const candidate = {
+    id,
+    name: rawName,
+    table: "users",
+    q: "",
+    scope: "",
+    limit: 25,
+  };
+  // Reuse name length/shape rules without requiring the rest of the draft.
+  const validated = validateSavedView(candidate);
+  if (!validated.ok) throw new AdminServiceError(400, validated.error);
+
+  return withOperator(pool, actor, async client => {
+    try {
+      const result = await client.query(
+        `UPDATE circles_admin.saved_views
+            SET name = $3, updated_at = pg_catalog.clock_timestamp()
+          WHERE id = $1::uuid AND owner_operator_id = $2::uuid
+          RETURNING id::text, name, table_name, query, scope, page_limit, shared,
+                    owner_operator_id::text, updated_at`,
+        [id, actor.operatorId, validated.value.name]
+      );
+      if (result.rowCount === 0)
+        throw new AdminServiceError(
+          404,
+          "No saved view of yours matches that identifier"
+        );
+      const row = result.rows[0] as Row;
+      const listed = await client.query(
+        `SELECT o.name AS owner_name FROM circles_admin.operators o WHERE o.id = $1::uuid`,
+        [actor.operatorId]
+      );
+      return toView({ ...row, owner_name: listed.rows[0]?.owner_name });
+    } catch (error) {
+      if (error instanceof AdminServiceError) throw error;
+      if ((error as { code?: unknown }).code === "23505")
+        throw new AdminServiceError(
+          409,
+          "You already have a saved view with that name"
+        );
+      throw error;
+    }
+  });
+}
+
 /** Roles that may see other operators' shared views. */
 const SHARED_VIEW_ROLES: readonly AdminRole[] = ["owner", "admin", "moderator"];
 

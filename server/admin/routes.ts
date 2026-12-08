@@ -73,6 +73,7 @@ import {
   createSavedView,
   deleteSavedView,
   listSavedViews,
+  renameSavedView,
   viewsVisibleTo,
 } from "./saved-views";
 import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
@@ -1013,6 +1014,33 @@ export function registerAdminRoutes(app: Express): void {
       const body = req.body as { id?: unknown };
       await deleteSavedView(pool, actor, body?.id);
       noStore(res).json({ ok: true });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/saved-views/rename", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await renameSavedView(pool, actor, req.body));
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }

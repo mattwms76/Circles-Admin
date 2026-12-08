@@ -289,16 +289,30 @@ export function ScopeGuidance({
   scope,
   onChange,
   context,
+  recentIds = [],
 }: {
   kind: NonNullable<TablePolicy["scope"]>;
   required: boolean;
   scope: string;
   onChange: (scope: string) => void;
   context?: string;
+  /**
+   * IDs already returned by an authorized page in this session. They are
+   * navigation hints only: selecting one still reloads through ordinary
+   * scoped authorization and discloses no private fields beyond the ID.
+   */
+  recentIds?: readonly string[];
 }) {
   const label = `${readableField(kind).replace(/Id$/, "ID")} (exact ${required ? "required" : "optional"} scope)`;
   const circle = kind === "circleId";
   const post = kind === "postId" || kind === "caseId";
+  const suggestions = Array.from(
+    new Set(
+      recentIds
+        .map(value => String(value).trim())
+        .filter(value => /^\d{1,10}$/.test(value))
+    )
+  ).slice(0, 8);
   return (
     <div className="workspace-scope-guide">
       <label className="field workspace-scope-entry">
@@ -345,6 +359,30 @@ export function ScopeGuidance({
         foreign, and inaccessible scopes disclose no record context. Console
         roles do not grant source-circle authority.
       </p>
+      {suggestions.length ? (
+        <div
+          className="workspace-scope-suggestions"
+          aria-label="Recently authorized scope IDs"
+        >
+          <p className="field-help">
+            Recently authorized IDs from the current results. Choosing one only
+            fills the exact ID field; access is rechecked on load.
+          </p>
+          <div className="workspace-scope-suggestion-row">
+            {suggestions.map(id => (
+              <button
+                key={id}
+                type="button"
+                className="btn btn-ghost"
+                aria-pressed={scope === id}
+                onClick={() => onChange(id)}
+              >
+                {id}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {scope ? (
         <p className="page-note workspace-scope-context">
           Selected {readableField(kind).replace(/Id$/, "ID")}:{" "}
