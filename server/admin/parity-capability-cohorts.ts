@@ -1,4 +1,3 @@
-// Author: Grok
 import historicalContracts from "./parity-capability-contracts.generated.json";
 import productContracts from "./approved-product-capability-contracts.generated.json";
 import currentSource from "../../shared/mobile-schema-source-b22afaf8.generated.json";

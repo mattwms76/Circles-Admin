@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Credential-free runner safety tests. Fake local programs, no PostgreSQL/services required."""
 import importlib.util
 import io

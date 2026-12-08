@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminReport } from "@shared/admin";
 
 /**

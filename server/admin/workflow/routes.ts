@@ -1,4 +1,3 @@
-// Author: Grok
 import type { Express, Request, Response } from "express";
 import type { AdminIdentity, AdminTransactionalPool } from "../types";
 import { AdminDatabaseUnavailableError } from "../../db";

@@ -1,4 +1,3 @@
-// Author: Grok
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -189,17 +188,25 @@ for (const match of workflow.matchAll(/^\s*uses:\s*([^\s#]+)\s*(?:#.*)?$/gm)) {
     `Workflow action must be pinned to a 40-character commit SHA: ${match[1]}`
   );
 }
-const nodeVersion = workflow.match(
-  /^\s*node-version:\s*(\d+)\.(\d+)\.(\d+)\s*$/m
-);
+const nodeVersions = [
+  ...workflow.matchAll(/^\s*node-version:\s*(\d+)\.(\d+)\.(\d+)\s*$/gm),
+];
 expect(
-  Boolean(nodeVersion) &&
-    (Number(nodeVersion[1]) > 22 ||
-      (Number(nodeVersion[1]) === 22 &&
-        (Number(nodeVersion[2]) > 14 ||
-          (Number(nodeVersion[2]) === 14 && Number(nodeVersion[3]) >= 0)))),
-  "Workflow must use Node.js 22.14.0 or later for secure Corepack signature verification"
+  nodeVersions.length >= 2,
+  "Workflow must pin Node.js on every job that installs dependencies"
 );
+for (const nodeVersion of nodeVersions) {
+  const major = Number(nodeVersion[1]);
+  const minor = Number(nodeVersion[2]);
+  const patch = Number(nodeVersion[3]);
+  const newEnough =
+    major > 22 ||
+    (major === 22 && (minor > 23 || (minor === 23 && patch >= 4)));
+  expect(
+    newEnough,
+    "Workflow must use Node.js 22.23.4 or later, matching the container image. Node 22.14.0 ships Corepack 0.31, which looks for bin/pnpm.cjs and cannot launch pnpm 12"
+  );
+}
 expect(
   !/\bCOREPACK_INTEGRITY_KEYS\b/i.test(workflow),
   "Workflow must not bypass Corepack signature verification with COREPACK_INTEGRITY_KEYS"

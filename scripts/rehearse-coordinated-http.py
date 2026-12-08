@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Finite current-FORCE49 → new binder → actual Admin HTTP/PG acceptance.
 
 No DSN/URL/password/provider input; synthetic authentication seams only. Reuses

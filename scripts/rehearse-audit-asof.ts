@@ -1,4 +1,3 @@
-// Author: Grok
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";

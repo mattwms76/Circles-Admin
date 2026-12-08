@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   NUMERIC_ID,
   cleanText,

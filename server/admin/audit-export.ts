@@ -1,4 +1,3 @@
-// Author: Grok
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { AuditEntry, AdminRole } from "@shared/admin";
 import {

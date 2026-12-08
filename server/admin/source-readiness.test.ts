@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it, vi } from "vitest";
 import {
   SOURCE_READINESS_CACHE_MS,

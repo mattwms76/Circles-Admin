@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { useWorkflow } from "./WorkflowProvider";
 import { messageOf } from "./format";

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Author: Grok
 # Offline runtime-boundary rehearsal only. It starts disposable PostgreSQL 17
 # clusters on private Unix sockets, uses reviewed fixtures, and strips ambient
 # deployment/provider credentials before every local assertion.

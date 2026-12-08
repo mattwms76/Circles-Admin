@@ -1,4 +1,3 @@
-// Author: Grok
 import { randomUUID } from "node:crypto";
 import {
   ANNOUNCEMENT_LIMITS,

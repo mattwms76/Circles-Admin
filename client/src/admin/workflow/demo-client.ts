@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminRole, AdminSnapshot } from "@shared/admin";
 import {
   NOTE_LIMITS,

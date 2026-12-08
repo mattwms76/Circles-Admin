@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Finite current-stack PostgreSQL17 backup acceptance. No DSN/existing-cluster input."""
 import argparse
 import hashlib

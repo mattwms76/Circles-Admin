@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import { loadSystemPosture } from "./posture";

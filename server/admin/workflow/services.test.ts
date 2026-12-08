@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminServiceError } from "../service";
 import { withWorkflowTx, MANAGER_ROLES } from "./authority";

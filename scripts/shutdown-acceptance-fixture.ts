@@ -1,4 +1,3 @@
-// Author: Grok
 /**
  * Test-only child fixture. No deployed configuration, provider, authentication or
  * database connection is used. The parent owns this process and its port (0).

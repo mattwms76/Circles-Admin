@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it, vi } from "vitest";
 import {
   APPROVED_PRODUCTS_MOBILE_SCHEMA,

@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { Mail, Save } from "lucide-react";
 import type { PlatformSettings } from "@shared/admin";

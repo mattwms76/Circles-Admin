@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Owned finite approved-product HTTP acceptance; no remote URL/DSN inputs.
 
 Actual Express/routes/services/source/native SQL. SDK identity, pool acquisition,

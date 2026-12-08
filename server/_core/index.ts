@@ -1,4 +1,3 @@
-// Author: Grok
 import "dotenv/config";
 import { createServer } from "http";
 import { serveStatic, setupVite } from "./vite";

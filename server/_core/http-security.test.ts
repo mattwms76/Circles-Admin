@@ -1,4 +1,3 @@
-// Author: Grok
 import { EventEmitter } from "node:events";
 import { createServer, request } from "node:http";
 import express from "express";

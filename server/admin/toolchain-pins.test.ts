@@ -1,4 +1,3 @@
-// Author: Grok
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,

@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { COOKIE_NAME } from "../../shared/const";

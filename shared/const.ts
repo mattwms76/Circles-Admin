@@ -1,4 +1,3 @@
-// Author: Grok
 export const COOKIE_NAME = "webdev_app_session";
 export const AXIOS_TIMEOUT_MS = 30_000;
 

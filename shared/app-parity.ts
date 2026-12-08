@@ -1,4 +1,3 @@
-// Author: Grok
 import inventory from "./app-capabilities.generated.json";
 import { MOBILE_SCHEMA, type SourceParityStatus } from "./parity";
 import { TABLE_POLICIES } from "./parity-policy";

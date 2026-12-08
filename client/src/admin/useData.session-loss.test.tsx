@@ -1,4 +1,3 @@
-// Author: Grok
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminAction } from "@shared/admin";

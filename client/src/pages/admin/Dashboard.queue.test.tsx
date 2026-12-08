@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";

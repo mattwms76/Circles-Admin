@@ -1,4 +1,3 @@
-// Author: Grok
 import { adminDatabaseStatus } from "../db";
 import { AdminAuthenticationError, sdk } from "../_core/sdk";
 import { STEP_UP_MAX_AGE_SECONDS } from "./step-up";

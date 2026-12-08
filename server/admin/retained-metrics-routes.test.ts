@@ -1,4 +1,3 @@
-// Author: Grok
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

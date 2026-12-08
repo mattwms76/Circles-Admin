@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Exercise prepared SQL PostgreSQL-major guards on a real disposable PG16 server.
 
 This script accepts no DSN, strips inherited service credentials, binds the fixture only

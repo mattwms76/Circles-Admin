@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it, vi } from "vitest";
 import { executeNativeAction } from "./parity-service";
 import { AdminServiceError } from "./service";

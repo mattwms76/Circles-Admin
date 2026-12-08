@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   COOKIE_NAME,
   OAUTH_STATE_COOKIE,

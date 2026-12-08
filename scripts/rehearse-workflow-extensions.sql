@@ -1,4 +1,3 @@
--- Author: Grok
 -- Assertions for drizzle/migrations/0014_admin_workflow_extensions.sql, run by
 -- rehearse-workflow-extensions.sh against a disposable local cluster only.
 \set ON_ERROR_STOP on

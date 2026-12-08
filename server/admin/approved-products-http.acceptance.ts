@@ -1,4 +1,3 @@
-// Author: Grok
 import { readFileSync, writeFileSync } from "node:fs";
 import express from "express";
 import { Pool } from "pg";

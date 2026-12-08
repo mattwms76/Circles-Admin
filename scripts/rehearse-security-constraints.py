@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Rehearse prepared DB-OPS-04 constraint validation only in disposable PostgreSQL 17.
 
 This program accepts no DSN and strips inherited database/provider/signing environment

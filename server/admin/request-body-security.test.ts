@@ -1,4 +1,3 @@
-// Author: Grok
 import express from "express";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";

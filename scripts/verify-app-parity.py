@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Verify pinned app contract and full admin regressions without production credentials."""
 import argparse
 import json

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Finite immutable-source PG17.11 catalog rehearsal; no DSN or remote target input.
 
 Only explicit platform-role/Auth and inert cron seams are synthetic. Unsupported

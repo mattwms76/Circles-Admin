@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAuditControlPage, loadTeamControlPage } from "./control-pages";
 import type {

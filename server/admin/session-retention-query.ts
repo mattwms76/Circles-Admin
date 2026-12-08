@@ -1,4 +1,3 @@
-// Author: Grok
 /**
  * The one place that defines what "a live session" and "awaiting retention
  * purge" mean, so the purge and the posture strip can never disagree about

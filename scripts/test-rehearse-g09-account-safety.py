@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """G09 runner safety tests. Mock cleanup tests are not SQL/native proof."""
 import importlib.util
 import io

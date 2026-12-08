@@ -1,4 +1,3 @@
-// Author: Grok
 // Platform values are read at use time. See the Webdev service/authentication skills.
 export const ENV = {
   get appId() {

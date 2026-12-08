@@ -1,4 +1,3 @@
-// Author: Grok
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AdminReport, AdminRole, AdminSnapshot } from "@shared/admin";
 import { NOTE_LIMITS } from "@shared/workflow/notes";

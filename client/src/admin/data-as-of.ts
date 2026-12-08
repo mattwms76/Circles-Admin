@@ -1,4 +1,3 @@
-// Author: Grok
 /**
  * "Data as of" text for the admin workspace. Operators act on a snapshot, so every page should
  * say when it was fetched, in absolute terms, not just "3 min ago".

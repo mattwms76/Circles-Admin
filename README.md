@@ -15,7 +15,7 @@ A web console for the people who run [Circles](https://github.com/mattwms76/Circ
 
 </details>
 
-*Screenshots show the Demo workspace, which uses made-up sample data in the browser. They contain no real member data and no connection to the Circles database.*
+_Screenshots show the Demo workspace, which uses made-up sample data in the browser. They contain no real member data and no connection to the Circles database._
 
 There is no public deployment of Circles Admin. See [Getting started](#getting-started) to run it locally; the Demo workspace needs no credentials.
 
@@ -38,21 +38,29 @@ The console has eleven pages: Overview, Users, Circles, Content, Reports, Live s
 
 ## Built with Grok
 
-I built Circles Admin with Grok and Grok Build, with contributions from Cursor Agent.
+I (Matthew Williams) built Circles Admin mainly with Grok and Grok Build, with some work from Cursor Agent and from other tools the history still names, including Perplexity and Manus.
 
-- Most commits are authored by me, and many of them carry a `Co-authored-by: Grok` or `Co-authored-by: Grokbuild` line.
-- Cursor Agent is the other main contributor.
-- A `.mailmap` file keeps my own name consistent across older commits.
+Most commits on `main` are authored by me, and many carry a `Co-authored-by: Grok` or `Co-authored-by: Grokbuild` trailer. Cursor Agent authored the other commits. Trailers also name Perplexity, Manus, Rhodie, Melody, Percy, Binx and dependabot, and some commits say they were generated with Skydive. A `.mailmap` file keeps my name consistent. Git history is the record; this section does not quote commit counts.
+
+## How Grok was used
+
+Grok Build agents wrote code via pull requests. I directed that work and reviewed it before it landed on `main`. Commits I authored often include `Co-authored-by: Grok` or `Co-authored-by: Grokbuild`. Pull requests on this repository were opened by me or by dependabot. Later commits on `main` are authored by Cursor Agent. Session notes are not in the repository (`.grok/` and `GROK.md` are gitignored).
+
+<!-- MATTHEW: replace the placeholder below with real Grok Build session links. Leave this marker until the links exist. -->
+
+### Grok Build session links
+
+- Add links here.
 
 ## Tech stack
 
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Wouter (routing), Recharts |
-| Server | Node.js 22, Express |
-| Database | Supabase PostgreSQL, shared with the Circles app, through the dedicated `circles_admin_runtime` login |
-| Authentication | Supabase Auth (email and password) with TOTP multi-factor authentication |
-| Tooling | pnpm, Vitest, Python test suites, Prettier, Docker (non-root image), GitHub Actions security validation |
+| Layer          | Technology                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| Frontend       | React 19, TypeScript, Vite, Tailwind CSS 4, Wouter (routing), Recharts                                  |
+| Server         | Node.js 22, Express                                                                                     |
+| Database       | Supabase PostgreSQL, shared with the Circles app, through the dedicated `circles_admin_runtime` login   |
+| Authentication | Supabase Auth (email and password) with TOTP multi-factor authentication                                |
+| Tooling        | pnpm, Vitest, Python test suites, Prettier, Docker (non-root image), GitHub Actions security validation |
 
 ## Architecture
 
@@ -76,7 +84,7 @@ Circles API                              Admin Express server + React client
 
 ## Getting started
 
-Requirements: Node.js 22 and pnpm 12.26.0, as pinned in `package.json`.
+Requirements: Node.js 22.23.4 or later and pinned pnpm 12.26.0, as declared in `package.json`. The container image is Node.js 22.23.4. Node.js 22.14.0 cannot launch that pnpm release.
 
 ```sh
 git clone https://github.com/mattwms76/Circles-Admin.git
@@ -111,6 +119,7 @@ Circles Admin is in active development. The repository states that **the console
 - [App/admin parity](docs/app-admin-parity.md)
 - [Deployment runbook](docs/admin-deployment-runbook.md)
 - [Production activation](docs/production-activation.md)
+- [Security policy](SECURITY.md)
 
 ## Licence
 

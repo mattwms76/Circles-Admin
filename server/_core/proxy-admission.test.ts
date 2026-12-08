@@ -1,4 +1,3 @@
-// Author: Grok
 import { createServer, request } from "node:http";
 import express from "express";
 import { describe, expect, it, vi } from "vitest";

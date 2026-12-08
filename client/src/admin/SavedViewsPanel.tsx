@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { BookmarkPlus, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import type {

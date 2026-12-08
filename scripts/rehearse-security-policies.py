@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Rehearse prepared RLS consolidation on a fresh local PostgreSQL 17 fixture.
 
 This tool never accepts a DSN or production credentials. It starts a short-lived

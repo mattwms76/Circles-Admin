@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { api, AdminApiError } from "@/admin/useAdmin";
 import { formatQueueAge, summariseQueueAge } from "@/admin/queue-age";

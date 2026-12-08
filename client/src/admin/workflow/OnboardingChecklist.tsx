@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { Check, Circle } from "lucide-react";
 import { onboardingStepsFor } from "@shared/workflow/preferences";

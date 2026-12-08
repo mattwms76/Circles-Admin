@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   REVIEW_HANDOFF_MAX_OPEN_CLAIMS,
   REVIEW_HANDOFFS_MAX_LIMIT,

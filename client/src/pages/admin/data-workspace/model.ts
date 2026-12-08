@@ -1,4 +1,3 @@
-// Author: Grok
 import { codePointLength } from "@shared/enhancements/saved-views";
 export { codePointLength };
 import type { AdminRole } from "@shared/admin";

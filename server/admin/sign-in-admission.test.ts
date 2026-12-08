@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import type { Request } from "express";
 import { clientAddress, createSignInAdmission } from "./sign-in-admission";

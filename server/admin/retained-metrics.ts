@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   parseRetainedMetricsProjection,
   parseRetainedMetricsWindow,

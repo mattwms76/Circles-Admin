@@ -1,4 +1,3 @@
-// Author: Grok
 import { afterEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { registerOAuthRoutes } from "../_core/oauth";

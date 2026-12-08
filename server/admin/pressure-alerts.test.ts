@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import { emitAuditExportAlert, emitBudgetRejectionAlert } from "./audit-alerts";
 

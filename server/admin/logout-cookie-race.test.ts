@@ -1,4 +1,3 @@
-// Author: Grok
 import { createServer } from "node:http";
 import express, { type Request } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,4 +1,3 @@
-// Author: Grok
 import {
   SAVED_VIEW_LIMITS,
   validateSavedView,

@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import { updateReviewHandoff } from "./review-handoffs";
 import type { ReviewHandoffUpdateInput } from "../../shared/enhancements/review-handoffs";

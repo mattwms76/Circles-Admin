@@ -1,4 +1,3 @@
-// Author: Grok
 import * as React from "react";
 import { Eye } from "lucide-react";
 import { matchWatchlist } from "@shared/workflow/watchlist";

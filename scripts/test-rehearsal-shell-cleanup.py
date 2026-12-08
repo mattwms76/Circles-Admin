@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Finite local fake tools only: never starts PostgreSQL, services or network work."""
 import json
 import os

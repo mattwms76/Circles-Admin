@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Author: Grok
 """Synthetic PostgreSQL 17 only. No DSN, provider, production or existing cluster inputs."""
 import argparse
 import hashlib

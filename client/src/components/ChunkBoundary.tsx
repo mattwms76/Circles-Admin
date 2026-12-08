@@ -1,4 +1,3 @@
-// Author: Grok
 import { Component, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 

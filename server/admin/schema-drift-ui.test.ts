@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// Author: Grok
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { cleanup, render, screen } from "@testing-library/react";

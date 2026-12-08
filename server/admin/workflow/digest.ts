@@ -1,4 +1,3 @@
-// Author: Grok
 import { ATTENTION_HOURS, buildSafetyDigest } from "@shared/workflow/digest";
 import { sendDigestText } from "../posture-alerts";
 import type { AdminIdentity, AdminTransactionalPool } from "../types";

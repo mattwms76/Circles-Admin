@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminSnapshot } from "@shared/admin";
 
 /** Top-level collections the admin pages read without a guard. */

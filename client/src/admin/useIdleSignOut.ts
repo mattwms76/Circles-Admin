@@ -1,4 +1,3 @@
-// Author: Grok
 import { useEffect, useRef } from "react";
 
 /** Live sessions are capped at 30 minutes upstream; an idle console should not outlive that. */

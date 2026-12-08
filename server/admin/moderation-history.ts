@@ -1,4 +1,3 @@
-// Author: Grok
 import type { AdminRole } from "@shared/admin";
 import { AdminServiceError } from "./service";
 import type {

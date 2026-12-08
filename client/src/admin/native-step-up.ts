@@ -1,4 +1,3 @@
-// Author: Grok
 import { useSyncExternalStore } from "react";
 import { setStepUpToken } from "./step-up";
 

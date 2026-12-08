@@ -1,4 +1,3 @@
-// Author: Grok
 import { describe, expect, it } from "vitest";
 import { TABLE_POLICIES } from "../../shared/parity-policy";
 import { MOBILE_SCHEMA, type SourceParityStatus } from "../../shared/parity";

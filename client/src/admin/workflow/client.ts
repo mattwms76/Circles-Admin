@@ -1,4 +1,3 @@
-// Author: Grok
 import type { OperatorNote, NoteInput } from "@shared/workflow/notes";
 import type {
   ReasonTemplate,
