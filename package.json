@@ -4,6 +4,14 @@
   "type": "module",
   "author": "Matthew Williams",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mattwms76/Circles-Admin.git"
+  },
+  "homepage": "https://mattwms76.github.io/Circles-Admin/",
+  "bugs": {
+    "url": "https://github.com/mattwms76/Circles-Admin/issues"
+  },
   "scripts": {
     "dev": "NODE_ENV=development tsx watch server/_core/index.ts",
     "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && mkdir -p dist/certificates && cp server/admin/certificates/*.crt dist/certificates/",
