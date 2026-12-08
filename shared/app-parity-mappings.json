@@ -552,6 +552,14 @@
     "reviewedDeclarationSha256": "c4e4c768711ab50ec77137073ee44f5f8576f5606a9492ef078847ca3d88fe53"
   },
   {
+    "id": "trpc:platform.announcements",
+    "domain": "operations",
+    "disposition": "operational-counterpart",
+    "counterpart": "Stored announcement create and withdraw",
+    "reason": "The app reads the bounded active announcement list as plain text and can dismiss one on the device. The console creates and withdraws stored announcements and does not call this procedure. Reviewed against b0eb5f4.",
+    "reviewedDeclarationSha256": "0d7105c3a36bb8803ed52cf2eda5fb09969091a752773e2d1c4c85662575e705"
+  },
+  {
     "id": "trpc:platform.status",
     "domain": "operations",
     "disposition": "operational-counterpart",
@@ -640,6 +648,14 @@
     "reviewedDeclarationSha256": "7f037ec033d1ac8750f1c0d20adb7aa3c1dddabd984919379377b563fbb91d1a"
   },
   {
+    "id": "trpc:social.bansPage",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin circle-ban directory",
+    "reason": "An owner or moderator lists that circle's bans, newest first. The console has no circle-ban directory and does not call this procedure. Reviewed against b0eb5f4.",
+    "reviewedDeclarationSha256": "8c0862e3b1791a757920fcb411e63f3c8e1ff5cdd27112d6f0f0957a49249f38"
+  },
+  {
     "id": "trpc:social.block",
     "domain": "profiles",
     "disposition": "protected-consumer-boundary",
@@ -726,6 +742,14 @@
     "counterpart": "No admin post creation",
     "reason": "Post creation is a current-user authoring and media-ownership operation; no generic post insert or operator impersonation is an approved counterpart. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
     "reviewedDeclarationSha256": "f2304dfa88027af968a8e92a3f3a352bc36a06d1e4d55ecbceeaa01da11bd881"
+  },
+  {
+    "id": "trpc:social.declineJoinRequest",
+    "domain": "circles",
+    "disposition": "protected-consumer-boundary",
+    "counterpart": "No admin join-request decline",
+    "reason": "An owner or moderator turns down a pending join request without banning the person. That is circle authority, not an admin membership decision, and the console does not call this procedure. Reviewed against b0eb5f4.",
+    "reviewedDeclarationSha256": "826d651b8bf35d874158ec8a617990fc678ecaac24516ff59995ebeaf1ef7d31"
   },
   {
     "id": "trpc:social.deleteCircle",
@@ -1052,8 +1076,8 @@
     "domain": "content",
     "disposition": "protected-consumer-boundary",
     "counterpart": "Upload-health aggregate only",
-    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health. Reviewed against f240f63. The consumer gate moved from protectedProcedure to spaceProcedure: sign-in, an accepted age band and no active suspension are now required. The admin counterpart reads through its own owner or admin gate, so the disposition holds.",
-    "reviewedDeclarationSha256": "3b47f25268f0e62727f07b74e4cbab05415ca0edec487a6ef6d3dc4467a65807"
+    "reason": "Upload encryption, canonical reference, owner, storage key/URL, and claim lifecycle are consumer/storage authorization; admin gets only MIME/count/bytes/claimed aggregate health. Reviewed against 784bd73. The declaration now checks the platform upload limit before storing bytes. The gate is still spaceProcedure. The disposition holds because the admin counterpart does not receive the upload URL, key, or bytes.",
+    "reviewedDeclarationSha256": "32dfcc19b9e8ed7f5568f93d3eee585addfe87fb2d97e33087c020e38d65c850"
   },
   {
     "id": "trpc:stories.author",

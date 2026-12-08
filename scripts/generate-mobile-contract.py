@@ -4,10 +4,28 @@
 Never connects to a database or includes production rows. Run from project root.
 """
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
+# The October capture rebuilds the historical 27-table fixture only.
+# The live contract is shared/mobile-schema-approved-products.generated.json
+# and shared/mobile-schema-source-b22afaf8.generated.json. This script must
+# not be run as a way to refresh those files.
+if os.environ.get("CIRCLES_GENERATE_HISTORICAL_27") != "1":
+    sys.exit(
+        "Refusing to rebuild the historical 27-table fixture. "
+        "The current circles_app contract is the approved-products JSON. "
+        "Set CIRCLES_GENERATE_HISTORICAL_27=1 only to refresh "
+        "shared/mobile-schema.generated.ts from the October snapshot."
+    )
+
 ROOT = Path(__file__).resolve().parent.parent
+PROTECTED = (
+    ROOT / "shared/mobile-schema-approved-products.generated.json",
+    ROOT / "shared/mobile-schema-source-b22afaf8.generated.json",
+)
 DATA = json.loads((ROOT / 'docs/supabase-schema-snapshot.json').read_text())
 RESULTS = Path('/home/ubuntu/.mcp/tool-results')
 
@@ -58,7 +76,10 @@ for table in DATA['tables']:
     contract['tables'].append(entry)
 assert len(contract['tables']) == 27
 assert len(contract['enums']) == 8
-(ROOT / 'shared/mobile-schema.generated.ts').write_text('// Generated schema metadata; contains NO production rows.\nexport const MOBILE_SCHEMA = ' + json.dumps(contract, ensure_ascii=False, indent=2) + ' as const;\n')
+historical = ROOT / 'shared/mobile-schema.generated.ts'
+if historical in PROTECTED:
+    raise SystemExit('Refusing to overwrite the current circles_app contract')
+historical.write_text('// Generated schema metadata; contains NO production rows.\nexport const MOBILE_SCHEMA = ' + json.dumps(contract, ensure_ascii=False, indent=2) + ' as const;\n')
 
 def quote(value):
     return '"' + value.replace('"', '""') + '"'

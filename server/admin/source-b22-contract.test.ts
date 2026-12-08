@@ -68,8 +68,8 @@ describe("explicit SQL-derived local49 source cohort", () => {
   });
   it("accepts the complete exact49 metadata and preserves the historical capture", () => {
     const rows = currentRows();
-    expect(rows.tables).toHaveLength(49);
-    expect(rows.columns).toHaveLength(320);
+    expect(rows.tables).toHaveLength(56);
+    expect(rows.columns).toHaveLength(351);
     expect(compareSourceContract(rows)).toEqual([]);
     expect(MOBILE_SCHEMA.tables).toHaveLength(27);
     expect(SOURCE_B22_MOBILE_SCHEMA.capturedAt).toBe(

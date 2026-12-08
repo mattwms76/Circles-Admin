@@ -23,9 +23,9 @@ const syntheticMappings: AppCapabilityMapping[] = inventory.capabilities.map(
 describe("pinned app capability inventory integrity", () => {
   it("pins the current accepted code and tree rather than a superseded code baseline", () => {
     expect(inventory.appCommit).toBe(
-      "f96646ed8a39c073b123fb2459db9284f1f877e5"
+      "b0eb5f425a6b3099dc0d8c8372a46f68f2ea8ef5"
     );
-    expect(inventory.appTree).toBe("93bb4cc9bfb64c37e7612aeaefe6e2e488c114d9");
+    expect(inventory.appTree).toBe("6daf883f1c5647981830fef1e16085237e449f81");
     expect(inventory.codeBaseline).toBe(inventory.appCommit);
     // Module and SQL counts move with accepted app source; assert the surface is
     // fully inventoried rather than pinning a number that can silently rot.

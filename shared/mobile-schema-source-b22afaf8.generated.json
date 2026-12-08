@@ -726,7 +726,7 @@
         },
         {
           "validated": true,
-          "definition": "CHECK (kind::text = ANY (ARRAY['comment_on_your_post'::character varying, 'membership_approved'::character varying, 'moderation_post_removed'::character varying, 'moderation_appeal_received'::character varying, 'moderation_appeal_decided'::character varying]::text[]))",
+          "definition": "CHECK (kind::text = ANY (ARRAY['comment_on_your_post'::character varying, 'membership_requested'::character varying, 'membership_approved'::character varying, 'moderation_post_removed'::character varying, 'moderation_appeal_received'::character varying, 'moderation_appeal_decided'::character varying]::text[]))",
           "table_name": "activityItems",
           "schema_name": "circles_app",
           "constraint_name": "activity_items_kind_check",
@@ -750,7 +750,7 @@
         },
         {
           "validated": true,
-          "definition": "CHECK (kind::text <> 'membership_approved'::text OR \"postId\" IS NULL)",
+          "definition": "CHECK ((kind::text <> ALL (ARRAY['membership_approved'::character varying, 'membership_requested'::character varying]::text[])) OR \"postId\" IS NULL)",
           "table_name": "activityItems",
           "schema_name": "circles_app",
           "constraint_name": "activity_items_target_shape_check",
@@ -1286,6 +1286,306 @@
     {
       "columns": [
         {
+          "name": "eventId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "userId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "status",
+          "type": "character varying",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 8,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "updatedAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"circleEventRsvps_pkey\" ON circles_app.\"circleEventRsvps\" USING btree (\"eventId\", \"userId\")",
+          "index_name": "circleEventRsvps_pkey",
+          "table_name": "circleEventRsvps",
+          "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX circle_event_rsvps_user_idx ON circles_app.\"circleEventRsvps\" USING btree (\"userId\")",
+          "index_name": "circle_event_rsvps_user_idx",
+          "table_name": "circleEventRsvps",
+          "constraint_backed": false
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "circleEventRsvps",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "circleEventRsvps",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_circle_event_rsvps_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "circleEventRsvps",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"eventId\") REFERENCES circles_app.\"circleEvents\"(id) ON DELETE CASCADE",
+          "table_name": "circleEventRsvps",
+          "schema_name": "circles_app",
+          "constraint_name": "circleEventRsvps_eventId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (\"eventId\", \"userId\")",
+          "table_name": "circleEventRsvps",
+          "schema_name": "circles_app",
+          "constraint_name": "circleEventRsvps_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"userId\") REFERENCES circles_app.users(id) ON DELETE CASCADE",
+          "table_name": "circleEventRsvps",
+          "schema_name": "circles_app",
+          "constraint_name": "circleEventRsvps_userId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (status::text = ANY (ARRAY['going'::character varying, 'maybe'::character varying, 'no'::character varying]::text[]))",
+          "table_name": "circleEventRsvps",
+          "schema_name": "circles_app",
+          "constraint_name": "circle_event_rsvps_status_check",
+          "constraint_type": "c"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "default": null,
+          "identity": "ALWAYS",
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "circleId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "creatorId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "title",
+          "type": "character varying",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 120,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "description",
+          "type": "character varying",
+          "default": "''::character varying",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 2000,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "location",
+          "type": "character varying",
+          "default": "''::character varying",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 200,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "startsAt",
+          "type": "timestamp with time zone",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "endsAt",
+          "type": "timestamp with time zone",
+          "default": null,
+          "identity": null,
+          "nullable": "YES",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "createdAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"circleEvents_pkey\" ON circles_app.\"circleEvents\" USING btree (id)",
+          "index_name": "circleEvents_pkey",
+          "table_name": "circleEvents",
+          "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX circle_events_circle_starts_idx ON circles_app.\"circleEvents\" USING btree (\"circleId\", \"startsAt\")",
+          "index_name": "circle_events_circle_starts_idx",
+          "table_name": "circleEvents",
+          "constraint_backed": false
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "circleEvents",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "circleEvents",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_circle_events_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "circleEvents",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"circleId\") REFERENCES circles_app.circles(id) ON DELETE CASCADE",
+          "table_name": "circleEvents",
+          "schema_name": "circles_app",
+          "constraint_name": "circleEvents_circleId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"creatorId\") REFERENCES circles_app.users(id) ON DELETE CASCADE",
+          "table_name": "circleEvents",
+          "schema_name": "circles_app",
+          "constraint_name": "circleEvents_creatorId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (id)",
+          "table_name": "circleEvents",
+          "schema_name": "circles_app",
+          "constraint_name": "circleEvents_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (\"endsAt\" IS NULL OR \"endsAt\" > \"startsAt\")",
+          "table_name": "circleEvents",
+          "schema_name": "circles_app",
+          "constraint_name": "circle_events_ends_after_starts_check",
+          "constraint_type": "c"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (length(btrim(title::text)) > 0)",
+          "table_name": "circleEvents",
+          "schema_name": "circles_app",
+          "constraint_name": "circle_events_title_check",
+          "constraint_type": "c"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
           "name": "id",
           "type": "integer",
           "default": null,
@@ -1627,6 +1927,20 @@
           "index_name": "circles_space_idx",
           "table_name": "circles",
           "constraint_backed": false
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX circles_app_circles_pinned_post_id_fk_idx ON circles_app.circles USING btree (\"pinnedPostId\")",
+          "index_name": "circles_app_circles_pinned_post_id_fk_idx",
+          "table_name": "circles",
+          "constraint_backed": false
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX circles_pinned_post_same_circle_db17_idx ON circles_app.circles USING btree (\"pinnedPostId\", id)",
+          "index_name": "circles_pinned_post_same_circle_db17_idx",
+          "table_name": "circles",
+          "constraint_backed": false
         }
       ],
       "policies": [
@@ -1693,7 +2007,7 @@
         },
         {
           "validated": true,
-          "definition": "CHECK (\nCASE\n    WHEN jsonb_typeof(rules) = 'array'::text THEN jsonb_array_length(rules) <= 10 AND NOT jsonb_path_exists(rules, '$[*]?((((@.type() != \"string\" || @ like_regex \"^.{150}.{150}.\" flag \"s\") || @ like_regex \"[\\r\\n]\") || @ like_regex \"^[\\t-\\r    -     　﻿]|[\\t-\\r    -     　﻿]$\") || @ like_regex \"^[\\t-\\r    -     　﻿]*$\")'::jsonpath) AND ((rules ->> 0) IS NULL OR (rules ->> 1) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 8) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text))\n    ELSE false\nEND)",
+          "definition": "CHECK (\nCASE\n    WHEN jsonb_typeof(rules) = 'array'::text THEN jsonb_array_length(rules) <= 10 AND NOT jsonb_path_exists(rules, '$[*]?((((@.type() != \"string\" || @ like_regex \"^.{150}.{150}.\" flag \"s\") || @ like_regex \"[\\r\\n]\") || @ like_regex \"^[\\t-\\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]|[\\t-\\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]$\") || @ like_regex \"^[\\t-\\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$\")'::jsonpath) AND ((rules ->> 0) IS NULL OR (rules ->> 1) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 0) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 0), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 2) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 1) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 3) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 2) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 2), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 4) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 3) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 3), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 5) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 4) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 4), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 6) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 5) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 5), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 7) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 6) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 6), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 8) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 7) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 7), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text)) AND ((rules ->> 8) IS NULL OR (rules ->> 9) IS NULL OR translate(btrim(rules ->> 8), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text) <> translate(btrim(rules ->> 9), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'::text, 'abcdefghijklmnopqrstuvwxyz'::text))\n    ELSE false\nEND)",
           "table_name": "circles",
           "schema_name": "circles_app",
           "constraint_name": "circles_home_rules_check",
@@ -1729,6 +2043,161 @@
           "table_name": "circles",
           "schema_name": "circles_app",
           "constraint_name": "circles_space_check",
+          "constraint_type": "c"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (category::text = ANY (ARRAY['Lifestyle'::character varying, 'Outdoors'::character varying, 'Design'::character varying, 'Photography'::character varying, 'Fitness'::character varying, 'Music'::character varying, 'Food'::character varying, 'Travel'::character varying, 'Books'::character varying, 'Gaming'::character varying, 'Technology'::character varying, 'Art'::character varying]::text[]))",
+          "table_name": "circles",
+          "schema_name": "circles_app",
+          "constraint_name": "circles_category_check",
+          "constraint_type": "c"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"pinnedPostId\", id) REFERENCES circles_app.posts(id, \"circleId\") ON DELETE SET NULL (\"pinnedPostId\")",
+          "table_name": "circles",
+          "schema_name": "circles_app",
+          "constraint_name": "circles_pinned_post_same_circle_db17_fkey",
+          "constraint_type": "f"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
+          "name": "authorId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "postId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "clientCommentId",
+          "type": "character varying",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 96,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "commentId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "createdAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"commentClientIds_pkey\" ON circles_app.\"commentClientIds\" USING btree (\"authorId\", \"postId\", \"clientCommentId\")",
+          "index_name": "commentClientIds_pkey",
+          "table_name": "commentClientIds",
+          "constraint_backed": true
+        },
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX comment_client_ids_comment_idx ON circles_app.\"commentClientIds\" USING btree (\"commentId\")",
+          "index_name": "comment_client_ids_comment_idx",
+          "table_name": "commentClientIds",
+          "constraint_backed": false
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "commentClientIds",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "commentClientIds",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_comment_client_ids_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "commentClientIds",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"authorId\") REFERENCES circles_app.users(id) ON DELETE CASCADE",
+          "table_name": "commentClientIds",
+          "schema_name": "circles_app",
+          "constraint_name": "commentClientIds_authorId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"commentId\") REFERENCES circles_app.comments(id) ON DELETE CASCADE",
+          "table_name": "commentClientIds",
+          "schema_name": "circles_app",
+          "constraint_name": "commentClientIds_commentId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (\"authorId\", \"postId\", \"clientCommentId\")",
+          "table_name": "commentClientIds",
+          "schema_name": "circles_app",
+          "constraint_name": "commentClientIds_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"postId\") REFERENCES circles_app.posts(id) ON DELETE CASCADE",
+          "table_name": "commentClientIds",
+          "schema_name": "circles_app",
+          "constraint_name": "commentClientIds_postId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (\"clientCommentId\"::text ~ '^[A-Za-z0-9][A-Za-z0-9_-]{15,95}$'::text)",
+          "table_name": "commentClientIds",
+          "schema_name": "circles_app",
+          "constraint_name": "comment_client_ids_id_check",
           "constraint_type": "c"
         }
       ],
@@ -1810,6 +2279,13 @@
           "is_unique": false,
           "definition": "CREATE INDEX comments_post_created_idx ON circles_app.comments USING btree (\"postId\", \"createdAt\")",
           "index_name": "comments_post_created_idx",
+          "table_name": "comments",
+          "constraint_backed": false
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX comments_author_idx ON circles_app.comments USING btree (\"authorId\")",
+          "index_name": "comments_author_idx",
           "table_name": "comments",
           "constraint_backed": false
         }
@@ -2074,6 +2550,109 @@
           "schema_name": "circles_app",
           "constraint_name": "content_takedowns_target_unique",
           "constraint_type": "u"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
+          "name": "userId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "conversationId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "createdAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"conversationMutes_pkey\" ON circles_app.\"conversationMutes\" USING btree (\"userId\", \"conversationId\")",
+          "index_name": "conversationMutes_pkey",
+          "table_name": "conversationMutes",
+          "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX conversation_mutes_conversation_idx ON circles_app.\"conversationMutes\" USING btree (\"conversationId\")",
+          "index_name": "conversation_mutes_conversation_idx",
+          "table_name": "conversationMutes",
+          "constraint_backed": false
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "conversationMutes",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "conversationMutes",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_conversation_mutes_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "conversationMutes",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"conversationId\") REFERENCES circles_app.conversations(id) ON DELETE CASCADE",
+          "table_name": "conversationMutes",
+          "schema_name": "circles_app",
+          "constraint_name": "conversationMutes_conversationId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (\"userId\", \"conversationId\")",
+          "table_name": "conversationMutes",
+          "schema_name": "circles_app",
+          "constraint_name": "conversationMutes_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"userId\") REFERENCES circles_app.users(id) ON DELETE CASCADE",
+          "table_name": "conversationMutes",
+          "schema_name": "circles_app",
+          "constraint_name": "conversationMutes_userId_fkey",
+          "constraint_type": "f"
         }
       ],
       "rls_enabled": true,
@@ -3815,6 +4394,230 @@
     {
       "columns": [
         {
+          "name": "messageId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "userId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "emoji",
+          "type": "character varying",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 16,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "createdAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"messageReactions_pkey\" ON circles_app.\"messageReactions\" USING btree (\"messageId\", \"userId\")",
+          "index_name": "messageReactions_pkey",
+          "table_name": "messageReactions",
+          "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX message_reactions_message_idx ON circles_app.\"messageReactions\" USING btree (\"messageId\")",
+          "index_name": "message_reactions_message_idx",
+          "table_name": "messageReactions",
+          "constraint_backed": false
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "messageReactions",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "messageReactions",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_message_reactions_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "messageReactions",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"messageId\") REFERENCES circles_app.messages(id) ON DELETE CASCADE",
+          "table_name": "messageReactions",
+          "schema_name": "circles_app",
+          "constraint_name": "messageReactions_messageId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (\"messageId\", \"userId\")",
+          "table_name": "messageReactions",
+          "schema_name": "circles_app",
+          "constraint_name": "messageReactions_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"userId\") REFERENCES circles_app.users(id) ON DELETE CASCADE",
+          "table_name": "messageReactions",
+          "schema_name": "circles_app",
+          "constraint_name": "messageReactions_userId_fkey",
+          "constraint_type": "f"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
+          "name": "messageId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "replyToId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "createdAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"messageReplies_pkey\" ON circles_app.\"messageReplies\" USING btree (\"messageId\")",
+          "index_name": "messageReplies_pkey",
+          "table_name": "messageReplies",
+          "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX message_replies_reply_to_idx ON circles_app.\"messageReplies\" USING btree (\"replyToId\")",
+          "index_name": "message_replies_reply_to_idx",
+          "table_name": "messageReplies",
+          "constraint_backed": false
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "messageReplies",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "messageReplies",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_message_replies_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "messageReplies",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"messageId\") REFERENCES circles_app.messages(id) ON DELETE CASCADE",
+          "table_name": "messageReplies",
+          "schema_name": "circles_app",
+          "constraint_name": "messageReplies_messageId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (\"messageId\")",
+          "table_name": "messageReplies",
+          "schema_name": "circles_app",
+          "constraint_name": "messageReplies_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"replyToId\") REFERENCES circles_app.messages(id) ON DELETE CASCADE",
+          "table_name": "messageReplies",
+          "schema_name": "circles_app",
+          "constraint_name": "messageReplies_replyToId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (\"messageId\" <> \"replyToId\")",
+          "table_name": "messageReplies",
+          "schema_name": "circles_app",
+          "constraint_name": "message_replies_not_self_check",
+          "constraint_type": "c"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
           "name": "id",
           "type": "integer",
           "default": null,
@@ -3923,6 +4726,13 @@
           "index_name": "messages_pkey",
           "table_name": "messages",
           "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX messages_author_idx ON circles_app.messages USING btree (\"authorId\")",
+          "index_name": "messages_author_idx",
+          "table_name": "messages",
+          "constraint_backed": false
         }
       ],
       "policies": [
@@ -4527,6 +5337,13 @@
           "index_name": "moderation_cases_post_idx",
           "table_name": "moderationCases",
           "constraint_backed": false
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX moderation_cases_subject_user_idx ON circles_app.\"moderationCases\" USING btree (\"subjectUserId\")",
+          "index_name": "moderation_cases_subject_user_idx",
+          "table_name": "moderationCases",
+          "constraint_backed": false
         }
       ],
       "policies": [
@@ -4645,6 +5462,102 @@
           "table_name": "moderationCases",
           "schema_name": "circles_app",
           "constraint_name": "moderation_cases_status_check",
+          "constraint_type": "c"
+        }
+      ],
+      "rls_enabled": true,
+      "table_schema": "circles_app"
+    },
+    {
+      "columns": [
+        {
+          "name": "postId",
+          "type": "integer",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "int4",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "alt",
+          "type": "character varying",
+          "default": null,
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "varchar",
+          "maxLength": 1000,
+          "udt_schema": "pg_catalog"
+        },
+        {
+          "name": "updatedAt",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "identity": null,
+          "nullable": "NO",
+          "udt_name": "timestamptz",
+          "maxLength": null,
+          "udt_schema": "pg_catalog"
+        }
+      ],
+      "indexes": [
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX \"postMediaAlts_pkey\" ON circles_app.\"postMediaAlts\" USING btree (\"postId\")",
+          "index_name": "postMediaAlts_pkey",
+          "table_name": "postMediaAlts",
+          "constraint_backed": true
+        }
+      ],
+      "policies": [
+        {
+          "cmd": "ALL",
+          "qual": "false",
+          "roles": "{anon,authenticated}",
+          "tablename": "postMediaAlts",
+          "permissive": "RESTRICTIVE",
+          "policyname": "circles_app_deny_anon_authenticated",
+          "schemaname": "circles_app",
+          "with_check": "false"
+        },
+        {
+          "cmd": "ALL",
+          "qual": "true",
+          "roles": "{circles_app_runtime}",
+          "tablename": "postMediaAlts",
+          "permissive": "PERMISSIVE",
+          "policyname": "runtime_post_media_alts_policy",
+          "schemaname": "circles_app",
+          "with_check": "true"
+        }
+      ],
+      "rls_forced": true,
+      "table_name": "postMediaAlts",
+      "table_type": "BASE TABLE",
+      "constraints": [
+        {
+          "validated": true,
+          "definition": "PRIMARY KEY (\"postId\")",
+          "table_name": "postMediaAlts",
+          "schema_name": "circles_app",
+          "constraint_name": "postMediaAlts_pkey",
+          "constraint_type": "p"
+        },
+        {
+          "validated": true,
+          "definition": "FOREIGN KEY (\"postId\") REFERENCES circles_app.posts(id) ON DELETE CASCADE",
+          "table_name": "postMediaAlts",
+          "schema_name": "circles_app",
+          "constraint_name": "postMediaAlts_postId_fkey",
+          "constraint_type": "f"
+        },
+        {
+          "validated": true,
+          "definition": "CHECK (length(btrim(alt::text)) > 0)",
+          "table_name": "postMediaAlts",
+          "schema_name": "circles_app",
+          "constraint_name": "post_media_alts_alt_check",
           "constraint_type": "c"
         }
       ],
@@ -4995,6 +5908,13 @@
           "index_name": "posts_pkey",
           "table_name": "posts",
           "constraint_backed": true
+        },
+        {
+          "is_unique": true,
+          "definition": "CREATE UNIQUE INDEX circles_posts_id_circle_id_db17_key ON circles_app.posts USING btree (id, \"circleId\")",
+          "index_name": "circles_posts_id_circle_id_db17_key",
+          "table_name": "posts",
+          "constraint_backed": true
         }
       ],
       "policies": [
@@ -5074,6 +5994,14 @@
           "schema_name": "circles_app",
           "constraint_name": "posts_space_check",
           "constraint_type": "c"
+        },
+        {
+          "validated": true,
+          "definition": "UNIQUE (id, \"circleId\")",
+          "table_name": "posts",
+          "schema_name": "circles_app",
+          "constraint_name": "circles_posts_id_circle_id_db17_key",
+          "constraint_type": "u"
         }
       ],
       "rls_enabled": true,
@@ -5642,6 +6570,13 @@
           "index_name": "reports_post_reporter_unique",
           "table_name": "reports",
           "constraint_backed": true
+        },
+        {
+          "is_unique": false,
+          "definition": "CREATE INDEX reports_reporter_idx ON circles_app.reports USING btree (\"reporterId\")",
+          "index_name": "reports_reporter_idx",
+          "table_name": "reports",
+          "constraint_backed": false
         }
       ],
       "policies": [
@@ -6901,8 +7836,8 @@
           "constraint_type": "f"
         },
         {
-          "validated": false,
-          "definition": "FOREIGN KEY (\"hostId\") REFERENCES circles_app.users(id) ON DELETE SET NULL NOT VALID",
+          "validated": true,
+          "definition": "FOREIGN KEY (\"hostId\") REFERENCES circles_app.users(id) ON DELETE SET NULL",
           "table_name": "streams",
           "schema_name": "circles_app",
           "constraint_name": "live_stream_host_history_fkey",

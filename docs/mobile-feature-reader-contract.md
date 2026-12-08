@@ -1,10 +1,10 @@
 # Mobile feature settings: prepared-only contract
 
-**Catalog status (27 October 2026):** `circles_admin.read_mobile_feature_settings()` is installed and returns the five keys below. Admin edits of those keys stay rejected until `CIRCLES_ADMIN_ENFORCEMENT_READY=true`. The app calls the function only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`. `reportThreshold` is not returned or enforced.
+**Catalog status (8 December 2026):** `circles_admin.read_mobile_feature_settings_v2()` is installed and returns the five keys below. The app calls it only when `CIRCLES_PLATFORM_SETTINGS_ENABLED=true`, and a missing or malformed result fails closed. Admin edits of those keys require `CIRCLES_ADMIN_FEATURE_SETTINGS_ENABLED=true`, the reviewed receipt, exact source readiness, and step-up. `reportThreshold` is a separate reader, `circles_admin.read_mobile_report_review_threshold_v1()`.
 
 The Circles mobile task and standalone admin task agreed this contract on 24 October 2026. The panel remains separate. This is not permission to provision production grants, enable either application, or introduce global app administration.
 
-`circles_admin.read_mobile_feature_settings()` returns JSON containing **exactly** `registrationsOpen`, `circleCreationEnabled`, `liveStreamingEnabled`, `maintenanceMode` (booleans), and `maxUploadMb` (integer 1–20). It returns no report threshold, branding, support email, operator role, personal data or provider identity.
+`circles_admin.read_mobile_feature_settings_v2()` returns JSON containing **exactly** `registrationsOpen`, `circleCreationEnabled`, `liveStreamingEnabled`, `maintenanceMode` (booleans), and `maxUploadMb` (integer 1–20). It returns no report threshold, branding, support email, operator role, personal data or provider identity. The older `read_mobile_feature_settings()` remains installed and is not the admission reader.
 
 The function is fixed SECURITY DEFINER with a locked search path. The separately prepared SQL grants only qualified-function schema USAGE and EXECUTE to the existing **server-only** `circles_app_runtime`; it grants no direct administrator-table read or write. Neither a mobile/browser bundle nor Supabase `anon`/`authenticated` obtains admin DSN, schema access, table privileges or function execution. Provisioning the optional SQL is separate from the admin-auth security bundle.
 
@@ -14,7 +14,7 @@ The mobile deployment prepares `CIRCLES_PLATFORM_SETTINGS_ENABLED=false` by defa
 
 Registration guards only the first-user INSERT. Existing-user login remains available. Creation guards run inside `createCircle` and `live.create`; existing streams are unaffected. The upload guard runs before storage. Maintenance is root maintenance presentation only, not invented blanket/destructive traffic suspension.
 
-Live panel feature edits remain disabled and rejected until both reader provisioning and opted-in mobile deployment have been explicitly approved and verified ready. The older generic mobile-enforcement flag does not unlock these controls. Branding/control-plane metadata remains separately editable. `reportThreshold` is retained for compatibility but disabled and unimplemented; there is no approved automatic moderation behavior tied to it.
+Live panel feature edits stay HTTP 409 until the reviewed receipt, the exact v2 reader, source readiness, and step-up all pass. The older generic mobile-enforcement flag does not unlock these controls. Branding/control-plane metadata remains separately editable. `reportThreshold` is enforced by the app when its reader returns an integer from 1 to 100: an open report count at or above that number requires review. A missing threshold reader leaves that flag unset.
 
 The prepared migration is `integration/circles-mobile-feature-reader.sql`. Its offline shared-lock/privilege tests are `scripts/rehearse-feature-reader.ts`, run only when `REHEARSE_FEATURE_READER=1` in the disposable PostgreSQL rehearsal. No app-global moderation, storage permission rewrite, user promotion or production activation is implied.
 

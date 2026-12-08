@@ -1922,7 +1922,9 @@ export function compareSourceContract(rows: {
 }): string[] {
   const issues: string[] = [];
   const contract = schemaForSourceColumns(rows.columns, rows.enums);
-  const current49 = contract.tables.length === 49;
+  // Both exact cohorts now include the restored product tables, so the
+  // strict policy and index checks follow the cohort rather than a count of 49.
+  const current49 = contract.tables.length >= 49;
   const productSchema = contract.tables.some(
     table =>
       table.table_name === "users" &&
