@@ -10,8 +10,8 @@ updates:
     schedule:
       interval: "weekly"
     # Batch runtime and dev bumps separately from lockfile-only refreshes by
-    # letting Dependabot group minor/patch updates; majors stay individual so
-    # each framework jump gets its own review.
+    # grouping minor and patch updates. Majors stay individual so each
+    # framework jump gets its own review.
     groups:
       minor-and-patch:
         update-types:

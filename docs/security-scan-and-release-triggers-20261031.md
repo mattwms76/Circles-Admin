@@ -19,7 +19,7 @@ This record covers the current Circles Admin GitHub source before the validation
 | Formatter and Git diff hygiene                     | `pnpm format:check` and `git diff --check`: passed                                                                                                                                                                                                                                       |
 | High-confidence tracked-source credential patterns | One match was reviewed: a negative-test fixture constructed from the placeholder words `sb`, `secret`, `never`, `expose`, `this`, and `fixture`. It is not a configured credential and the literal was changed to avoid false secret-scanner alerts while preserving the rejection test. |
 
-GitHub Dependabot, code-scanning, and secret-scanning alert endpoints returned `403` for the available credential. Their server-side alert state is therefore unknown from this scan; zero local dependency-audit advisories must not be presented as proof that GitHub alerting is enabled or clear.
+GitHub dependency-alert, code-scanning, and secret-scanning endpoints returned `403` for the available credential. Their server-side alert state is therefore unknown from this scan; zero local dependency-audit advisories must not be presented as proof that GitHub alerting is enabled or clear.
 
 ## Validation-only CI/CD trigger contract
 
