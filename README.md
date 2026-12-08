@@ -52,7 +52,7 @@ Grok for Builders asks for a public repository and links to the work. These are 
 
 - Repository: https://github.com/mattwms76/Circles-Admin
 - Project page, with Demo screenshots: https://mattwms76.github.io/Circles-Admin/
-- Licence: [MIT](LICENSE). The Demo workspace runs with `pnpm dev` and needs no credentials.
+- Licence: all rights reserved, see [LICENSE](LICENSE). The source is published for viewing only. The Demo workspace runs with `pnpm dev` and needs no credentials.
 
 There is no separate public session-log URL. `.grok/` and `GROK.md` stay gitignored. The pull requests on this repository are the build record.
 
@@ -127,4 +127,4 @@ Circles Admin is in active development. The repository states that **the console
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+All rights reserved. The source is published for viewing only. See [LICENSE](LICENSE).

@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "type": "module",
   "author": "Matthew Williams",
-  "license": "MIT",
+  "private": true,
+  "license": "UNLICENSED",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mattwms76/Circles-Admin.git"
