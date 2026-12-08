@@ -16,8 +16,7 @@ const DialogCompositionContext = React.createContext<{
   markCompositionEnd: () => {},
 });
 
-export const useDialogComposition = () =>
-  React.useContext(DialogCompositionContext);
+const useDialogComposition = () => React.useContext(DialogCompositionContext);
 
 function Dialog({
   ...props
@@ -221,8 +220,6 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogOverlay,
-  DialogPortal,
   DialogTitle,
   DialogTrigger,
 };
