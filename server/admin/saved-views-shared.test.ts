@@ -4,6 +4,7 @@ import {
   createSavedView,
   deleteSavedView,
   parseSavedViewInput,
+  renameSavedView,
   roleMaySeeSharedViews,
   viewsVisibleTo,
   type SavedViewRow,
@@ -116,6 +117,64 @@ describe("shared saved views", () => {
     const del = client.calls.find(call => call.sql.includes("DELETE FROM"));
     // Ownership is part of the DELETE itself, not only of the RLS policy.
     expect(del?.sql).toContain("owner_operator_id = $2::uuid");
+  });
+
+  it("renames only the owner name field and refuses foreign ids", async () => {
+    const { pool, client } = clientStub(sql => {
+      if (sql.includes("UPDATE circles_admin.saved_views"))
+        return {
+          rows: [
+            {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              name: "Circle triage",
+              table_name: "circles",
+              query: "",
+              scope: "",
+              page_limit: 25,
+              shared: true,
+              owner_operator_id: owner.operatorId,
+              updated_at: new Date("2026-12-08T12:00:00.000Z"),
+            },
+          ],
+          rowCount: 1,
+        };
+      if (sql.includes("FROM circles_admin.operators"))
+        return { rows: [{ owner_name: "Owner" }], rowCount: 1 };
+      return undefined;
+    });
+    const renamed = await renameSavedView(pool, owner, {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "Circle triage",
+    });
+    expect(renamed.name).toBe("Circle triage");
+    const update = client.calls.find(call =>
+      call.sql.includes("UPDATE circles_admin.saved_views")
+    );
+    expect(update?.sql).toContain("owner_operator_id = $2::uuid");
+    expect(update?.values?.[2]).toBe("Circle triage");
+
+    const missing = clientStub(sql =>
+      sql.includes("UPDATE circles_admin.saved_views")
+        ? { rows: [], rowCount: 0 }
+        : undefined
+    );
+    await expect(
+      renameSavedView(missing.pool, owner, {
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        name: "Other",
+      })
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("refuses rename payloads that carry extra fields", async () => {
+    const { pool } = clientStub(() => undefined);
+    await expect(
+      renameSavedView(pool, owner, {
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        name: "Circle triage",
+        shared: false,
+      })
+    ).rejects.toBeInstanceOf(AdminServiceError);
   });
 
   it("keeps shared views away from analysts", () => {

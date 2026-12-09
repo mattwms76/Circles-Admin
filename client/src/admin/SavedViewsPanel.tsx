@@ -75,7 +75,10 @@ type TeamLibraryState =
   | { status: "loaded"; views: SharedSavedViewRow[] }
   | { status: "error"; message: string };
 
-type TeamMutation = { kind: "share" } | { kind: "delete"; id: string };
+type TeamMutation =
+  | { kind: "share" }
+  | { kind: "delete"; id: string }
+  | { kind: "rename"; id: string };
 
 interface PanelState {
   identityKey: string;
@@ -489,6 +492,12 @@ function ScopedSavedViewsPanel({
     setNotice(null);
   }
 
+  function beginServerRename(row: SharedSavedViewRow) {
+    setRenamingId(row.id);
+    setRenameDraft(row.name);
+    setNotice(null);
+  }
+
   function rename(view: SavedView) {
     const result = createSavedView(view.id, { ...view, name: renameDraft });
     if (!result.ok) {
@@ -508,6 +517,70 @@ function ScopedSavedViewsPanel({
         "success",
         `Renamed browser-local view to “${result.value.name}”. Team-shared views are unchanged.`
       );
+    }
+  }
+
+  async function renameServerView(row: SharedSavedViewRow) {
+    if (
+      !isLive ||
+      !mountedRef.current ||
+      mutationRef.current ||
+      row.ownerOperatorId !== identity.operatorId
+    ) {
+      return;
+    }
+    const draft = createSavedView(row.id, {
+      name: renameDraft,
+      table: row.table,
+      q: row.q,
+      scope: row.scope,
+      limit: row.limit,
+    });
+    if (!draft.ok) {
+      setScopedNotice("error", draft.error);
+      return;
+    }
+    const controller = new AbortController();
+    mutationAbortRef.current = controller;
+    mutationRef.current = { kind: "rename", id: row.id };
+    setTeamMutation(mutationRef.current);
+    try {
+      const renamed = await api<SharedSavedViewRow>(
+        "/api/admin/saved-views/rename",
+        {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "x-circles-admin": "1",
+          },
+          body: JSON.stringify({ id: row.id, name: draft.value.name }),
+        }
+      );
+      if (!mountedRef.current || controller.signal.aborted) return;
+      setRenamingId(null);
+      setRenameDraft("");
+      setScopedNotice(
+        "success",
+        row.shared
+          ? `Renamed team-shared view to “${renamed.name}”. Record access is unchanged.`
+          : `Renamed account-only server view to “${renamed.name}”. Record access is unchanged.`
+      );
+      await refreshTeamLibrary();
+    } catch (error) {
+      if (mountedRef.current && !controller.signal.aborted) {
+        setScopedNotice(
+          "error",
+          error instanceof Error
+            ? error.message
+            : "The view could not be renamed."
+        );
+      }
+    } finally {
+      if (mountedRef.current && !controller.signal.aborted) {
+        mutationRef.current = null;
+        setTeamMutation(null);
+      }
     }
   }
 
@@ -582,10 +655,30 @@ function ScopedSavedViewsPanel({
           const owned = row.ownerOperatorId === identity.operatorId;
           const isDeleting =
             teamMutation?.kind === "delete" && teamMutation.id === row.id;
+          const isRenaming = renamingId === row.id;
+          const isRenamingPending =
+            teamMutation?.kind === "rename" && teamMutation.id === row.id;
           return (
             <li className="saved-view-item" key={row.id}>
               <div>
-                <strong>{row.name}</strong>
+                {isRenaming ? (
+                  <label
+                    className="field"
+                    htmlFor={`saved-view-server-rename-${row.id}`}
+                  >
+                    <span className="sr-only">Rename {row.name}</span>
+                    <input
+                      id={`saved-view-server-rename-${row.id}`}
+                      className="input"
+                      aria-label={`Rename ${row.name}`}
+                      value={renameDraft}
+                      maxLength={SAVED_VIEW_LIMITS.maxNameCodePoints * 2}
+                      onChange={event => setRenameDraft(event.target.value)}
+                    />
+                  </label>
+                ) : (
+                  <strong>{row.name}</strong>
+                )}
                 <p className="table-note">
                   {row.table} · {row.q ? "query saved" : "no query"} ·{" "}
                   {row.scope ? `scope ${row.scope}` : "no scope"} · {row.limit}{" "}
@@ -602,35 +695,80 @@ function ScopedSavedViewsPanel({
                 ) : null}
                 {!owned ? (
                   <p className="field-help">
-                    Only the owner can delete this view.
+                    Only the owner can rename or delete this view.
                   </p>
                 ) : null}
               </div>
               <div className="table-action">
-                {owned ? (
-                  <button
-                    className="btn btn-ghost"
-                    type="button"
-                    disabled={Boolean(teamMutation)}
-                    onClick={() => void removeServerView(row)}
-                    aria-label={`Delete ${row.shared ? "team-shared" : "account-only"} view ${row.name}`}
-                  >
-                    {isDeleting ? (
-                      <LoaderCircle
-                        className="spin"
-                        size={15}
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Trash2 size={15} aria-hidden="true" />
-                    )}
-                    {isDeleting ? "Deleting…" : "Delete"}
-                  </button>
+                {owned && isRenaming ? (
+                  <>
+                    <button
+                      className="btn btn-secondary"
+                      type="button"
+                      disabled={Boolean(teamMutation)}
+                      onClick={() => void renameServerView(row)}
+                    >
+                      {isRenamingPending ? (
+                        <LoaderCircle
+                          className="spin"
+                          size={15}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      {isRenamingPending ? "Saving…" : "Save name"}
+                    </button>
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      disabled={Boolean(teamMutation)}
+                      onClick={() => {
+                        setRenamingId(null);
+                        setRenameDraft("");
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : null}
+                {owned && !isRenaming ? (
+                  <>
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      disabled={Boolean(teamMutation)}
+                      onClick={() => beginServerRename(row)}
+                      aria-label={`Rename ${row.shared ? "team-shared" : "account-only"} view ${row.name}`}
+                    >
+                      <Pencil size={15} aria-hidden="true" /> Rename
+                    </button>
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      disabled={Boolean(teamMutation)}
+                      onClick={() => void removeServerView(row)}
+                      aria-label={`Delete ${row.shared ? "team-shared" : "account-only"} view ${row.name}`}
+                    >
+                      {isDeleting ? (
+                        <LoaderCircle
+                          className="spin"
+                          size={15}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Trash2 size={15} aria-hidden="true" />
+                      )}
+                      {isDeleting ? "Deleting…" : "Delete"}
+                    </button>
+                  </>
                 ) : null}
                 <button
                   className="btn btn-secondary"
                   type="button"
-                  disabled={Boolean(disabledReason) || Boolean(teamMutation)}
+                  disabled={
+                    Boolean(disabledReason) ||
+                    Boolean(teamMutation) ||
+                    isRenaming
+                  }
                   aria-describedby={disabledReason ? reasonId : undefined}
                   onClick={() => void load(view)}
                 >

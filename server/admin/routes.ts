@@ -73,8 +73,10 @@ import {
   createSavedView,
   deleteSavedView,
   listSavedViews,
+  renameSavedView,
   viewsVisibleTo,
 } from "./saved-views";
+import { discoverExactScope } from "./scope-discovery";
 import { loadSessionPosture, revokeOtherSessions } from "./session-controls";
 import { isEmptySessionRevocationRequest } from "@shared/enhancements/sessions";
 import { loadReviewHandoffs, updateReviewHandoff } from "./review-handoffs";
@@ -1013,6 +1015,67 @@ export function registerAdminRoutes(app: Express): void {
       const body = req.body as { id?: unknown };
       await deleteSavedView(pool, actor, body?.id);
       noStore(res).json({ ok: true });
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  app.post("/api/admin/saved-views/rename", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(await renameSavedView(pool, actor, req.body));
+    } catch (error) {
+      errorResponse(req, noStore(res), error);
+    }
+  });
+
+  /**
+   * Exact-ID scope confirmation. Public scopes resolve immediately; private ones
+   * only confirm when the operator has current scoped authority. Inaccessible
+   * private IDs look the same as missing IDs (no metadata leak).
+   */
+  app.post("/api/admin/scope-discovery", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
+    try {
+      const actor = await actorFor(req);
+      const budget = actionLimiter.consume(actor.id);
+      if (!budget.ok) {
+        emitBudgetRejectionAlert({
+          route: req.path,
+          actorOperatorId: actor.operatorId,
+          actorRole: actor.role,
+        });
+        rejectActionBudget(res, budget.retryAfterSeconds);
+        return;
+      }
+      const pool = getAdminPool();
+      if (!pool) throw new AdminDatabaseUnavailableError();
+      noStore(res).json(
+        await discoverExactScope(pool, actor, ENV.appId, req.body)
+      );
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }
