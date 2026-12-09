@@ -1130,8 +1130,16 @@ export function registerAdminRoutes(app: Express): void {
 
   // Daily summary for a channel that reads posture on a schedule. Operator
   // authenticated and budgeted like other outbound actions, so it cannot be
-  // used to flood the channel.
+  // used to flood the channel. The cross-site guard matches posture/check:
+  // a browser on another site must not be able to spend the budget or send
+  // the webhook with the operator's cookie.
   app.post("/api/admin/posture/digest", async (req, res) => {
+    if (!actionRequestIsSafe(req, res)) {
+      noStore(res)
+        .status(403)
+        .json({ error: "Administrative request was not accepted" });
+      return;
+    }
     try {
       const actor = await actorFor(req);
       const budget = actionLimiter.consume(actor.id);

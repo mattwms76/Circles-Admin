@@ -75,67 +75,26 @@ export async function discoverExactScope(
   const kind = parseKind(body.kind);
   const id = parsePositiveId(body.id);
   const client = await pool.connect();
+  let gatedPrivacy: "private" | "unknown" | undefined;
   try {
-    if (kind === "circleId") {
-      const found = await client.query<{ privacy: string }>(
-        `SELECT privacy::text AS privacy
-           FROM circles_app.circles
-          WHERE id = $1
-          LIMIT 1`,
-        [id]
-      );
-      if (!found.rowCount) return opaqueMiss(kind, id);
-      const privacy =
-        found.rows[0]?.privacy === "private" ? "private" : "public";
-      if (privacy === "public") {
-        return { kind, id, exists: true, accessible: true, privacy };
-      }
-    } else if (kind === "postId") {
-      const found = await client.query<{ privacy: string | null }>(
-        `SELECT c.privacy::text AS privacy
-           FROM circles_app.posts p
-           LEFT JOIN circles_app.circles c ON c.id = p."circleId"
-          WHERE p.id = $1
-          LIMIT 1`,
-        [id]
-      );
-      if (!found.rowCount) return opaqueMiss(kind, id);
-      const privacyRaw = found.rows[0]?.privacy;
-      if (privacyRaw !== "private") {
-        return {
-          kind,
-          id,
-          exists: true,
-          accessible: true,
-          privacy: privacyRaw === "public" ? "public" : "unknown",
-        };
-      }
-    } else {
-      const found = await client.query<{ privacy: string | null }>(
-        `SELECT c.privacy::text AS privacy
-           FROM circles_app.streams s
-           LEFT JOIN circles_app.circles c ON c.id = s."circleId"
-          WHERE s.id = $1
-          LIMIT 1`,
-        [id]
-      );
-      if (!found.rowCount) return opaqueMiss(kind, id);
-      const privacyRaw = found.rows[0]?.privacy;
-      if (privacyRaw !== "private") {
-        return {
-          kind,
-          id,
-          exists: true,
-          accessible: true,
-          privacy: privacyRaw === "public" ? "public" : "unknown",
-        };
-      }
+    const found = await client.query<{ privacy: string | null }>(
+      scopePrivacySql(kind),
+      [id]
+    );
+    if (!found.rowCount) return opaqueMiss(kind, id);
+    const privacyRaw = found.rows[0]?.privacy;
+    // Only a confirmed public parent is visible without scoped authority.
+    // A missing circle (null privacy) or any other value must not prove the
+    // post or stream exists to an operator who cannot open it.
+    if (privacyRaw === "public") {
+      return { kind, id, exists: true, accessible: true, privacy: "public" };
     }
+    gatedPrivacy = privacyRaw === "private" ? "private" : "unknown";
   } finally {
     client.release();
   }
+  if (!gatedPrivacy) return opaqueMiss(kind, id);
 
-  // Private row: only confirm existence when scoped authority passes.
   try {
     await withScopedReadAuthority(
       pool,
@@ -153,9 +112,30 @@ export async function discoverExactScope(
       id,
       exists: true,
       accessible: true,
-      privacy: "private",
+      privacy: gatedPrivacy,
     };
   } catch {
     return opaqueMiss(kind, id);
   }
+}
+
+function scopePrivacySql(kind: ScopeKind): string {
+  if (kind === "circleId") {
+    return `SELECT privacy::text AS privacy
+              FROM circles_app.circles
+             WHERE id = $1
+             LIMIT 1`;
+  }
+  if (kind === "postId") {
+    return `SELECT c.privacy::text AS privacy
+              FROM circles_app.posts p
+              LEFT JOIN circles_app.circles c ON c.id = p."circleId"
+             WHERE p.id = $1
+             LIMIT 1`;
+  }
+  return `SELECT c.privacy::text AS privacy
+            FROM circles_app.streams s
+            LEFT JOIN circles_app.circles c ON c.id = s."circleId"
+           WHERE s.id = $1
+           LIMIT 1`;
 }

@@ -113,4 +113,38 @@ describe("exact scope discovery does not leak private rows", () => {
     expect(withScopedReadAuthority).toHaveBeenCalled();
     authority.allow = false;
   });
+
+  it("hides a post whose circle is missing unless scoped authority passes", async () => {
+    authority.allow = false;
+    vi.mocked(withScopedReadAuthority).mockClear();
+    const missing = poolFor([]);
+    const orphan = poolFor([{ privacy: null }]);
+    const absent = await discoverExactScope(missing.pool, actor, "app", {
+      kind: "postId",
+      id: 9,
+    });
+    const hidden = await discoverExactScope(orphan.pool, actor, "app", {
+      kind: "postId",
+      id: 9,
+    });
+    expect(hidden).toEqual(absent);
+    expect(withScopedReadAuthority).toHaveBeenCalled();
+
+    authority.allow = true;
+    vi.mocked(withScopedReadAuthority).mockClear();
+    const allowed = poolFor([{ privacy: null }]);
+    await expect(
+      discoverExactScope(allowed.pool, actor, "app", {
+        kind: "streamId",
+        id: 11,
+      })
+    ).resolves.toEqual({
+      kind: "streamId",
+      id: 11,
+      exists: true,
+      accessible: true,
+      privacy: "unknown",
+    });
+    authority.allow = false;
+  });
 });
