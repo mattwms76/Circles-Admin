@@ -124,26 +124,35 @@ export function digestWebhookUrl(): string | null {
 }
 
 function post(url: string, text: string): void {
+  void deliverWebhook(url, text);
+}
+
+/** Digest callers need the delivery result. Alerts stay fire-and-forget. */
+async function deliverWebhook(url: string, text: string): Promise<boolean> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3_000);
-  void fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    // No operator identity, no host, no driver text: the detail line is
-    // already safe to show an operator.
-    body: JSON.stringify({ text }),
-    signal: controller.signal,
-  })
-    .then(response => {
-      if (!response.ok)
-        console.warn(
-          `POSTURE-ALERT webhook delivery failed with status ${response.status}`
-        );
-    })
-    .catch(() => {
-      console.warn("POSTURE-ALERT webhook delivery failed to connect");
-    })
-    .finally(() => clearTimeout(timeout));
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      // No operator identity, no host, no driver text: the detail line is
+      // already safe to show an operator.
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      console.warn(
+        `POSTURE-ALERT webhook delivery failed with status ${response.status}`
+      );
+      return false;
+    }
+    return true;
+  } catch {
+    console.warn("POSTURE-ALERT webhook delivery failed to connect");
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function deliver(alert: PostureAlert): void {
@@ -270,20 +279,20 @@ export function buildPostureDigest(posture: SystemPosture): string {
 }
 
 /**
- * Sends already-built, aggregate-only text to the digest route. Returns whether a
- * route was configured to receive it.
+ * Sends already-built, aggregate-only text to the digest route. Returns whether
+ * the configured route accepted it.
  */
-export function sendDigestText(text: string): boolean {
+export async function sendDigestText(text: string): Promise<boolean> {
   const url = digestWebhookUrl();
   if (!url) return false;
-  post(url, text);
-  return true;
+  return deliverWebhook(url, text);
 }
 
-/** Sends the digest now. Returns whether a route was configured to receive it. */
-export function sendPostureDigest(posture: SystemPosture): boolean {
+/** Sends the digest now. Returns whether the configured route accepted it. */
+export async function sendPostureDigest(
+  posture: SystemPosture
+): Promise<boolean> {
   const url = digestWebhookUrl();
   if (!url) return false;
-  post(url, buildPostureDigest(posture));
-  return true;
+  return deliverWebhook(url, buildPostureDigest(posture));
 }

@@ -114,8 +114,12 @@ export async function discoverExactScope(
       accessible: true,
       privacy: gatedPrivacy,
     };
-  } catch {
-    return opaqueMiss(kind, id);
+  } catch (error) {
+    // A denied read looks like a missing id. An outage or a bad request does not.
+    if (error instanceof AdminServiceError && error.status === 403) {
+      return opaqueMiss(kind, id);
+    }
+    throw error;
   }
 }
 

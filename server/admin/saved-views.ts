@@ -54,6 +54,13 @@ function bool(value: unknown): boolean {
   return value === true || value === "t";
 }
 
+function isSavedViewId(id: unknown): id is string {
+  return (
+    typeof id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  );
+}
+
 /**
  * Binds the current operator for RLS and runs `work` in one transaction. Every
  * statement against circles_admin.saved_views must run inside this, or the
@@ -208,7 +215,7 @@ export async function deleteSavedView(
   actor: AdminIdentity,
   id: unknown
 ): Promise<void> {
-  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(id))
+  if (!isSavedViewId(id))
     throw new AdminServiceError(400, "Invalid saved view identifier");
   return withOperator(pool, actor, async client => {
     const result = await client.query(
@@ -239,7 +246,7 @@ export async function renameSavedView(
   if (Object.keys(body).some(key => !["id", "name"].includes(key)))
     throw new AdminServiceError(400, "Invalid saved view rename request");
   const id = body.id;
-  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(id))
+  if (!isSavedViewId(id))
     throw new AdminServiceError(400, "Invalid saved view identifier");
   const rawName = typeof body.name === "string" ? body.name.trim() : "";
   if (!rawName)

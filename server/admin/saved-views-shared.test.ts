@@ -111,12 +111,18 @@ describe("shared saved views", () => {
         ? { rows: [], rowCount: 0 }
         : undefined
     );
-    await expect(deleteSavedView(pool, owner, "abc123")).rejects.toMatchObject({
+    await expect(
+      deleteSavedView(pool, owner, "cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+    ).rejects.toMatchObject({
       status: 404,
     });
     const del = client.calls.find(call => call.sql.includes("DELETE FROM"));
     // Ownership is part of the DELETE itself, not only of the RLS policy.
     expect(del?.sql).toContain("owner_operator_id = $2::uuid");
+
+    await expect(deleteSavedView(pool, owner, "abc123")).rejects.toMatchObject({
+      status: 400,
+    });
   });
 
   it("renames only the owner name field and refuses foreign ids", async () => {

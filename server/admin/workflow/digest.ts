@@ -43,5 +43,5 @@ export async function sendSafetyDigest(
     }
   );
   const preview = buildSafetyDigest(facts);
-  return { sent: sendDigestText(preview), preview };
+  return { sent: await sendDigestText(preview), preview };
 }

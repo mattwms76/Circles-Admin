@@ -1155,7 +1155,7 @@ export function registerAdminRoutes(app: Express): void {
       const pool = getAdminPool();
       if (!pool) throw new AdminDatabaseUnavailableError();
       const posture = await loadSystemPosture(pool, actor);
-      noStore(res).json({ sent: sendPostureDigest(posture) });
+      noStore(res).json({ sent: await sendPostureDigest(posture) });
     } catch (error) {
       errorResponse(req, noStore(res), error);
     }

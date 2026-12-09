@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-const authority = vi.hoisted(() => ({ allow: false }));
+const authority = vi.hoisted(() => ({ allow: false, status: 403 }));
 
 vi.mock("./scoped-read-authority", () => ({
   withScopedReadAuthority: vi.fn(async () => {
-    if (!authority.allow) throw new Error("denied");
+    if (!authority.allow) {
+      const { AdminServiceError: Denied } = await import("./service");
+      throw new Denied(authority.status, "denied");
+    }
     return true;
   }),
 }));
@@ -146,5 +149,18 @@ describe("exact scope discovery does not leak private rows", () => {
       privacy: "unknown",
     });
     authority.allow = false;
+  });
+
+  it("reports a source outage instead of calling the id missing", async () => {
+    authority.allow = false;
+    authority.status = 503;
+    const hidden = poolFor([{ privacy: "private" }]);
+    await expect(
+      discoverExactScope(hidden.pool, actor, "app", {
+        kind: "circleId",
+        id: 44,
+      })
+    ).rejects.toMatchObject({ status: 503 });
+    authority.status = 403;
   });
 });
