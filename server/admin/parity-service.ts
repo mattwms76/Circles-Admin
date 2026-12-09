@@ -50,6 +50,10 @@ import {
 } from "./report-review-threshold";
 import sourceNativePolicyOverlays from "../../shared/source-native-policy-overlays.json";
 import { AdminServiceError } from "./service";
+import {
+  deleteLiveKitRoomIfConfigured,
+  removeLiveKitCohostIfConfigured,
+} from "./livekit-room";
 import type {
   AdminIdentity,
   AdminQueryClient,
@@ -262,6 +266,40 @@ function nativeReaderError(error: unknown): AdminServiceError {
   // Only declared native semantic errors retain mutation-style status codes.
   // Driver failures (including constraint/serialization errors) remain 503 reads.
   return namedNativeError(error) ?? readerError(error);
+}
+
+/** LiveKit follows the committed database change and never fails that change. */
+async function disconnectLiveKitAfterCommit(
+  action: NativeAction
+): Promise<void> {
+  if (action.type === "stream.forceEnd") {
+    await deleteLiveKitRoomIfConfigured(Number(action.id));
+  } else if (action.type === "stream.removeCohost") {
+    await removeLiveKitCohostIfConfigured(
+      Number(action.id),
+      Number(action.userId)
+    );
+  }
+}
+
+/** Drops every open co-host when a force-end has already ended the stream. */
+async function releaseStreamCohosts(
+  client: AdminQueryClient,
+  streamId: number
+): Promise<void> {
+  try {
+    const ready = await client.query<Row>(
+      `SELECT pg_catalog.to_regprocedure('circles_admin.native_stream_release_cohosts(integer)') IS NOT NULL AS ready`
+    );
+    if (ready.rows[0]?.ready !== true) return;
+    await client.query(
+      `SELECT circles_admin.native_stream_release_cohosts($1::int)`,
+      [streamId]
+    );
+  } catch {
+    // The sealed force-end already ran in this transaction. A missing release
+    // routine leaves co-host rows for the app lease expiry to close.
+  }
 }
 
 async function queryRows(
@@ -534,6 +572,79 @@ function nextDataCursor(
     },
     sessionFingerprint
   );
+}
+
+/** Host, co-host history, and chat mutes for rows the scoped stream read already returned. */
+async function attachStreamStage(
+  client: AdminQueryClient,
+  rows: Row[]
+): Promise<Row[]> {
+  if (!rows.length) return rows;
+  const ids = rows
+    .map(row => Number(row.id))
+    .filter(id => Number.isInteger(id) && id > 0);
+  if (!ids.length) return rows;
+  try {
+    const ready = await client.query<Row>(
+      `SELECT pg_catalog.to_regclass('circles_app."liveCoHosts"') IS NOT NULL AS cohosts,
+              pg_catalog.to_regclass('circles_app."liveViewerMutes"') IS NOT NULL AS mutes`
+    );
+    const cohosts =
+      ready.rows[0]?.cohosts === true
+        ? (
+            await client.query<Row>(
+              `SELECT c."streamId" AS "streamId", c."userId" AS "userId", c.status,
+                      c."invitedBy" AS "invitedBy", c."joinedAt" AS "joinedAt",
+                      c."leftAt" AS "leftAt", p.name AS name, ip.name AS "invitedByName"
+               FROM circles_app."liveCoHosts" c
+               LEFT JOIN circles_app.profiles p ON p."userId" = c."userId"
+               LEFT JOIN circles_app.profiles ip ON ip."userId" = c."invitedBy"
+               WHERE c."streamId" = ANY($1::int[])
+               ORDER BY c."joinedAt" NULLS LAST, c.id`,
+              [ids]
+            )
+          ).rows
+        : [];
+    const mutes =
+      ready.rows[0]?.mutes === true
+        ? (
+            await client.query<Row>(
+              `SELECT m."streamId" AS "streamId", m."userId" AS "userId",
+                      m."mutedBy" AS "mutedBy", p.name AS name, mp.name AS "mutedByName"
+               FROM circles_app."liveViewerMutes" m
+               LEFT JOIN circles_app.profiles p ON p."userId" = m."userId"
+               LEFT JOIN circles_app.profiles mp ON mp."userId" = m."mutedBy"
+               WHERE m."streamId" = ANY($1::int[])
+               ORDER BY m."userId"`,
+              [ids]
+            )
+          ).rows
+        : [];
+    return rows.map(row => {
+      const stage = cohosts.filter(item => item.streamId === row.id);
+      const muted = mutes.filter(item => item.streamId === row.id);
+      const cohostSummary = stage
+        .map(item => {
+          const when = item.joinedAt ? ` joined ${String(item.joinedAt)}` : "";
+          const left = item.leftAt ? ` left ${String(item.leftAt)}` : "";
+          return `${String(item.status)}: ${String(item.name ?? item.userId)} (invited by ${String(item.invitedByName ?? item.invitedBy)})${when}${left}`;
+        })
+        .join("; ");
+      const chatMuteSummary = muted
+        .map(
+          item =>
+            `${String(item.name ?? item.userId)} muted by ${String(item.mutedByName ?? item.mutedBy)}`
+        )
+        .join("; ");
+      return { ...row, cohostSummary, chatMuteSummary };
+    });
+  } catch {
+    return rows.map(row => ({
+      ...row,
+      cohostSummary: "",
+      chatMuteSummary: "",
+    }));
+  }
 }
 
 function pageResult(
@@ -965,7 +1076,8 @@ async function loadDataPageForReader(
         client,
         page,
         `SELECT s.id, s.title, s."circleId" AS "circleId", s.thumbnail, s.status::text AS status,
-           s."createdAt" AS "createdAt", s."endedAt" AS "endedAt",
+           s."createdAt" AS "createdAt", s."endedAt" AS "endedAt", s."hostId" AS "hostId",
+           (SELECT p.name FROM circles_app.profiles p WHERE p."userId" = s."hostId") AS "hostName",
            (SELECT count(*)::int FROM circles_app."liveViewers" lv
             WHERE lv."streamId" = s.id AND lv."leftAt" IS NULL
               AND lv."lastSeenAt" > now() - interval '30 seconds') AS "activeViewerCount"
@@ -984,9 +1096,9 @@ async function loadDataPageForReader(
       );
       return pageResult(
         page,
-        result.rows,
+        await attachStreamStage(client, result.rows),
         result.total,
-        `Viewer totals use the native ${VIEWER_LEASE_SECONDS}-second freshness lease.`
+        `Viewer totals use the native ${VIEWER_LEASE_SECONDS}-second freshness lease. Co-hosts and chat mutes appear when those tables are installed; private circles stay on this same scoped read.`
       );
     }
     case "memberships": {
@@ -1548,6 +1660,15 @@ function parseNativeAction(body: unknown): ParsedNativeAction {
         note,
       };
     }
+    case "stream.removeCohost": {
+      requireExactKeys(body, ["type", "id", "userId", "note"]);
+      return {
+        type,
+        id: String(positiveId(body.id, "stream identifier")),
+        userId: String(positiveId(body.userId, "co-host user identifier")),
+        note,
+      };
+    }
     case "user.suspend":
     case "user.unsuspend": {
       requireExactKeys(body, ["type", "userId", "note"]);
@@ -1662,6 +1783,7 @@ function targetKind(action: ParsedNativeAction): string {
     case "moderation.resolve":
       return "moderationCase";
     case "stream.forceEnd":
+    case "stream.removeCohost":
       return "stream";
     case "post.takedown":
     case "post.restore":
@@ -1779,6 +1901,21 @@ async function callNativeOperation(
         client,
         `SELECT circles_admin.native_stream_force_end($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int)`,
         [...context, positiveId(action.id, "stream identifier")]
+      );
+      await releaseStreamCohosts(
+        client,
+        positiveId(action.id, "stream identifier")
+      );
+      return;
+    case "stream.removeCohost":
+      await nativeRows(
+        client,
+        `SELECT circles_admin.native_stream_remove_cohost($1::uuid, $2::text, $3::text, $4::text, $5::uuid, $6::text, $7::text, $8::int, $9::int)`,
+        [
+          ...context,
+          positiveId(action.id, "stream identifier"),
+          positiveId(action.userId, "co-host user identifier"),
+        ]
       );
       return;
     case "user.suspend":
@@ -1929,6 +2066,20 @@ export async function executeNativeAction(
           "request ID was already used for a different operation or payload"
         );
       }
+      if (action.type === "stream.removeCohost") {
+        await client.query("COMMIT");
+        await removeLiveKitCohostIfConfigured(
+          Number(action.id),
+          Number(action.userId)
+        );
+        return {
+          action: action.type,
+          targetId: targetId(action),
+          requestId: normalizedRequestId,
+          idempotent: true,
+          sourceApplied: true,
+        };
+      }
       await nativeRows(
         client,
         action.type === "user.verification" || action.type === "circle.pause"
@@ -1945,6 +2096,7 @@ export async function executeNativeAction(
         ]
       );
       await client.query("COMMIT");
+      await disconnectLiveKitAfterCommit(action);
       return {
         action: action.type,
         targetId: String(prior[0].target_id),
@@ -1962,6 +2114,7 @@ export async function executeNativeAction(
       digest
     );
     await client.query("COMMIT");
+    await disconnectLiveKitAfterCommit(action);
     return {
       action: action.type,
       targetId: targetId(action),
@@ -2447,6 +2600,23 @@ async function requireNativeWriteReadiness(
   if ((await nativeActionCapabilityIssues(client, action.type)).length !== 0)
     throw unavailable();
 
+  if (action.type === "stream.removeCohost") {
+    try {
+      const result = await client.query<Row>(
+        `SELECT pg_catalog.to_regprocedure($1::text) IS NOT NULL AS ready`,
+        [
+          routineIdentity(
+            "native_stream_remove_cohost",
+            "uuid, text, text, text, uuid, text, text, integer, integer"
+          ),
+        ]
+      );
+      if (result.rows[0]?.ready !== true) throw unavailable();
+    } catch (error) {
+      if (error instanceof AdminServiceError) throw error;
+      throw unavailable();
+    }
+  }
   if (action.type === "post.restore") {
     // Missing optional hold routines are acceptable for the base installation,
     // not for a requested restore. The inspector above validates the owners,

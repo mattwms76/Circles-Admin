@@ -121,6 +121,7 @@ function NativeActionDraft({
     "edit"
   );
   const [auditReason, setAuditReason] = React.useState("");
+  const [cohostUserId, setCohostUserId] = React.useState("");
   const [pending, setPending] = React.useState(false);
   const stepUpPending = useNativeStepUpPending();
   const contentRef = React.useRef<HTMLDivElement>(null);
@@ -272,6 +273,10 @@ function NativeActionDraft({
     }
     if (action === "stream.forceEnd" && sourceStatus !== "live")
       return "Only a source stream with status live can be force-ended.";
+    if (action === "stream.removeCohost" && sourceStatus !== "live")
+      return "Only a source stream with status live can lose a co-host.";
+    if (action === "stream.removeCohost" && !positiveInteger(cohostUserId))
+      return "Co-host user ID must be a positive integer.";
     if (
       (action === "user.suspend" ||
         action === "user.unsuspend" ||
@@ -329,6 +334,8 @@ function NativeActionDraft({
       case "post.takedown":
       case "post.restore":
         return { type: action, id: rowId, note };
+      case "stream.removeCohost":
+        return { type: action, id: rowId, userId: cohostUserId, note };
       case "user.suspend":
       case "user.unsuspend":
         return { type: action, userId: targetUserId, note };
@@ -620,6 +627,22 @@ function NativeActionDraft({
                   </label>
                 </>
               ) : null}
+              {action === "stream.removeCohost" ? (
+                <label className="field">
+                  <span className="field-label">Co-host user ID</span>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    value={cohostUserId}
+                    onChange={event => setCohostUserId(event.target.value)}
+                    aria-label="Co-host user ID"
+                  />
+                  <span className="field-help">
+                    Removes this co-host only. The broadcast and the primary
+                    host stay up.
+                  </span>
+                </label>
+              ) : null}
               {action === "membership.approve" ||
               action === "membership.remove" ||
               action === "stream.forceEnd" ? (
@@ -698,6 +721,7 @@ function NativeActionDraft({
             }}
             danger={[
               "stream.forceEnd",
+              "stream.removeCohost",
               "membership.remove",
               "user.suspend",
               "post.takedown",

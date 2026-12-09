@@ -91,6 +91,7 @@ export type NativeAction =
       note: string;
     }
   | { type: "stream.forceEnd"; id: string; note: string }
+  | { type: "stream.removeCohost"; id: string; userId: string; note: string }
   /**
    * Platform suspension, matching the app's safety.adminSuspend. Owners and
    * admins only, always with a fresh provider re-verification on the request.

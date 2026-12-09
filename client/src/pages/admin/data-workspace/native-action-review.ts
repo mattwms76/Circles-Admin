@@ -175,7 +175,16 @@ export function nativeActionReview({
         after: "ended",
       });
       consequence =
-        "Immediately end this live source stream for hosts and viewers. Source authorization and live state are rechecked.";
+        "Immediately end this live source stream for hosts, co-hosts and viewers. Source authorization and live state are rechecked.";
+      break;
+    case "stream.removeCohost":
+      changes.push({
+        label: "Co-host",
+        before: "On stage",
+        after: `Removed user ${action.userId}`,
+      });
+      consequence =
+        "Remove this co-host without ending the broadcast. Their publish grant is revoked; the primary host stays.";
       break;
     case "user.suspend":
     case "user.unsuspend":

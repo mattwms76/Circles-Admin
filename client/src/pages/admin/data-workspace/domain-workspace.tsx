@@ -94,7 +94,7 @@ export const DOMAIN_WORKSPACES: Partial<
     title: "Live",
     record: "stream",
     description:
-      "Find permitted streams by title. Historical source status is not proof of a current host lease; viewer counts are aggregate-only.",
+      "Find permitted streams by title. The record includes the primary host, co-hosts, and chat mutes when those tables are installed. Historical source status is not proof of a current host lease; viewer counts are aggregate-only.",
     searchLabel: "Search live streams",
     placeholder: "Stream title",
     columns: [

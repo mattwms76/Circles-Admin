@@ -119,6 +119,30 @@ const LivePage = ({ data, search, can, runAction, busy, error }: PageProps) => {
                   <p className="muted">
                     Hosted by {item.host} · {item.circle}
                   </p>
+                  {(item.cohosts ?? []).map(cohost => (
+                    <p
+                      className="muted"
+                      key={`${item.id}-${cohost.name}-${cohost.status}`}
+                    >
+                      {cohost.status === "active"
+                        ? "Co-host"
+                        : cohost.status === "invited"
+                          ? "Invited"
+                          : "Earlier co-host"}
+                      : {cohost.name}
+                      {cohost.invitedBy
+                        ? ` · invited by ${cohost.invitedBy}`
+                        : ""}
+                      {cohost.joinedAt
+                        ? ` · joined ${formatDate(cohost.joinedAt, true)}`
+                        : ""}
+                    </p>
+                  ))}
+                  {(item.chatMutes ?? []).map(mute => (
+                    <p className="muted" key={`${item.id}-mute-${mute.name}`}>
+                      Muted: {mute.name} by {mute.mutedBy}
+                    </p>
+                  ))}
                   <p className="muted">
                     Started {formatDate(item.startedAt, true)}
                   </p>

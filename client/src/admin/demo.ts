@@ -321,6 +321,21 @@ export function createDemo(): AdminSnapshot {
         liveNow: true,
         viewers: 248,
         startedAt: daysAgo(0.018),
+        cohosts: [
+          {
+            name: "Ada Okonkwo",
+            status: "active",
+            invitedBy: "Noah Carter",
+            joinedAt: daysAgo(0.01),
+          },
+          {
+            name: "Sam Rivera",
+            status: "left",
+            invitedBy: "Noah Carter",
+            joinedAt: daysAgo(0.02),
+          },
+        ],
+        chatMutes: [{ name: "Guest viewer", mutedBy: "Ada Okonkwo" }],
       },
       {
         id: "2",

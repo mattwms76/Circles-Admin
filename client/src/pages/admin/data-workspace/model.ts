@@ -127,7 +127,7 @@ export const NATIVE_TABLES: Record<MobileTable, NativeActionType[]> = {
   reports: [],
   socialSeedMarkers: [],
   socialUploads: [],
-  streams: ["stream.forceEnd"],
+  streams: ["stream.forceEnd", "stream.removeCohost"],
   users: ["user.suspend", "user.unsuspend", "user.verification"],
 };
 
@@ -255,6 +255,7 @@ export function actionLabel(action: NativeActionType) {
     "membership.remove": "Remove member",
     "moderation.resolve": "Resolve case",
     "stream.forceEnd": "Force end stream",
+    "stream.removeCohost": "Remove co-host",
     "user.suspend": "Suspend account",
     "user.unsuspend": "Lift suspension",
     "post.takedown": "Take down post",
@@ -292,7 +293,9 @@ export function actionDescription(action: NativeActionType, row?: Row | null) {
       ? "Resolve the displayed source case from open to kept or removed. Removing places the post on a 90-day hold: hidden from everyone, restorable and appealable, then permanently deleted with its media unless an appeal is pending."
       : "Resolve the displayed source case from open to kept or removed. Until the removal-hold routines are installed, removing is irreversible, cascades source content deletion, and has no restore action.",
     "stream.forceEnd":
-      "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked.",
+      "End this live source stream immediately. This is disruptive for hosts and viewers; source authorization and active-stream state are rechecked. Open co-host seats are released with the room when that routine is installed.",
+    "stream.removeCohost":
+      "Remove one co-host from this live stream without ending the broadcast. The primary host stays. The same revoke path drops their publish grant.",
     "user.suspend":
       "Suspend this member's account. Their live streams end, and their open reports are closed as actioned. Only an owner or admin can do this, and it needs a fresh re-verification.",
     "user.unsuspend":
@@ -319,7 +322,7 @@ export function actionAvailableForRow(action: NativeActionType, row: Row) {
     return ["member", "moderator"].includes(stringValue(row, "role"));
   if (action === "moderation.resolve")
     return stringValue(row, "status") === "open";
-  if (action === "stream.forceEnd")
+  if (action === "stream.forceEnd" || action === "stream.removeCohost")
     return stringValue(row, "status") === "live";
   if (action === "user.suspend") return row.suspended === false;
   if (action === "user.unsuspend") return row.suspended === true;

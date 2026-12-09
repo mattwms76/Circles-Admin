@@ -125,6 +125,15 @@ export interface AdminStream {
   startedAt: string;
   /** Current readiness and fresh host lease; not a historical status rewrite. */
   liveNow?: boolean;
+  /** Primary host and co-host seats. Absent until a live record includes them. */
+  cohosts?: {
+    name: string;
+    status: "invited" | "active" | "left";
+    invitedBy: string;
+    joinedAt: string | null;
+  }[];
+  /** Viewers a publisher muted, and which publisher muted them. */
+  chatMutes?: { name: string; mutedBy: string }[];
 }
 export interface AdminOperator {
   id: string;
